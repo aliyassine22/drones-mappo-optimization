@@ -31,4 +31,4 @@ The simulator is CPU-bound and the network is small, so a large GPU would sit mo
 
 | Date | Batch | Projected $ | Actual $ | Remaining $ |
 |---|---|---|---|---|
-| 2026-11-24 | none yet | 0 | 0 | 7.00 |
+| 2026-11-24 | Sign-in smoke test: one CPU container (0.125 core, 128 MiB, under a minute, no project files uploaded) | under 0.01 | not read from billing | about 7.00 |

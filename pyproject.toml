@@ -7,7 +7,7 @@ name = "drone-search"
 version = "0.1.0"
 description = "Credit-aware MAPPO for cooperative multi-drone search under lossy communication"
 requires-python = ">=3.11"
-dependencies = ["numpy", "torch", "gymnasium", "pettingzoo", "pybullet", "pyyaml"]
+dependencies = ["numpy", "scipy", "torch", "gymnasium", "pettingzoo", "pybullet", "pyyaml"]
 
 [project.optional-dependencies]
 dev = ["pytest"]

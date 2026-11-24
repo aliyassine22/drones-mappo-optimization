@@ -1,0 +1,195 @@
+"""Particle beliefs per mission, with one weight vector per viewer (guide section 6).
+
+Viewer 0 is `global` (all scans at exact positions; training-time only, never shown to an
+actor). Viewer 1 + i is drone i: its own scans at exact positions plus the records delivered
+to it, which carry only a cell index. Trajectories are deterministic given the particle's
+initial position and drift, so a miss can be applied at its own time stamp at any later step.
+
+All viewers start from the same prior draw. Resampling is done per viewer, on that viewer's
+weights and with its own random stream, so a drone's belief can never depend on scans it has
+not received (provisional OQ-10: a resampling shared by all viewers would leak them).
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+import numpy as np
+import torch
+from scipy.special import ndtr, ndtri
+
+from sim.constants import CENTERS, DETECTION_PROBABILITY, DRONES, HORIZON, RADIUS
+
+REPORT_SIGMA = 6.8
+DRIFT_LIMIT = 0.095
+DRIFT_SIGMA = 0.04
+GLOBAL = 0
+VIEWERS = 1 + DRONES
+_MISS_LOG = math.log(1.0 - DETECTION_PROBABILITY)
+
+
+@dataclass
+class ResampleEvent:
+    """One resampling of one viewer's particle set."""
+
+    mission: int
+    viewer: int
+    t: int
+    ess: float  # ESS before resampling
+
+
+class ParticleBelief:
+    """Particle beliefs for M missions.
+
+    Parameters are public mission data only (`report`, `estimated_drift`, `seeds`): the seeds
+    only drive the particle draws, which are independent of the mission's own random stream.
+
+    `drift_sampling="posterior"` (default) draws drifts from prior x estimate likelihood;
+    `"prior"` draws them uniformly and weights by the likelihood (guide 6.1 literally). Both
+    represent the same distribution, but the second starts with a low ESS (OQ-10).
+    """
+
+    def __init__(self, report, estimated_drift, seeds, n: int = 2048, device="cpu",
+                 dtype=torch.float32, resample: bool = True, ess_fraction: float = 0.25,
+                 jitter_x: float = 0.3, jitter_d: float = 0.005,
+                 drift_sampling: str = "posterior") -> None:
+        self.m, self.n = len(seeds), n
+        self.device, self.dtype = torch.device(device), dtype
+        self.resample = resample
+        self.ess_fraction = ess_fraction
+        self.jitter_x, self.jitter_d = jitter_x, jitter_d
+        self.resample_log: list[ResampleEvent] = []
+        self._rngs = [[np.random.default_rng(np.random.SeedSequence([int(s), 905, 1 + v]))
+                       for v in range(VIEWERS)] for s in seeds]
+        report = np.asarray(report, float)
+        estimate = np.asarray(estimated_drift, float)
+        x0 = np.empty((self.m, n, 2))
+        d = np.empty((self.m, n, 2))
+        for i, s in enumerate(seeds):
+            rng = np.random.default_rng(np.random.SeedSequence([int(s), 905, 0]))
+            x0[i] = np.clip(report[i] + rng.normal(0, REPORT_SIGMA, (n, 2)), 2, 40)
+            u = rng.uniform(size=(n, 2))
+            if drift_sampling == "posterior":
+                # Truncated normal: the prior times the drift-estimate likelihood, exactly.
+                low = ndtr((-DRIFT_LIMIT - estimate[i]) / DRIFT_SIGMA)
+                high = ndtr((DRIFT_LIMIT - estimate[i]) / DRIFT_SIGMA)
+                d[i] = np.clip(estimate[i] + DRIFT_SIGMA * ndtri(low + u * (high - low)),
+                               -DRIFT_LIMIT, DRIFT_LIMIT)
+            else:
+                d[i] = -DRIFT_LIMIT + 2 * DRIFT_LIMIT * u
+        if drift_sampling == "posterior":
+            logw = np.zeros((self.m, n))
+        else:
+            logw = -((estimate[:, None] - d) ** 2).sum(-1) / (2 * DRIFT_SIGMA ** 2)
+
+        def per_viewer(a):
+            return self._tensor(a)[:, None].repeat(1, VIEWERS, *([1] * (a.ndim - 1)))
+
+        self.x0, self.d = per_viewer(x0), per_viewer(d)      # (M, VIEWERS, N, 2)
+        self.logw = per_viewer(logw)                         # (M, VIEWERS, N)
+        self.logw -= torch.logsumexp(self.logw, -1, keepdim=True)
+        # (mission, receiver, source, stamp): records already applied.
+        self._seen = torch.zeros((self.m, DRONES, DRONES, HORIZON + 1), dtype=torch.bool)
+
+    def _tensor(self, a) -> torch.Tensor:
+        return torch.as_tensor(a, dtype=self.dtype, device=self.device)
+
+    # ---- trajectories and weights -------------------------------------------------
+    def positions(self, t) -> torch.Tensor:
+        """Particle positions after t steps, (M, VIEWERS, N, 2); same rule as the target."""
+        return torch.clamp(self.x0 + self.d * t, 1.0, 41.0)
+
+    def weights(self) -> torch.Tensor:
+        """Normalized weights (M, VIEWERS, N)."""
+        return torch.exp(self.logw)
+
+    def ess(self) -> torch.Tensor:
+        """Effective sample size per mission and viewer, (M, VIEWERS)."""
+        return 1.0 / (self.weights() ** 2).sum(-1)
+
+    # ---- updates ------------------------------------------------------------------
+    def apply_misses(self, mission, viewer, xy, stamp) -> None:
+        """Apply missed scans: event e is (mission, viewer, position, time stamp).
+
+        Weights are renormalized after the update. Events of one (mission, viewer) commute.
+        """
+        if len(mission) == 0:
+            return
+        mission = torch.as_tensor(np.asarray(mission), dtype=torch.long, device=self.device)
+        viewer = torch.as_tensor(np.asarray(viewer), dtype=torch.long, device=self.device)
+        xy, stamp = self._tensor(np.asarray(xy)), self._tensor(np.asarray(stamp))
+        rows = mission * VIEWERS + viewer
+        x0 = self.x0.view(-1, self.n, 2)
+        d = self.d.view(-1, self.n, 2)
+        logw = self.logw.view(-1, self.n)
+        # Chunks bound the memory of the (events, particles, 2) tensor.
+        for part in torch.arange(len(rows), device=self.device).split(4096):
+            pos = torch.clamp(x0[rows[part]] + d[rows[part]] * stamp[part, None, None], 1.0, 41.0)
+            hit = ((pos - xy[part, None]) ** 2).sum(-1) <= RADIUS ** 2
+            logw.index_add_(0, rows[part], hit.to(self.dtype) * _MISS_LOG)
+        touched = torch.unique(rows)
+        logw[touched] -= torch.logsumexp(logw[touched], -1, keepdim=True)
+
+    def update(self, info, t: int) -> None:
+        """Process one environment step in which every scan missed."""
+        rows, drones = np.nonzero(info["scans"])
+        if rows.size:
+            xy = info["positions"][rows, drones, :2]
+            stamp = np.full(rows.size, t)
+            self.apply_misses(rows, np.zeros_like(rows), xy, stamp)          # global
+            self.apply_misses(rows, 1 + drones, xy, stamp)                   # own scans
+        self.apply_records(info["delivered"])
+        if self.resample:
+            self.resample_if_needed(t)
+
+    def apply_records(self, delivered) -> None:
+        """Apply delivered records once each, at the cell centre and the record's stamp."""
+        if len(delivered.stamp) == 0:
+            return
+        key = tuple(torch.as_tensor(np.asarray(k)) for k in
+                    (delivered.mission, delivered.dst, delivered.src, delivered.stamp))
+        flat = ((key[0] * DRONES + key[1]) * DRONES + key[2]) * (HORIZON + 1) + key[3]
+        # A record listed twice in one call is also applied only once.
+        _, first = np.unique(flat.numpy(), return_index=True)
+        keep = np.zeros(len(flat), bool)
+        keep[first] = True
+        keep &= ~self._seen[key].numpy()
+        if not keep.any():
+            return
+        self._seen[tuple(k[torch.as_tensor(keep)] for k in key)] = True
+        self.apply_misses(np.asarray(delivered.mission)[keep],
+                          1 + np.asarray(delivered.dst)[keep],
+                          CENTERS[np.asarray(delivered.cell)[keep]],
+                          np.asarray(delivered.stamp)[keep])
+
+    def detection_probability(self, scans, positions, t, viewer: int = GLOBAL) -> torch.Tensor:
+        """Probability that at least one drone detects in step t, before the miss update.
+
+        Uses the product formula, so overlapping footprints are handled exactly.
+        `scans` is (M, DRONES) bool and `positions` (M, DRONES, 2 or 3).
+        """
+        z = self._tensor(np.asarray(positions)[..., :2])
+        scan = torch.as_tensor(np.asarray(scans), device=self.device)
+        pos = torch.clamp(self.x0[:, viewer] + self.d[:, viewer] * t, 1.0, 41.0)
+        d2 = ((pos[:, None] - z[:, :, None]) ** 2).sum(-1)                       # (M, DRONES, N)
+        hit = (d2 <= RADIUS ** 2) & scan[:, :, None]
+        miss = torch.where(hit, 1.0 - DETECTION_PROBABILITY, 1.0).prod(dim=1)    # (M, N)
+        return (self.weights()[:, viewer] * (1.0 - miss)).sum(-1)
+
+    # ---- resampling ---------------------------------------------------------------
+    def resample_if_needed(self, t: int) -> None:
+        """Systematically resample every viewer whose ESS is below the threshold."""
+        ess = self.ess()
+        for i, v in torch.nonzero(ess < self.ess_fraction * self.n).tolist():
+            self.resample_log.append(ResampleEvent(i, v, t, float(ess[i, v])))
+            rng = self._rngs[i][v]
+            u = torch.as_tensor((np.arange(self.n) + rng.random()) / self.n)
+            cumulative = torch.cumsum(torch.exp(self.logw[i, v]).double(), 0).cpu()
+            idx = torch.searchsorted(cumulative / cumulative[-1], u).clamp(max=self.n - 1)
+            idx = idx.to(self.device)
+            x0 = self.x0[i, v][idx] + self._tensor(rng.normal(0, self.jitter_x, (self.n, 2)))
+            d = self.d[i, v][idx] + self._tensor(rng.normal(0, self.jitter_d, (self.n, 2)))
+            # Roughening stays inside the prior's support.
+            self.x0[i, v] = torch.clamp(x0, 2.0, 40.0)
+            self.d[i, v] = torch.clamp(d, -DRIFT_LIMIT, DRIFT_LIMIT)
+            self.logw[i, v] = -math.log(self.n)

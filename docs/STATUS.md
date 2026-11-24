@@ -4,7 +4,8 @@
 |---|---|---|---|---|---|
 | Phase 0 MAPPO notes | done | Gate 0 | PASS WITH NOTES (docs/qa/QA-phase0-2026-11-24.md) | 2026-11-24 | docs/notes/mappo.md |
 | Phase 1 audit of old repo | PASS | Gate 1 | PASS WITH NOTES (docs/qa/QA-phase1-2026-11-24-r3.md; earlier FAIL: docs/qa/QA-phase1-2026-11-24.md, docs/qa/QA-phase1-2026-11-24-r2.md) | 2026-11-24 | docs/AUDIT.md |
-| Phase 2 environment | awaiting QA | Gate 2 | FAIL (docs/qa/QA-phase2-2026-11-24.md) | 2026-11-24 | sim/, baselines/scripted.py, tests/ |
+| Phase 2 environment | PASS | Gate 2 | PASS WITH NOTES (docs/qa/QA-phase2-2026-11-24-r2.md; earlier FAIL: docs/qa/QA-phase2-2026-11-24.md) | 2026-11-24 | sim/, baselines/scripted.py, tests/ |
+| Phase 3 beliefs | awaiting QA | Gate 3 | — | 2026-11-24 | belief/, tests/test_belief.py, tests/test_observation_content.py |
 
 ## Session log
 
@@ -58,3 +59,18 @@
 - **Result:** QA FAIL (docs/qa/QA-phase2-2026-11-24.md). No defect in the environment code: 175,932 old-versus-new array comparisons, 0 mismatches. Two test problems: the time-limit test was vacuous (the mission crashed at step 16), and the leakage tests missed leaks between drones. The implementer's 19 of 19 mutation result did not cover either.
 - **Changed:** the two blocking issues only. Tests rewritten (82 pass, 0 skipped); the `observe()` docstring states that `received` is not indexed by drone. No logic in `sim/` changed; `ENV_VERSION` stays 1.0. Twelve mutants, including every one named as blocking, are caught in a scratch copy.
 - **Next:** re-review (FAIL count 1 of 3). QA notes 1 to 8 stay open and are logged as follow-ups after PASS.
+
+### 2026-11-24 — Gate 2 review, attempt 2: PASS WITH NOTES
+- **Result:** docs/qa/QA-phase2-2026-11-24-r2.md, no blocking issues. Phase 2 marked PASS. QA: 107 of 149 further mutants caught.
+- **Changed:** follow-ups logged in docs/OPEN_QUESTIONS.md. Branch phase-3-beliefs.
+- **Compute:** Modal signed in by the user; a CPU smoke test ran (docs/COMPUTE.md).
+- **Next:** QA's observation-content tests first, then Phase 3.
+
+### 2026-11-24 — Phase 3
+- **Changed:** `belief/particles.py`, `belief/render.py`, `tests/test_belief.py`, `tests/test_observation_content.py` (Gate 2 follow-ups), scipy added to dependencies. Branch phase-3-beliefs.
+- **Run:** full suite (104 tests before the last 3 were added, then the belief file again: 20 passed without calibration); 35 mutants in a scratch copy, all caught after adding tests for five initial survivors (exact miss factor, edge clamp twice, critic time and position).
+- **Calibration:** test seeds 10620000-10624999 (not looked at before): 3724 detections, 3782.1 predicted, z = -0.98. Development runs: 10500000-10504999 z = 1.41, 10610000-10614999 z = 0.89, and a separate 20000-mission check (seeds 10700000-10719999, rule fixed beforehand) 15614 detections, 15632.9 predicted, z = -0.16.
+- **What went wrong on the way:** (1) the first design resampled a particle set shared by all viewers, which would have leaked privileged data into actor inputs; found by the implementer before testing, redesigned per viewer (OQ-10). (2) Literal prior weighting resampled 37% of missions at t <= 1 (OQ-13). (3) An extra binned calibration check failed at z = 2.75 in one bin; diagnosis (32768 particles, independent binning) showed it was selection on the noisy estimate being binned, not bias. The check now bins by an independent particle set; it was run once on fresh seeds. (4) Two test guards were meaningless as first written and were replaced.
+- **Resampling:** 949 events on 5000 missions with greedy (333 missions, 6.7%), none at t <= 1.
+- **Speed (RTX 3050 Ti, 256 missions, 100 steps):** update and q_t 0.61 s, rendering 0.35 s; CPU 3.4 s and 1.9 s.
+- **Next:** Gate 3 QA.

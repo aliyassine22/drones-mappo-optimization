@@ -3,8 +3,16 @@
 | ID | Where | Question | Provisional choice | Needed by |
 |---|---|---|---|---|
 | OQ-9 | §4.1, §5.2, §6.2 | (from AUDIT D4) The belief updates need `(source, stamp)` records, but the old cell-map radio keeps only the max stamp per cell, and `VecSearch(event_radio=False)` is the default. | The Channel always tracks records internally for the belief code; the `event_radio` flag only controls what the API exposes | Phase 2/3 |
+| OQ-10 | §6.1, §6.2 | The guide describes one particle set per mission with four weight vectors. Resampling a set shared by all viewers would make a drone's local belief depend on scans it has not received (through which particles survive), which breaks the decentralization rule. | All viewers start from the same prior draw; each viewer then resamples its own copy with its own random stream. Costs 4x particle memory | Phase 3 (needs the user's view) |
+| OQ-11 | §6.3 | The decay of the actor's scan-recency map is not given. | exp(-age/17) steps, the freshness constant of the old greedy baseline | Phase 4 |
+| OQ-12 | §6.3 item 4 | Teammate positions with age need position headers, which the radio does not carry. | Channel omitted (4 actor channels), as the guide allows; revisit with G3 | G3 |
+| OQ-13 | §6.1 | Uniform drift particles weighted by the estimate likelihood start with a low ESS: 37% of missions resample in the first step. | Draw drifts directly from the truncated normal (same distribution, uniform weights). The literal version is kept behind `drift_sampling="prior"` and tested to agree | Phase 3 |
 
 ## Follow-ups from Gate 1 QA (non-blocking)
 - The guide still contains claims contradicted by D1 (4.3 and 13.10: old actors receive `w.team`) and D2 (4.1: bursts cannot coincide). The guide owner should decide whether to amend it.
 - QA r2: `continue_mappo.py:19` hard-codes 40 updates, while AUDIT section 2 gives 18 for both files; section 3's list of feature inputs is incomplete; D2 omits `burst5` (3.1e-4).
 - Still without an answer in guide v1.1, carried over from the Gate 0 QA report (notes 1, 3 and 4): survival weighting of the G1 losses, whether G2's single head sees drone ID, and masking B6's shaping term at termination. Needed at G1, G2 and Phase 4.
+
+## Follow-ups from Gate 2 QA (non-blocking)
+- Done first in Phase 3: tests comparing observation values (and received rows) with the environment state, and detection at step 100 labelled termination in the wrapper.
+- Still open: tests of the `info` contents; the link_up test should loop over all slots; `obs["received"]` shares memory with `info["delivered"]`; exact split ranges in the splits test; a PyBullet collision test; action shape and range validation before G3; `configs/` and a call to `assert_train_ids` in the trainer (Phase 4); training must not bootstrap at step 100, and `dones` merges detection, crash and timeout.
