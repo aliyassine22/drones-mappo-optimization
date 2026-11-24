@@ -53,11 +53,19 @@ The rule screened on KL only. Gate 4 also asks for a clip fraction of 0.05 to 0.
 ### Plan for seed 901 (written before it runs)
 B and A, as planned. **Addition not in the original plan: E**, only to inform the user's answer. Nothing in the rule uses it. Seed 901 does not re-select among B and D.
 
-### Seed 901
-- Pending.
+### Seed 901 (same 500 validation missions x 5 radios)
+
+| ID | Mean KL | Mean clip fraction | Updates with clip in 0.05 to 0.3 | Entropy, first to last update | Sampled: capped s / detection | Mode: capped s / detection |
+|---|---|---|---|---|---|---|
+| A | 0.0010 | 0.004 | 0 of 139 | 2.20 to 1.51 | 24.21 / 0.763 | 43.74 / 0.184 |
+| B | 0.0031 | 0.018 | 0 of 151 | 2.19 to 1.46 | 22.75 / 0.756 | 34.06 / 0.408 |
+| E | 0.0062 | 0.081 | 113 of 149 | 2.20 to 0.59 | 21.56 / 0.763 | 22.56 / 0.721 |
+
 ## Interpretation
-- Pending.
+- Two seeds, no confidence intervals. B is faster than A on both seeds (1.9 and 1.5 s); detection is higher on 900 and slightly lower on 901.
+- E against B: 0.02 s faster on 900 and 1.18 s on 901. E's mode actions are close to its sampled ones on both seeds; B's are much worse. E's clip fraction is in the Gate 4 band on average on both seeds; B's is not.
+- E was run on 901 as an addition, so this is input to the user's choice, not a selection under the rule.
 ## Decision
-- Pending.
+- Provisional selection under the rule: B. Not final: the user decides between B and E (Gate 4 conflict above).
 ## QA
 - Pending (Gate 4).

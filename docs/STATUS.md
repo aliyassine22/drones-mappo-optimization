@@ -100,3 +100,4 @@
 ### 2026-11-25 — Phase 4, part 3
 - **User:** stop running other experiments after the current one (EXP-000 seed 901) finishes.
 - **EXP-000:** seed 900 done and recorded (commit 21b516e); the pre-set rule provisionally selects B, with a tie it did not cover and a Gate 4 clip-fraction conflict on record. Seed 901: B and A done, E still running when this was written. No full baseline run has started.
+- **EXP-000 seed 901 finished** (B 22.75 s, A 24.21 s, E 21.56 s, sampled) and recorded. Nothing is running; the hold is in effect. Decision B or E is with the user.
