@@ -1,0 +1,55 @@
+# Status
+
+| Phase / increment | State | Gate | QA verdict | Date | Record |
+|---|---|---|---|---|---|
+| Phase 0 MAPPO notes | done | Gate 0 | PASS WITH NOTES (docs/qa/QA-phase0-2026-11-24.md) | 2026-11-24 | docs/notes/mappo.md |
+| Phase 1 audit of old repo | PASS | Gate 1 | PASS WITH NOTES (docs/qa/QA-phase1-2026-11-24-r3.md; earlier FAIL: docs/qa/QA-phase1-2026-11-24.md, docs/qa/QA-phase1-2026-11-24-r2.md) | 2026-11-24 | docs/AUDIT.md |
+| Phase 2 environment | awaiting QA | Gate 2 | — | 2026-11-24 | sim/, baselines/scripted.py, tests/ |
+
+## Session log
+
+### 2026-11-24 — Phase 0
+- **Changed:** wrote `docs/notes/mappo.md` and `docs/OPEN_QUESTIONS.md` (OQ-1 to OQ-5). No project code.
+- **Run:** read the five sources in guide §3.1 (PPO from PDF text; the other four via reading agents, see notes §6). A throwaway script outside the repo checked the worked GAE example, the clip gradient table and the G1 return identity for one fixed `q` sequence.
+- **Result:** the three checks agreed with the notes. QA has not reviewed anything yet.
+- **Next:** Gate 0 QA review. Phase 1 must not start before PASS.
+- **Open questions:** OQ-1 to OQ-5, all with provisional choices; none blocks Gate 0.
+
+### 2026-11-24 — Gate 0 review
+- **Result:** independent QA returned PASS WITH NOTES, no blocking issues (docs/qa/QA-phase0-2026-11-24.md).
+- **Changed:** recorded QA notes 1, 3 and 4 as OQ-6 to OQ-8. `docs/notes/mappo.md` is unchanged since review; the fixes for notes 1, 2 and 3 in it are still to be applied.
+- **Next:** Phase 1 audit may start. Human decisions needed: OQ-6 and OQ-7 before their increments, OQ-5 before Phase 4.
+
+### 2026-11-24 — Phase 1
+- **User input:** guide v1.1 (resolves OQ-1 to OQ-5) and CLAUDE.md now authorize autonomous gates; the user said all open questions are taken into consideration. `docs/OPEN_QUESTIONS.md` was emptied by the user. OQ-6, OQ-7 and OQ-8 are not in guide §15 and remain in the Gate 0 QA report (notes 1, 3 and 4) as still unanswered in the guide; they matter at G1, G2 and Phase 4.
+- **Changed:** `docs/AUDIT.md`; OQ-9 added. Cloned old repo at 3f66910 into `third_party/old-repo` (ignored); added ignore lines to `.gitignore` (third_party, .venv, __pycache__, *.pyc, runs); created `.venv` (system site packages) and started installing pybullet, pettingzoo, gymnasium.
+- **Run:** old `Worlds` and `radio_trace` directly (RNG order, trace counts, reward on detect/crash/both, crash bounds, team leakage, same-step delivery) and recomputed the four targets and the bootstrap from the stored CSVs. Not run: the PyBullet reproduction itself (Phase 4).
+- **Result:** guide facts confirmed except D1 (old actors do not receive `w.team`) and D2 (bursts can coincide); D3 to D7 are missing or imprecise points. OQ-3 is confirmed against the old `step`.
+- **Next:** Gate 1 QA. `docs/` is git-ignored by the user's `.gitignore`, so docs are not in commits; there is no git remote, so nothing can be pushed.
+
+### 2026-11-24 — Gate 1 review, attempt 1
+- **Result:** QA FAIL (docs/qa/QA-phase1-2026-11-24.md) with two blocking errors by the implementer: six `bullet_flight.py` line citations were off by 57 (taken from a concatenated listing), and the closing note of AUDIT section 5 on `off` versus `reliable` was false. QA re-ran the old PyBullet evaluation itself: all 1200 rows match the stored CSVs under NumPy 1.26.3 and 2.5.4.
+- **Changed:** fixed those two only; checked every citation's line range and the new figures against the files. QA's non-blocking notes are still to be folded in after PASS.
+- **Next:** re-review (FAIL count 1 of 3).
+
+### 2026-11-24 — Gate 1 review, attempt 2
+- **Result:** QA FAIL (docs/qa/QA-phase1-2026-11-24-r2.md): wrong path for LITERATURE_EXPERIMENT.md, an incomplete "exhaustive" grep claim (`experiment.py:75` missed), and a false "only needed for retraining". No wrong number, physics, RNG, radio, reward or policy fact.
+- **Changed:** those three, plus one sentence on line 68 whose attribution of FUTURE_AGENTS.md's "current policy" was wrong (found by the implementer while editing that line).
+- **Next:** re-review (FAIL count 2 of 3). A third FAIL means stop and ask the user.
+
+### 2026-11-24 — Gate 1 review, attempt 3: PASS WITH NOTES
+- **Result:** docs/qa/QA-phase1-2026-11-24-r3.md; no blocking issues. Phase 1 marked PASS.
+- **Changed:** QA notes 1, 2, 4, 5 folded into AUDIT section 6; the other open notes are listed in docs/OPEN_QUESTIONS.md.
+- **Next:** Phase 2. Nothing pushed (no remote); docs/ is not tracked by git.
+
+### 2026-11-24 — Phase 2
+- **Changed:** `sim/` (constants, scenario, radio, env_core, env_pz, physics), `baselines/scripted.py` (B1, B2), `eval/splits.py`, `tests/`, `pyproject.toml`, `docs/PRIOR_RESULTS.md`, `docs/reproduction_targets/`. `ENV_VERSION = 1.0`.
+- **Run:** `pytest` on the venv (Python 3.12.4, NumPy 1.26.3); equivalence on 200 fast missions (seeds 10000000 to 10000199, radio `RADIOS[seed % 5]`) for sweep, greedy, radio-aware greedy and random actions, comparing about 17 arrays and the delivered-record events for exact equality after every step; a 5-mission, 20-step PyBullet comparison; 19 hand mutations of the code.
+- **Result:** all tests pass; no mismatch; all 19 mutations are caught (the first attempt missed the 0.3 m altitude threshold and the late-delivery test had been skipped; both fixed).
+- **Interpretations:** `comm_action=True` raises until G3; the PettingZoo wrapper treats step 100 as truncation; `event_radio` only adds received records to the observation (OQ-9); the old `evicted_unseen` statistic and the replay-viewer visuals are not ported. CEM and fixed-scan ports are left to Phase 4 as the guide assigns B3 there.
+- **Next:** Gate 2 QA.
+
+### 2026-11-24 — session restart
+- The user removed `docs` from `.gitignore`; docs are now tracked and committed. Still no git remote, so nothing is pushed.
+- The Gate 2 QA review was interrupted by the session end before it wrote a report; it is being resumed. Phase 2 stays "awaiting QA".
+- Compute: the user set a $7 Modal budget (docs/COMPUTE.md). No Modal sign-in is present yet and nothing has been launched.
