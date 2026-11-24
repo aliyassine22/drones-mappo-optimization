@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 
 from baselines.scripted import Sweep
-from sim.constants import COST, DRONES, HORIZON, SCAN
+from sim.constants import COST, DRONES, HORIZON, LINKS, SCAN
 from sim.env_core import VecSearch
 
 SCAN_ALL = np.full((1, DRONES), SCAN)
@@ -205,18 +205,86 @@ def test_observation_ignores_privileged_state():
     assert observations_equal(before, e.observe())
 
 
-def test_observation_does_not_contain_other_drones_state():
-    """Moving drone 1 or changing its undelivered scans leaves drone 0's observation alone."""
-    e, _ = rollout([10_000_022], ["off"], 5, steps=20)
-    before = {k: v[:, 0].copy() for k, v in e.observe().items()}
-    e.flight.pos[0, 1] += 3
-    e.flight.vel[0, 1] += 1
-    e.own[0, 1] += 7
-    after = e.observe()
-    assert all(np.array_equal(before[k], after[k][:, 0]) for k in before)
-    # Positive control: drone 0's own state does change its observation.
-    e.flight.pos[0, 0] += 3
-    assert not np.array_equal(before["pos"], e.observe()["pos"][:, 0])
+def drone_view(obs, i):
+    """Copies of the [mission, drone i] entries of an observation."""
+    return {k: v[:, i].copy() for k, v in obs.items()}
+
+
+def half_scanning_actions(rng, n=2):
+    scan = rng.random((n, DRONES)) < 0.5
+    return np.where(scan, SCAN, rng.integers(0, 8, (n, DRONES)))
+
+
+def scanning_rollout(radio, steps=20, seed=11):
+    """Half of the actions are scans, so every drone has own and received records."""
+    e = VecSearch([10_000_022, 10_000_023], [radio] * 2)
+    e.scenario.detectors[:] = 0.99  # no detection, so the missions stay active
+    rng = np.random.default_rng(seed)
+    for _ in range(steps):
+        e.step(half_scanning_actions(rng))
+    assert e.active.all()
+    return e
+
+
+@pytest.mark.parametrize("radio", ["scattered", "burst5", "reliable"])
+@pytest.mark.parametrize("i", range(DRONES))
+def test_drone_observation_ignores_other_drones_data(radio, i):
+    """Scans, received maps, positions and velocities of other drones stay hidden."""
+    e = scanning_rollout(radio)
+    before = drone_view(e.observe(), i)
+    assert before["own"].any() and before["remote"].any()  # the check is not vacuous
+    for j in range(DRONES):
+        if j != i:
+            e.own[:, j] += 7
+            e.channel.remote[:, j] += 5
+            e.flight.pos[:, j] += 3
+            e.flight.vel[:, j] += 1
+    after = drone_view(e.observe(), i)
+    assert all(np.array_equal(before[k], after[k]) for k in before)
+    # Positive control: the drone's own data does reach its observation.
+    e.own[:, i] += 1
+    e.channel.remote[:, i] += 1
+    e.flight.pos[:, i] += 1
+    changed = drone_view(e.observe(), i)
+    assert all(not np.array_equal(before[k], changed[k]) for k in ("own", "remote", "pos"))
+
+
+def received_rows(radio, only_into=None):
+    """Rows of `received` for fixed actions, optionally cutting links not into one drone."""
+    e = VecSearch([10_000_022, 10_000_023], [radio] * 2, event_radio=True)
+    e.scenario.detectors[:] = 0.99
+    if only_into is not None:
+        for link, (_, dst) in enumerate(LINKS):
+            if dst != only_into:
+                e.channel.trace[:, :, link] = True
+    rng = np.random.default_rng(11)
+    rows = []
+    for _ in range(20):
+        obs, _, _, _ = e.step(half_scanning_actions(rng))
+        r = obs["received"]
+        rows += list(zip(r["mission"].tolist(), r["drone"].tolist(), r["source"].tolist(),
+                         r["cell"].tolist(), r["stamp"].tolist()))
+    return rows
+
+
+@pytest.mark.parametrize("radio", ["scattered", "reliable"])
+@pytest.mark.parametrize("i", range(DRONES))
+def test_received_rows_of_a_drone_depend_only_on_links_into_it(radio, i):
+    everything, cut = received_rows(radio), received_rows(radio, only_into=i)
+    mine = [r for r in everything if r[1] == i]
+    assert mine and mine == [r for r in cut if r[1] == i]
+    assert all(source != i for _, _, source, _, _ in mine)
+    # The complete list does change, which is why actors must filter it.
+    assert everything != cut
+
+
+def test_received_row_names_source_and_receiver():
+    """Only drone 1 scans, so drones 0 and 2 each receive one record from source 1."""
+    e = VecSearch([10_000_022], ["reliable"], event_radio=True)
+    e.scenario.detectors[:] = 0.99
+    obs, _, _, _ = e.step(np.array([[0, SCAN, 0]]))
+    r = obs["received"]
+    assert sorted(zip(r["drone"].tolist(), r["source"].tolist())) == [(0, 1), (2, 1)]
 
 
 def test_event_radio_exposes_records_and_does_not_change_dynamics():

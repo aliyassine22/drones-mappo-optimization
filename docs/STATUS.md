@@ -4,7 +4,7 @@
 |---|---|---|---|---|---|
 | Phase 0 MAPPO notes | done | Gate 0 | PASS WITH NOTES (docs/qa/QA-phase0-2026-11-24.md) | 2026-11-24 | docs/notes/mappo.md |
 | Phase 1 audit of old repo | PASS | Gate 1 | PASS WITH NOTES (docs/qa/QA-phase1-2026-11-24-r3.md; earlier FAIL: docs/qa/QA-phase1-2026-11-24.md, docs/qa/QA-phase1-2026-11-24-r2.md) | 2026-11-24 | docs/AUDIT.md |
-| Phase 2 environment | awaiting QA | Gate 2 | — | 2026-11-24 | sim/, baselines/scripted.py, tests/ |
+| Phase 2 environment | awaiting QA | Gate 2 | FAIL (docs/qa/QA-phase2-2026-11-24.md) | 2026-11-24 | sim/, baselines/scripted.py, tests/ |
 
 ## Session log
 
@@ -53,3 +53,8 @@
 - The user removed `docs` from `.gitignore`; docs are now tracked and committed. Still no git remote, so nothing is pushed.
 - The Gate 2 QA review was interrupted by the session end before it wrote a report; it is being resumed. Phase 2 stays "awaiting QA".
 - Compute: the user set a $7 Modal budget (docs/COMPUTE.md). No Modal sign-in is present yet and nothing has been launched.
+
+### 2026-11-24 — Gate 2 review, attempt 1
+- **Result:** QA FAIL (docs/qa/QA-phase2-2026-11-24.md). No defect in the environment code: 175,932 old-versus-new array comparisons, 0 mismatches. Two test problems: the time-limit test was vacuous (the mission crashed at step 16), and the leakage tests missed leaks between drones. The implementer's 19 of 19 mutation result did not cover either.
+- **Changed:** the two blocking issues only. Tests rewritten (82 pass, 0 skipped); the `observe()` docstring states that `received` is not indexed by drone. No logic in `sim/` changed; `ENV_VERSION` stays 1.0. Twelve mutants, including every one named as blocking, are caught in a scratch copy.
+- **Next:** re-review (FAIL count 1 of 3). QA notes 1 to 8 stay open and are logged as follow-ups after PASS.

@@ -90,10 +90,16 @@ class VecSearch:
         return self.scenario.target(self.t)
 
     def observe(self) -> dict:
-        """Decentralized observation arrays, indexed [mission, drone].
+        """Observation arrays, indexed [mission, drone] except for `received`.
 
-        Contains only what a drone knows: own state, own scans, delivered scan records and
-        public mission data. No team scans, link states, true target or true drift.
+        Entry [m, i] contains only what drone i knows: its own state and scans, the scan
+        records delivered to it, and public mission data. No team scans, link states, true
+        target or true drift.
+
+        With `event_radio`, `received` is a flat list of the records delivered this step to
+        all drones. It is not indexed by drone: the actor of drone i must use only the rows
+        with `drone == i`. The full list would reveal records that other drones received
+        and drone i did not.
         """
         n = self.n
         obs = {
