@@ -323,3 +323,51 @@ def test_all_radio_conditions_are_used_in_training():
     finally:
         m.VecSearch = orig
     assert seen["radios"] == set(RADIOS)
+
+
+def test_belief_channels_are_rescaled_before_the_convolutions():
+    """A probability grid must reach the network on the scale of the other channels."""
+    from algos.critics import Trunk
+    torch.manual_seed(1)
+    for trunk, beliefs, channels in ((Actor().trunk, 1, 4), (CentralCritic().trunk, 4, 8),
+                                     (LocalCritic().trunk, 1, 4), (CounterfactualQ().trunk, 4, 8)):
+        assert trunk.belief_channels == beliefs
+        seen = []
+        handle = trunk.conv[0].register_forward_pre_hook(lambda m, i: seen.append(i[0].detach()))
+        x = torch.rand(2, channels, 14, 14)
+        x[:, :beliefs] = 1 / 196
+        extra = torch.zeros(2, trunk.mlp[0].in_features - 32 * 196)
+        trunk(x, extra if extra.shape[1] else None)
+        handle.remove()
+        assert torch.allclose(seen[0][:, :beliefs], torch.full((2, beliefs, 14, 14), math.log(2.0)))
+        assert torch.equal(seen[0][:, beliefs:], x[:, beliefs:])
+    point = torch.zeros(1, 4, 14, 14)
+    point[0, 0, 5, 5] = 1.0
+    t = Trunk(4)
+    seen = []
+    t.conv[0].register_forward_pre_hook(lambda m, i: seen.append(i[0]))
+    t(point)
+    assert float(seen[0].max()) == pytest.approx(math.log(197.0), rel=1e-5)
+
+
+def test_the_policy_depends_on_the_belief_channel():
+    """At initialisation a shifted belief must move the logits about as much as a shifted position."""
+    torch.manual_seed(0)
+    actor = Actor()
+    for p in actor.head.parameters():
+        torch.nn.init.normal_(p, 0, 0.5)
+    obs = torch.rand(20, DRONES, 4, 14, 14) * 0.05
+    obs[:, :, 0] = 0
+    obs[:, :, 0, 4:8, 4:8] = 1 / 16
+    obs[:, :, 1] = 0
+    obs[:, :, 1, 6, 6] = 1.0
+    other_belief, other_pos = obs.clone(), obs.clone()
+    other_belief[:, :, 0] = 0
+    other_belief[:, :, 0, 8:12, 8:12] = 1 / 16
+    other_pos[:, :, 1] = 0
+    other_pos[:, :, 1, 10, 10] = 1.0
+    with torch.no_grad():
+        base = actor(obs)
+        d_belief = (actor(other_belief) - base).abs().mean()
+        d_pos = (actor(other_pos) - base).abs().mean()
+    assert d_belief > 0.3 * d_pos

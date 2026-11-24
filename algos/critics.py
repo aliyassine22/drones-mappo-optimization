@@ -6,7 +6,7 @@ import math
 import torch
 from torch import nn
 
-from belief.render import ACTOR_CHANNELS, CRITIC_CHANNELS
+from belief.render import ACTOR_CHANNELS, CELLS, CRITIC_CHANNELS
 from sim.constants import DRONES, GRID
 
 ACTIONS = 9
@@ -21,10 +21,16 @@ def ortho(layer, gain: float):
 
 
 class Trunk(nn.Module):
-    """Three 3x3 conv layers of 32 channels and a 128-unit layer; extra features are appended."""
+    """Three 3x3 conv layers of 32 channels and a 128-unit layer; extra features are appended.
 
-    def __init__(self, channels: int, extra: int = 0) -> None:
+    The first `belief_channels` channels are probability grids: one cell holds about 0.005,
+    against 1.0 in the other channels, so without rescaling the network hardly sees them. They
+    enter as log1p(CELLS * p), which is 0.69 for a uniform belief and stays bounded (OQ-17).
+    """
+
+    def __init__(self, channels: int, extra: int = 0, belief_channels: int = 1) -> None:
         super().__init__()
+        self.belief_channels = belief_channels
         g = math.sqrt(2)
         self.conv = nn.Sequential(
             ortho(nn.Conv2d(channels, 32, 3, padding=1), g), nn.ReLU(),
@@ -33,6 +39,8 @@ class Trunk(nn.Module):
         self.mlp = nn.Sequential(ortho(nn.Linear(32 * GRID * GRID + extra, HIDDEN), g), nn.ReLU())
 
     def forward(self, x, extra=None):
+        k = self.belief_channels
+        x = torch.cat([torch.log1p(CELLS * x[:, :k]), x[:, k:]], dim=1)
         z = self.conv(x)
         if extra is not None:
             z = torch.cat([z, extra], dim=-1)
@@ -66,7 +74,7 @@ class CentralCritic(nn.Module):
 
     def __init__(self) -> None:
         super().__init__()
-        self.trunk = Trunk(CRITIC_CHANNELS)
+        self.trunk = Trunk(CRITIC_CHANNELS, belief_channels=1 + DRONES)
         self.head = ortho(nn.Linear(HIDDEN, 1), 1.0)
 
     def forward(self, state):
@@ -94,7 +102,8 @@ class CounterfactualQ(nn.Module):
 
     def __init__(self) -> None:
         super().__init__()
-        self.trunk = Trunk(CRITIC_CHANNELS, extra=DRONES + (DRONES - 1) * ACTIONS)
+        self.trunk = Trunk(CRITIC_CHANNELS, extra=DRONES + (DRONES - 1) * ACTIONS,
+                           belief_channels=1 + DRONES)
         self.head = ortho(nn.Linear(HIDDEN, ACTIONS), 1.0)
 
     def forward(self, state, actions):

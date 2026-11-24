@@ -10,6 +10,7 @@
 | OQ-14 | §7, §9.2 | The training radio distribution is not given. | Uniform over the five conditions, drawn per mission | Phase 4 |
 | OQ-15 | §9 | Evaluation action rule (mode or sampled actions) is not given. | Report both on validation; choose once, before the test splits, and apply to all methods | Phase 4 |
 | OQ-16 | §7 (B7) | "Learned counterfactual baseline per agent (marginalize own action with the critic's Q)" leaves the Q targets open. | Q(s, a) is regressed on the lambda-return of the shared reward; advantage = Q(s, a) minus the policy-weighted Q over the own action | Phase 4 |
+| OQ-17 | §6.3 | The guide's belief channel is a normalized histogram (about 0.005 per cell), far below the other channels (up to 1). The first B4 pilot ignored its belief (action-distribution change 0.002 total variation when the belief was replaced). | The grids stay as defined; the networks apply log1p(196 p) to belief channels. One fixed choice, not tuned, for every method | Phase 4, needs the user's view |
 | OQ-8 | §7 (B6) | (Gate 0 note 4) Should the potential be zero at termination? | Yes, masked by default (`shaping_mask_terminal: true`); the unmasked version stays available | Phase 4, needs the user's view |
 
 ## Follow-ups from Gate 1 QA (non-blocking)

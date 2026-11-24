@@ -58,7 +58,7 @@ def main() -> None:
     ids = np.array(split_ids(args.split))[:args.limit]
     checkpoint = run / "final.pt" if (run / "final.pt").exists() else run / "checkpoint.pt"
     results = evaluate(checkpoint, ids, greedy=not args.sample, device=args.device,
-                       difficulty=cfg["difficulty"])
+                       difficulty=cfg.get("difficulty", "standard"))
     summary = summarize(results)
     for radio, row in summary.items():
         print(f"{radio:10s} " + "  ".join(f"{k} {v:.3f}" for k, v in row.items()))
