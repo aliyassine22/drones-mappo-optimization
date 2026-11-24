@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "drone-search"
+version = "0.1.0"
+description = "Credit-aware MAPPO for cooperative multi-drone search under lossy communication"
+requires-python = ">=3.11"
+dependencies = ["numpy", "torch", "gymnasium", "pettingzoo", "pybullet", "pyyaml"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+include = ["sim*", "baselines*", "belief*", "algos*", "eval*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
