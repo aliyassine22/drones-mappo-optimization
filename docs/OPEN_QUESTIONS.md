@@ -16,3 +16,10 @@
 ## Follow-ups from Gate 2 QA (non-blocking)
 - Done first in Phase 3: tests comparing observation values (and received rows) with the environment state, and detection at step 100 labelled termination in the wrapper.
 - Still open: tests of the `info` contents; the link_up test should loop over all slots; `obs["received"]` shares memory with `info["delivered"]`; exact split ranges in the splits test; a PyBullet collision test; action shape and range validation before G3; `configs/` and a call to `assert_train_ids` in the trainer (Phase 4); training must not bootstrap at step 100, and `dones` merges detection, crash and timeout.
+
+## Follow-ups from Gate 3 QA (non-blocking)
+- GPU beliefs are not bit-deterministic (`scatter_add_`, 6e-8): run leakage tests on CPU and decide on `torch.use_deterministic_algorithms` for training.
+- Guide 6.1 and 6.2 describe one shared particle set; OQ-10 changes that after a resampling. The guide text should be amended by its owner. Local-global differences include resampling noise (a noise floor for `TV_i` in G5a).
+- `test_networks_inputs_do_not_depend_on_the_true_target_or_drift` perturbs state only after the rollout.
+- Hard variant (Phase 4): the report sigma, radius and target count are constants in `belief/particles.py` and `sim/`; they need configuration.
+- `resample_log` grows without bound; resampling is 32% of missions in rollouts that never detect (G1).

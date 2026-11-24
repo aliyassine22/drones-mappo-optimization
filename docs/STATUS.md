@@ -5,7 +5,8 @@
 | Phase 0 MAPPO notes | done | Gate 0 | PASS WITH NOTES (docs/qa/QA-phase0-2026-11-24.md) | 2026-11-24 | docs/notes/mappo.md |
 | Phase 1 audit of old repo | PASS | Gate 1 | PASS WITH NOTES (docs/qa/QA-phase1-2026-11-24-r3.md; earlier FAIL: docs/qa/QA-phase1-2026-11-24.md, docs/qa/QA-phase1-2026-11-24-r2.md) | 2026-11-24 | docs/AUDIT.md |
 | Phase 2 environment | PASS | Gate 2 | PASS WITH NOTES (docs/qa/QA-phase2-2026-11-24-r2.md; earlier FAIL: docs/qa/QA-phase2-2026-11-24.md) | 2026-11-24 | sim/, baselines/scripted.py, tests/ |
-| Phase 3 beliefs | awaiting QA | Gate 3 | — | 2026-11-24 | belief/, tests/test_belief.py, tests/test_observation_content.py |
+| Phase 3 beliefs | PASS | Gate 3 | PASS WITH NOTES (docs/qa/QA-phase3-2026-11-24.md) | 2026-11-24 | belief/, tests/test_belief.py, tests/test_observation_content.py |
+| Phase 4 baselines | in progress | Gate 4 | — | 2026-11-24 | baselines/, algos/, eval/ |
 
 ## Session log
 
@@ -74,3 +75,9 @@
 - **Resampling:** 949 events on 5000 missions with greedy (333 missions, 6.7%), none at t <= 1.
 - **Speed (RTX 3050 Ti, 256 missions, 100 steps):** update and q_t 0.61 s, rendering 0.35 s; CPU 3.4 s and 1.9 s.
 - **Next:** Gate 3 QA.
+
+### 2026-11-24 — Gate 3 review: PASS WITH NOTES
+- **Result:** docs/qa/QA-phase3-2026-11-24.md, no blocking issues and no leak path. Phase 3 marked PASS.
+- **Correction (QA):** the Phase 3 entry above overstates the binned-calibration diagnosis. Selection explains part of the z = 2.75 bin (2.75 becomes 1.82 in QA's recomputation); the rest is ordinary sampling variation. The belief itself is unbiased in QA's exact-filter comparison.
+- **Changed:** QA notes 1 and 2 closed with `tests/test_belief_reference.py` and additions to `tests/test_observation_content.py`; docstring reference fixed.
+- **Waiting for the user before the full-budget RL runs:** acknowledgement of OQ-10, OQ-11 and OQ-12 (they define the inputs of B4 to B7), and an answer to the B6 termination question (Gate 0 note 4). Not waiting: porting B1 to B3, MAPPO code and local pilots.

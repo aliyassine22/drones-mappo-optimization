@@ -46,7 +46,7 @@ class ParticleBelief:
 
     `drift_sampling="posterior"` (default) draws drifts from prior x estimate likelihood;
     `"prior"` draws them uniformly and weights by the likelihood (guide 6.1 literally). Both
-    represent the same distribution, but the second starts with a low ESS (OQ-10).
+    represent the same distribution, but the second starts with a low ESS (OQ-13).
     """
 
     def __init__(self, report, estimated_drift, seeds, n: int = 2048, device="cpu",
@@ -92,7 +92,8 @@ class ParticleBelief:
         self._seen = torch.zeros((self.m, DRONES, DRONES, HORIZON + 1), dtype=torch.bool)
 
     def _tensor(self, a) -> torch.Tensor:
-        return torch.as_tensor(a, dtype=self.dtype, device=self.device)
+        # Copies, so read-only NumPy views are safe.
+        return torch.tensor(np.array(a), dtype=self.dtype, device=self.device)
 
     # ---- trajectories and weights -------------------------------------------------
     def positions(self, t) -> torch.Tensor:

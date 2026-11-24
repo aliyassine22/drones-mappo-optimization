@@ -132,3 +132,48 @@ def test_info_fields_match_their_definitions():
         assert np.array_equal(done, ~env.active)
     assert env.found[0] and not env.active[0]
     assert not info["scans"][0].any()
+
+
+def test_observation_and_received_key_sets_are_exact():
+    """Extra keys (for example link states or the target) would be a leak path."""
+    env = VecSearch(IDS, list(RADIOS), event_radio=True)
+    base = {"pos", "vel", "own", "remote", "report", "estimated_drift", "t"}
+    assert set(env.observe()) == base | {"received"}
+    assert set(env.observe()["received"]) == {"mission", "drone", "source", "cell", "stamp"}
+    assert set(VecSearch(IDS, list(RADIOS)).observe()) == base
+
+
+def test_wrapper_passes_actions_in_agent_order_and_uses_its_radio():
+    env = SearchParallelEnv(radio="off")
+    env.reset(seed=2)
+    core = env._core
+    assert core.radios == ["off"]
+    seen = []
+    step = core.step
+    core.step = lambda a: (seen.append(np.array(a)), step(a))[1]
+    env.step({"drone_0": 1, "drone_1": 4, "drone_2": 7})
+    assert seen[0].tolist() == [[1, 4, 7]]
+
+
+def test_wrapper_reset_infos_are_empty_and_there_is_no_state_method():
+    env = SearchParallelEnv(radio="scattered")
+    _, infos = env.reset(seed=3)
+    assert infos == {a: {} for a in env.possible_agents}
+    with pytest.raises((NotImplementedError, AttributeError)):
+        env.state()
+
+
+def test_info_detection_crash_and_delivered_match_their_definitions():
+    env = VecSearch(IDS, list(RADIOS))
+    env.scenario.detectors[:] = 0.99
+    env.scenario.target0[0] = env.flight.pos[0, 0, :2]
+    env.scenario.drift[0] = 0
+    env.scenario.detectors[0, 0] = 0.0
+    env.flight.pos[1, 0, 2] = -5.0
+    _, _, _, info = env.step(np.full((env.n, DRONES), SCAN))
+    assert info["detected"].tolist() == [True, False, False, False, False]
+    assert info["crash"].tolist() == [False, True, False, False, False]
+    d = info["delivered"]
+    assert (d.stamp == 1).all() and (d.src != d.dst).all()
+    assert all(not env.channel.trace[0, m, LINKS.index((s, r))]
+               for m, s, r in zip(d.mission, d.src, d.dst))
