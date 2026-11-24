@@ -42,7 +42,7 @@ class Config:
     shaping_mask_terminal: bool = True
     radios: tuple = RADIOS
     device: str = "cuda"
-    chunk: int = 8192                  # memory-bounded chunks; gradients equal a full batch
+    chunk: int = 1024                  # memory-bounded chunks; gradients equal a full batch
     log_every: int = 1
     # Research flags of the increments; all off here, so the baselines ignore them.
     flags: dict = field(default_factory=lambda: {
