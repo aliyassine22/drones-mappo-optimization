@@ -1,0 +1,74 @@
+"""Evaluation loops: one policy over missions, batched, with explicit radio conditions."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+
+from sim.constants import RADIOS
+from sim.env_core import VecSearch
+
+STEP_SECONDS = 0.5
+
+
+@dataclass
+class Outcome:
+    """Per-mission results. Misses and crashes are scored at 100 steps (50 s)."""
+
+    ids: np.ndarray
+    radios: list
+    found: np.ndarray
+    crashed: np.ndarray
+    time: np.ndarray        # capped steps
+    returns: np.ndarray
+    duplicate: np.ndarray
+    searches: np.ndarray
+    coverage: np.ndarray
+    sent: np.ndarray
+    received: np.ndarray
+
+    @property
+    def capped_seconds(self) -> np.ndarray:
+        return self.time * STEP_SECONDS
+
+
+def run(ids, radios, make_policy, physics: str = "fast") -> Outcome:
+    """Run one fresh policy instance on one batch of missions until all have ended."""
+    env = VecSearch(ids, radios, physics=physics)
+    policy = make_policy(len(ids))
+    try:
+        while env.active.any():
+            _, _, _, info = env.step(policy(env))
+            if hasattr(policy, "update"):
+                policy.update(env, info)
+        return Outcome(np.asarray(ids), list(radios), env.found.copy(), env.crashed.copy(),
+                       env.time.copy(), env.returns.copy(), env.duplicate.copy(),
+                       env.searches.copy(), env.team.sum(1), env.channel.sent.copy(),
+                       env.channel.received.copy())
+    finally:
+        env.close()
+
+
+def concat(parts) -> Outcome:
+    """Concatenate batch results."""
+    fields = {k: np.concatenate([getattr(p, k) for p in parts])
+              for k in Outcome.__dataclass_fields__ if k != "radios"}
+    return Outcome(radios=[r for p in parts for r in p.radios], **fields)
+
+
+def run_legacy(ids, make_policy, physics: str = "bullet", batches: int = 10) -> Outcome:
+    """Old literature protocol: radio `RADIOS[seed % 5]`, missions split into batches."""
+    parts = []
+    for group in np.array_split(np.asarray(ids), batches):
+        parts.append(run(group, [RADIOS[int(i) % 5] for i in group], make_policy, physics))
+    return concat(parts)
+
+
+def run_crossed(ids, make_policy, physics: str = "fast", batch: int = 100) -> dict:
+    """Every mission under all five radio conditions (guide 9.2). Returns {radio: Outcome}."""
+    out = {}
+    for radio in RADIOS:
+        parts = [run(group, [radio] * len(group), make_policy, physics)
+                 for group in np.array_split(np.asarray(ids), max(1, len(ids) // batch))]
+        out[radio] = concat(parts)
+    return out

@@ -1,0 +1,354 @@
+"""MAPPO training loop and the baselines B4 to B7 (guide sections 7 and 12)."""
+from __future__ import annotations
+
+import time
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+import numpy as np
+import torch
+from torch import nn
+
+from algos.critics import ACTIONS, Actor, CentralCritic, CounterfactualQ, LocalCritic
+from algos.gae import gae
+from algos.rewards import entropy_potential, shaping
+from belief.particles import GLOBAL, ParticleBelief
+from belief.render import actor_obs, critic_obs, grids
+from eval.splits import assert_train_ids, sample_train_ids
+from sim.constants import DRONES, RADIOS
+from sim.env_core import VecSearch
+
+
+@dataclass
+class Config:
+    """Training configuration. Defaults follow guide section 12 (baseline B4)."""
+
+    method: str = "mappo"              # mappo (B4) | ippo (B5) | shaping (B6) | coma (B7)
+    seed: int = 0
+    missions: int = 256
+    budget: int = 2_000_000            # joint (mission) steps actually taken
+    gamma: float = 0.995
+    lam: float = 0.95
+    clip: float = 0.2
+    epochs: int = 5
+    minibatches: int = 1               # the whole rollout in one step (OQ-1)
+    lr: float = 3e-4
+    entropy_start: float = 0.01
+    entropy_end: float = 0.001
+    value_coef: float = 0.5
+    max_grad_norm: float = 10.0
+    particles: int = 2048
+    shaping_coef: float = 1.0
+    shaping_mask_terminal: bool = True
+    radios: tuple = RADIOS
+    device: str = "cuda"
+    chunk: int = 8192                  # memory-bounded chunks; gradients equal a full batch
+    log_every: int = 1
+    # Research flags of the increments; all off here, so the baselines ignore them.
+    flags: dict = field(default_factory=lambda: {
+        "reward.expected_detection": False, "credit.individual": False,
+        "credit.communication": False, "critic.multi_head": False, "critic.graph": False,
+        "credit.anneal": False})
+
+
+class ValueNorm:
+    """Running mean and standard deviation of value targets (per head)."""
+
+    def __init__(self) -> None:
+        self.mean, self.var, self.count = 0.0, 1.0, 1e-4
+
+    def update(self, x: torch.Tensor) -> None:
+        mean, var, n = float(x.mean()), float(x.var(unbiased=False)), x.numel()
+        delta, total = mean - self.mean, self.count + n
+        m2 = self.var * self.count + var * n + delta ** 2 * self.count * n / total
+        self.mean += delta * n / total
+        self.var, self.count = m2 / total, total
+
+    @property
+    def std(self) -> float:
+        return max(self.var, 1e-8) ** 0.5
+
+    def norm(self, x):
+        return (x - self.mean) / self.std
+
+    def denorm(self, x):
+        return x * self.std + self.mean
+
+    def state(self) -> dict:
+        return {"mean": self.mean, "var": self.var, "count": self.count}
+
+    def load(self, s: dict) -> None:
+        self.mean, self.var, self.count = s["mean"], s["var"], s["count"]
+
+
+class Rollout:
+    """Stacked rollout tensors, shape (T, M, ...)."""
+
+    def __init__(self, **tensors) -> None:
+        self.__dict__.update(tensors)
+
+
+def policy_probs(logits):
+    return torch.softmax(logits, -1)
+
+
+class Trainer:
+    """One training run."""
+
+    def __init__(self, cfg: Config) -> None:
+        if any(cfg.flags.values()):
+            raise NotImplementedError("increment flags are implemented from G1 on")
+        self.cfg = cfg
+        self.device = torch.device(cfg.device)
+        torch.manual_seed(cfg.seed)
+        self.rng = np.random.default_rng(np.random.SeedSequence([cfg.seed, 31]))
+        self.actor = Actor().to(self.device)
+        self.critic = {"mappo": CentralCritic, "shaping": CentralCritic, "ippo": LocalCritic,
+                       "coma": CounterfactualQ}[cfg.method]().to(self.device)
+        params = list(self.actor.parameters()) + list(self.critic.parameters())
+        self.params = params
+        self.opt = torch.optim.Adam(params, lr=cfg.lr, eps=1e-5)
+        self.norm = ValueNorm()
+        self.steps = 0
+        self.updates = 0
+        self.progress = 0.0   # budget fraction used before the current rollout
+
+    # ---- acting --------------------------------------------------------------------
+    @torch.no_grad()
+    def act(self, obs):
+        logits = self._chunked(self.actor, obs)
+        dist = torch.distributions.Categorical(logits=logits)
+        action = dist.sample()
+        return action, dist.log_prob(action), logits
+
+    def _chunked(self, module, *inputs):
+        n = inputs[0].shape[0]
+        return torch.cat([module(*(x[i:i + self.cfg.chunk] for x in inputs))
+                          for i in range(0, n, self.cfg.chunk)])
+
+    # ---- rollout -------------------------------------------------------------------
+    def collect(self) -> Rollout:
+        """One rollout of `missions` missions, until all have ended (at most 100 steps)."""
+        cfg = self.cfg
+        ids = sample_train_ids(self.rng, cfg.missions)
+        assert_train_ids(ids)
+        radios = [cfg.radios[k] for k in self.rng.integers(0, len(cfg.radios), cfg.missions)]
+        env = VecSearch(ids, radios)
+        belief = ParticleBelief(env.report, env.estimated_drift, ids, n=cfg.particles,
+                                device=self.device)
+        data = {k: [] for k in ("obs", "state", "actions", "logp", "logits", "reward", "done",
+                                "mask", "phi")}
+        obs = env.observe()
+        info_stats = {"found": 0.0, "crash": 0.0}
+        while env.active.any():
+            g = grids(belief, env.t)
+            a_obs = actor_obs(obs, belief, g)
+            c_obs = critic_obs(env.flight.pos, env.t, belief, g)
+            data["phi"].append(entropy_potential(g[:, GLOBAL]))
+            action, logp, logits = self.act(a_obs)
+            running = env.active.copy()
+            obs, reward, done, info = env.step(action.cpu().numpy())
+            belief.update(info, env.t)
+            data["obs"].append(a_obs)
+            data["state"].append(c_obs)
+            data["actions"].append(action)
+            data["logp"].append(logp)
+            data["logits"].append(logits)
+            data["reward"].append(torch.as_tensor(reward, device=self.device))
+            data["done"].append(torch.as_tensor(done, device=self.device).float())
+            data["mask"].append(torch.as_tensor(running, device=self.device).float())
+        info_stats["found"] = float(env.found.mean())
+        info_stats["crash"] = float(env.crashed.mean())
+        info_stats["time_s"] = float(env.time.mean() * 0.5)
+        info_stats["return"] = float(env.returns.mean())
+        info_stats["resamples"] = len(belief.resample_log)
+        phi_end = entropy_potential(grids(belief, env.t)[:, GLOBAL])
+        stacked = {k: torch.stack(v) for k, v in data.items()}
+        return Rollout(phi_end=phi_end, stats=info_stats, **stacked)
+
+    # ---- learning targets ------------------------------------------------------------
+    @torch.no_grad()
+    def targets(self, r: Rollout) -> None:
+        """Compute advantages (T, M, DRONES) and value targets for the configured method."""
+        cfg = self.cfg
+        T, M = r.mask.shape
+        reward = r.reward
+        done_after = r.done
+        if cfg.method == "shaping":
+            phi_next = torch.cat([r.phi[1:], r.phi_end[None]])
+            f = shaping(r.phi, phi_next, done_after, cfg.gamma, cfg.shaping_mask_terminal)
+            reward = reward + cfg.shaping_coef * f * r.mask
+        discount = torch.full_like(reward, cfg.gamma)
+        if cfg.method in ("mappo", "shaping"):
+            v = self.norm.denorm(self._chunked(self.critic, r.state.flatten(0, 1)).view(T, M))
+            adv, ret = gae(reward, torch.cat([v, torch.zeros_like(v[:1])]), discount, done_after,
+                           cfg.lam, r.mask)
+            r.adv = adv[..., None].expand(T, M, DRONES)
+            r.ret, r.old_value = ret, v
+        elif cfg.method == "ippo":
+            v = self.norm.denorm(self._chunked(self.critic, r.obs.flatten(0, 1)).view(T, M, DRONES))
+            rew = reward[..., None].expand(T, M, DRONES)
+            adv, ret = gae(rew, torch.cat([v, torch.zeros_like(v[:1])]),
+                           discount[..., None].expand(T, M, DRONES),
+                           done_after[..., None].expand(T, M, DRONES), cfg.lam,
+                           r.mask[..., None].expand(T, M, DRONES))
+            r.adv, r.ret, r.old_value = adv, ret, v
+        else:  # coma: counterfactual baseline by marginalizing the own action
+            q = self.norm.denorm(self._chunked(self.critic, r.state.flatten(0, 1),
+                                               r.actions.flatten(0, 1)).view(T, M, DRONES, ACTIONS))
+            taken = q.gather(-1, r.actions[..., None]).squeeze(-1)
+            baseline = (policy_probs(r.logits) * q).sum(-1)
+            rew = reward[..., None].expand(T, M, DRONES)
+            _, ret = gae(rew, torch.cat([taken, torch.zeros_like(taken[:1])]),
+                         discount[..., None].expand(T, M, DRONES),
+                         done_after[..., None].expand(T, M, DRONES), cfg.lam,
+                         r.mask[..., None].expand(T, M, DRONES))
+            r.adv, r.ret, r.old_value = taken - baseline, ret, taken
+
+    # ---- update ---------------------------------------------------------------------
+    def update(self, r: Rollout) -> dict:
+        """PPO epochs on one rollout. Gradients are accumulated over chunks of the batch."""
+        cfg = self.cfg
+        T, M = r.mask.shape
+        frac = min(1.0, self.progress)
+        for group in self.opt.param_groups:
+            group["lr"] = cfg.lr * (1.0 - frac)
+        ent_coef = cfg.entropy_start + (cfg.entropy_end - cfg.entropy_start) * frac
+        alive = r.mask.flatten() > 0                                # (T*M,)
+        idx_all = alive.nonzero().squeeze(-1)
+        adv = r.adv.flatten(0, 1)[idx_all]                          # (N, D)
+        adv_stats = (float(adv.mean()), float(adv.std(unbiased=False)))
+        # Advantage normalization over the whole rollout batch, once per rollout (OQ-2).
+        adv = (adv - adv.mean()) / (adv.std(unbiased=False) + 1e-8)
+        per_drone = r.ret.dim() == 3
+        ret = r.ret.flatten(0, 1)[idx_all]
+        self.norm.update(ret)
+        ret_n = self.norm.norm(ret)
+        obs, state = r.obs.flatten(0, 1), r.state.flatten(0, 1)
+        act, old_logp = r.actions.flatten(0, 1)[idx_all], r.logp.flatten(0, 1)[idx_all]
+        n = len(idx_all)
+        diag = {"kl": [], "clipfrac": [], "entropy": [], "pi_loss": [], "v_loss": [], "grad": []}
+        batch = torch.arange(n, device=self.device)
+        for _ in range(cfg.epochs):
+            order = torch.randperm(n, device=self.device)
+            for mb in order.chunk(cfg.minibatches):
+                total = len(mb)
+                self.opt.zero_grad()
+                kl_sum = clip_sum = ent_sum = pi_sum = v_sum = 0.0
+                for part in mb.split(cfg.chunk):
+                    where = idx_all[part]
+                    logits = self.actor(obs[where])
+                    dist = torch.distributions.Categorical(logits=logits)
+                    logp = dist.log_prob(act[part])
+                    logratio = logp - old_logp[part]
+                    ratio = logratio.exp()
+                    a = adv[part]
+                    surr = torch.min(ratio * a, ratio.clamp(1 - cfg.clip, 1 + cfg.clip) * a)
+                    entropy = dist.entropy()
+                    # Sums over drones and steps, divided by the size of the whole minibatch.
+                    denom = total * DRONES
+                    pi_loss = -surr.sum() / denom
+                    ent = entropy.sum() / denom
+                    if cfg.method in ("mappo", "shaping"):
+                        v = self.critic(state[where])
+                        v_loss = ((v - ret_n[part]) ** 2).sum() / total
+                    elif cfg.method == "ippo":
+                        v = self.critic(obs[where])
+                        v_loss = ((v - ret_n[part]) ** 2).sum() / denom
+                    else:
+                        q = self.critic(state[where], act[part])
+                        taken = q.gather(-1, act[part][..., None]).squeeze(-1)
+                        v_loss = ((taken - ret_n[part]) ** 2).sum() / denom
+                    loss = pi_loss + cfg.value_coef * v_loss - ent_coef * ent
+                    loss.backward()
+                    with torch.no_grad():
+                        kl_sum += float(((ratio - 1) - logratio).sum())
+                        clip_sum += float(((ratio - 1).abs() > cfg.clip).float().sum())
+                        ent_sum += float(entropy.sum())
+                        pi_sum += float(pi_loss)
+                        v_sum += float(v_loss)
+                grad = nn.utils.clip_grad_norm_(self.params, cfg.max_grad_norm)
+                self.opt.step()
+                diag["kl"].append(kl_sum / (total * DRONES))
+                diag["clipfrac"].append(clip_sum / (total * DRONES))
+                diag["entropy"].append(ent_sum / (total * DRONES))
+                diag["pi_loss"].append(pi_sum)
+                diag["v_loss"].append(v_sum)
+                diag["grad"].append(float(grad))
+        old = r.old_value.flatten(0, 1)[idx_all]
+        var = ret.var(unbiased=False)
+        ev = float(1 - (ret - old).var(unbiased=False) / var) if float(var) > 0 else float("nan")
+        self.updates += 1
+        return {"kl": float(np.mean(diag["kl"])), "kl_last": diag["kl"][-1],
+                "clipfrac": float(np.mean(diag["clipfrac"])),
+                "entropy": float(np.mean(diag["entropy"])), "pi_loss": float(np.mean(diag["pi_loss"])),
+                "v_loss": float(np.mean(diag["v_loss"])), "grad_norm": float(np.mean(diag["grad"])),
+                "explained_variance": ev, "adv_mean": adv_stats[0], "adv_std": adv_stats[1],
+                "lr": cfg.lr * (1 - frac), "ent_coef": ent_coef, "samples": n,
+                "ret_mean": float(ret.mean()), "ret_std": float(ret.std(unbiased=False)),
+                "adv_per_drone": per_drone}
+
+    # ---- loop ------------------------------------------------------------------------
+    def train(self, callback=None) -> list:
+        """Run updates until the step budget is used. Returns one log row per update."""
+        rows = []
+        while self.steps < self.cfg.budget:
+            t0 = time.perf_counter()
+            self.progress = self.steps / self.cfg.budget
+            r = self.collect()
+            t1 = time.perf_counter()
+            self.steps += int(r.mask.sum())
+            self.targets(r)
+            d = self.update(r)
+            row = {"update": self.updates, "steps": self.steps, **r.stats, **d,
+                   "t_rollout": t1 - t0, "t_update": time.perf_counter() - t1}
+            rows.append(row)
+            if callback is not None:
+                callback(self, row)
+        return rows
+
+    def save(self, path) -> None:
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        torch.save({"cfg": asdict(self.cfg), "actor": self.actor.state_dict(),
+                    "critic": self.critic.state_dict(), "opt": self.opt.state_dict(),
+                    "norm": self.norm.state(), "steps": self.steps, "updates": self.updates,
+                    "rng": self.rng.bit_generator.state, "torch_rng": torch.get_rng_state()}, path)
+
+    def load(self, path) -> None:
+        s = torch.load(path, map_location=self.device, weights_only=False)
+        self.actor.load_state_dict(s["actor"])
+        self.critic.load_state_dict(s["critic"])
+        self.opt.load_state_dict(s["opt"])
+        self.norm.load(s["norm"])
+        self.steps, self.updates = s["steps"], s["updates"]
+        self.rng.bit_generator.state = s["rng"]
+        torch.set_rng_state(s["torch_rng"].cpu())
+
+
+class ActorPolicy:
+    """Evaluation policy: the actor on its own belief, usable with eval.run_matrix.
+
+    Local beliefs come from each drone's own scans and delivered records only.
+    """
+
+    def __init__(self, actor, n: int, particles: int = 2048, device="cpu", greedy: bool = True,
+                 seed: int = 0) -> None:
+        self.actor, self.n, self.particles = actor, n, particles
+        self.device, self.greedy = torch.device(device), greedy
+        self.gen = torch.Generator(device=self.device).manual_seed(seed)
+        self.belief = None
+
+    @torch.no_grad()
+    def __call__(self, env):
+        if self.belief is None:
+            self.belief = ParticleBelief(env.report, env.estimated_drift, env.ids,
+                                         n=self.particles, device=self.device)
+        logits = self.actor(actor_obs(env.observe(), self.belief))
+        if self.greedy:
+            return logits.argmax(-1).cpu().numpy()
+        probs = torch.softmax(logits, -1)
+        flat = torch.multinomial(probs.flatten(0, 1), 1, generator=self.gen)
+        return flat.view(logits.shape[:2]).cpu().numpy()
+
+    def update(self, env, info) -> None:
+        self.belief.update(info, env.t)

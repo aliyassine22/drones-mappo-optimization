@@ -1,0 +1,109 @@
+"""Networks: shared actor, centralized critic, local critic (IPPO), counterfactual Q."""
+from __future__ import annotations
+
+import math
+
+import torch
+from torch import nn
+
+from belief.render import ACTOR_CHANNELS, CRITIC_CHANNELS
+from sim.constants import DRONES, GRID
+
+ACTIONS = 9
+HIDDEN = 128
+
+
+def ortho(layer, gain: float):
+    """Orthogonal weights and zero bias."""
+    nn.init.orthogonal_(layer.weight, gain)
+    nn.init.zeros_(layer.bias)
+    return layer
+
+
+class Trunk(nn.Module):
+    """Three 3x3 conv layers of 32 channels and a 128-unit layer; extra features are appended."""
+
+    def __init__(self, channels: int, extra: int = 0) -> None:
+        super().__init__()
+        g = math.sqrt(2)
+        self.conv = nn.Sequential(
+            ortho(nn.Conv2d(channels, 32, 3, padding=1), g), nn.ReLU(),
+            ortho(nn.Conv2d(32, 32, 3, padding=1), g), nn.ReLU(),
+            ortho(nn.Conv2d(32, 32, 3, padding=1), g), nn.ReLU(), nn.Flatten())
+        self.mlp = nn.Sequential(ortho(nn.Linear(32 * GRID * GRID + extra, HIDDEN), g), nn.ReLU())
+
+    def forward(self, x, extra=None):
+        z = self.conv(x)
+        if extra is not None:
+            z = torch.cat([z, extra], dim=-1)
+        return self.mlp(z)
+
+
+def drone_ids(like: torch.Tensor, shape) -> torch.Tensor:
+    """One-hot drone IDs for a batch of shape (..., DRONES)."""
+    return torch.eye(DRONES, dtype=like.dtype, device=like.device).expand(*shape, DRONES, DRONES)
+
+
+class Actor(nn.Module):
+    """Shared actor. Input (B, DRONES, C, 14, 14), output logits (B, DRONES, 9)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.trunk = Trunk(ACTOR_CHANNELS, extra=DRONES)
+        self.head = ortho(nn.Linear(HIDDEN, ACTIONS), 0.01)
+
+    def forward(self, obs):
+        b = obs.shape[0]
+        ids = drone_ids(obs, (b,)).reshape(b * DRONES, DRONES)
+        z = self.trunk(obs.flatten(0, 1), ids)
+        return self.head(z).view(b, DRONES, ACTIONS)
+
+
+class CentralCritic(nn.Module):
+    """V(s) on the critic state (B, C, 14, 14); one value per mission, shared by the drones."""
+
+    per_drone = False
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.trunk = Trunk(CRITIC_CHANNELS)
+        self.head = ortho(nn.Linear(HIDDEN, 1), 1.0)
+
+    def forward(self, state):
+        return self.head(self.trunk(state)).squeeze(-1)
+
+
+class LocalCritic(nn.Module):
+    """V(o_i) on the local observation of each drone (IPPO); returns (B, DRONES)."""
+
+    per_drone = True
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.trunk = Trunk(ACTOR_CHANNELS, extra=DRONES)
+        self.head = ortho(nn.Linear(HIDDEN, 1), 1.0)
+
+    def forward(self, obs):
+        b = obs.shape[0]
+        ids = drone_ids(obs, (b,)).reshape(b * DRONES, DRONES)
+        return self.head(self.trunk(obs.flatten(0, 1), ids)).view(b, DRONES)
+
+
+class CounterfactualQ(nn.Module):
+    """Q(s, a_-i, .) for each drone: (B, DRONES, 9) given the state and the other actions."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.trunk = Trunk(CRITIC_CHANNELS, extra=DRONES + (DRONES - 1) * ACTIONS)
+        self.head = ortho(nn.Linear(HIDDEN, ACTIONS), 1.0)
+
+    def forward(self, state, actions):
+        b = state.shape[0]
+        onehot = torch.nn.functional.one_hot(actions, ACTIONS).to(state.dtype)   # (B, D, 9)
+        rows = []
+        for i in range(DRONES):
+            others = [onehot[:, j] for j in range(DRONES) if j != i]
+            ident = torch.zeros(b, DRONES, dtype=state.dtype, device=state.device)
+            ident[:, i] = 1.0
+            rows.append(self.head(self.trunk(state, torch.cat([ident, *others], -1))))
+        return torch.stack(rows, 1)

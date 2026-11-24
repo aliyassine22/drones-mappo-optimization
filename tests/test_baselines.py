@@ -69,7 +69,6 @@ def test_policies_ignore_privileged_state(name):
                 env.scenario.target0 += 3
                 env.team[:] = ~env.team
                 env.team_stamp += 1
-                env.channel.ring_stamps[:, :, 0] += 0
             acts.append(policy(env))
             env.step(acts[-1])
         out.append(np.stack(acts))
