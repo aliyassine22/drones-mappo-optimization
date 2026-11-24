@@ -28,3 +28,6 @@
 - `test_networks_inputs_do_not_depend_on_the_true_target_or_drift` perturbs state only after the rollout.
 - Hard variant (Phase 4): the report sigma, radius and target count are constants in `belief/particles.py` and `sim/`; they need configuration.
 - `resample_log` grows without bound; resampling is 32% of missions in rollouts that never detect (G1).
+
+## Accepted by the user (2026-11-24)
+OQ-8 (B6 potential is zero at termination), OQ-10 (per-viewer resampling), OQ-11 (recency decay 17), OQ-12 (no teammate-position channel) and OQ-17 (log1p belief rescaling) were accepted as provisional choices. Not asked yet: OQ-13 to OQ-16, and the Gate 0 notes on G1 survival weighting and G2's drone ID (needed at G1 and G2).

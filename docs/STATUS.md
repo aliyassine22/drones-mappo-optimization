@@ -89,3 +89,8 @@
 - **Pilot B4 (seed 900, a pilot-only seed, standard task, 2e6 steps, local GPU):** running; result recorded in the next entry. No full run and nothing on Modal has started.
 - **Open:** OQ-14 training radio distribution (provisional: uniform over the five conditions per mission), OQ-15 evaluation action rule (mode or sampled; both are reported on validation).
 - **Waiting for the user before the full-budget RL runs:** acknowledgement of OQ-10, OQ-11 and OQ-12; B6 termination masking (OQ-8); the compute plan.
+
+### 2026-11-24 — Phase 4, part 2
+- **User:** accepted OQ-8, OQ-10, OQ-11, OQ-12 and OQ-17 as provisional. Modal may be used within the $7 budget (docs/COMPUTE.md).
+- **Found and fixed:** the first B4 pilot ignored its belief input (scale); networks now apply log1p(196 p) to belief channels.
+- **Running:** experiments/EXP-000 (five candidates, seed 900, local GPU, plan committed beforehand).
