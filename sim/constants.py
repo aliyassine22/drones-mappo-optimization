@@ -31,6 +31,19 @@ CENTERS = np.stack([_x.ravel(), _y.ravel()], -1)
 # Directed radio links, in the order used by the loss traces.
 LINKS = [(a, b) for a in range(DRONES) for b in range(DRONES) if a != b]
 
+REPORT_SIGMA = 6.8
+
+
+class Difficulty:
+    """Task variant: scan radius and report noise. `standard` is the original task."""
+
+    def __init__(self, name: str, radius: float, report_sigma: float) -> None:
+        self.name, self.radius, self.report_sigma = name, radius, report_sigma
+
+
+DIFFICULTIES = {"standard": Difficulty("standard", RADIUS, REPORT_SIGMA),
+                "hard": Difficulty("hard", 2.4, 9.0)}
+
 RADIOS = ("reliable", "scattered", "burst5", "burst25", "off")
 
 

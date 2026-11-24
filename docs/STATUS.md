@@ -81,3 +81,11 @@
 - **Correction (QA):** the Phase 3 entry above overstates the binned-calibration diagnosis. Selection explains part of the z = 2.75 bin (2.75 becomes 1.82 in QA's recomputation); the rest is ordinary sampling variation. The belief itself is unbiased in QA's exact-filter comparison.
 - **Changed:** QA notes 1 and 2 closed with `tests/test_belief_reference.py` and additions to `tests/test_observation_content.py`; docstring reference fixed.
 - **Waiting for the user before the full-budget RL runs:** acknowledgement of OQ-10, OQ-11 and OQ-12 (they define the inputs of B4 to B7), and an answer to the B6 termination question (Gate 0 note 4). Not waiting: porting B1 to B3, MAPPO code and local pilots.
+
+### 2026-11-24 — Phase 4, part 1 (in progress)
+- **Changed:** `baselines/cem_policies.py` and weights (B3 ports), `eval/run_matrix.py`, `eval/reproduce_legacy.py`, `eval/bootstrap.py`, `eval/rl_eval.py`, `algos/` (GAE, networks, MAPPO, IPPO, potential shaping, COMA-style counterfactual, train CLI), `configs/`, the `hard` difficulty (scan radius 2.4 m, report sigma 9.0; the optional second target is not implemented), tests for all of them.
+- **Run:** PyBullet reproduction of the four literature targets on seeds 2520000 to 2520299: all 1200 per-mission rows equal the stored ones (lookahead 286, miss-likelihood 289, transit 284, fixed 274 of 300; times 14.493, 14.822, 14.555, 19.640 s; 0 crashes). Gate 4 asks for within 3 detections and 0.3 s. B3 ports also match the old policies step by step on 100 fast missions.
+- **Bugs of the implementer found and fixed on the way:** learning-rate progress was computed after the rollout (a short budget trained at rate 0); the first pilot used 8192-state chunks, which paged the 4 GiB GPU and took about 110 s per update (now 6.5 s with 1024).
+- **Pilot B4 (seed 900, a pilot-only seed, standard task, 2e6 steps, local GPU):** running; result recorded in the next entry. No full run and nothing on Modal has started.
+- **Open:** OQ-14 training radio distribution (provisional: uniform over the five conditions per mission), OQ-15 evaluation action rule (mode or sampled; both are reported on validation).
+- **Waiting for the user before the full-budget RL runs:** acknowledgement of OQ-10, OQ-11 and OQ-12; B6 termination masking (OQ-8); the compute plan.

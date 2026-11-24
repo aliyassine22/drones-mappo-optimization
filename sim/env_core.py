@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import numpy as np
 
-from sim.constants import (COST, DETECTION_PROBABILITY, DIRECTIONS, DRONES, GRID, HORIZON,
-                           RADIUS, SCAN, SIZE, SPEED, STARTS, cell_index)
+from sim.constants import (COST, DETECTION_PROBABILITY, DIFFICULTIES, DIRECTIONS, DRONES, GRID,
+                           HORIZON, SCAN, SIZE, SPEED, STARTS, cell_index)
 from sim.physics.flight import Flight
 from sim.radio import Channel
 from sim.scenario import make_scenario
@@ -20,7 +20,7 @@ class VecSearch:
     """
 
     def __init__(self, ids, radios, physics: str = "fast", event_radio: bool = False,
-                 comm_action: bool = False) -> None:
+                 comm_action: bool = False, difficulty: str = "standard") -> None:
         if comm_action:
             raise NotImplementedError("comm_action is added by increment G3")
         if physics not in ("fast", "bullet"):
@@ -32,6 +32,7 @@ class VecSearch:
         self.n = len(ids)
         self.physics = physics
         self.event_radio = event_radio
+        self.difficulty = DIFFICULTIES[difficulty]
         self.flight = None
         self.reset()
 
@@ -45,7 +46,7 @@ class VecSearch:
     def reset(self):
         """Restart all missions and return the initial observations."""
         self.close()
-        self.scenario = make_scenario(self.ids)
+        self.scenario = make_scenario(self.ids, self.difficulty.report_sigma)
         self.channel = Channel(self.ids, self.radios)
         self.flight = self._make_flight()
         n, cells = self.n, GRID * GRID
@@ -147,7 +148,7 @@ class VecSearch:
         delivered = self.channel.deliver(running, t)
         target = self.target()
         distance = np.linalg.norm(xy - target[:, None], axis=-1)
-        hit = searching & (distance <= RADIUS)
+        hit = searching & (distance <= self.difficulty.radius)
         hit &= self.scenario.detectors[t - 1] < DETECTION_PROBABILITY
         detected = hit.any(axis=1)
         contact = getattr(self.flight, "contact", False)

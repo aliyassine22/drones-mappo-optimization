@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 
 from baselines.scripted import steer
-from sim.constants import CENTERS, DIRECTIONS, DRONES, GRID, RADIUS, SCAN, cell_index
+from sim.constants import CENTERS, DIRECTIONS, DRONES, GRID, SCAN, cell_index
 
 WEIGHTS = Path(__file__).resolve().parent / "weights"
 CELLS = GRID * GRID
@@ -133,14 +133,14 @@ class BeliefSearch:
         dist = np.linalg.norm(xy[:, :, None] - CENTERS, axis=-1)
         self.last[self.scan] = xy[self.scan]
         self.loglike *= np.exp(-1 / memory)
-        p = 0.75 / (1 + np.exp(np.clip((dist - RADIUS) / edge, -60, 60)))
+        p = 0.75 / (1 + np.exp(np.clip((dist - env.difficulty.radius) / edge, -60, 60)))
         self.loglike += self.scan[:, :, None] * np.log1p(-p)
         row, agent, cell = np.nonzero(env.remote > self.remote)
         if len(row):
             age = env.t - env.remote[row, agent, cell]
             advected = CENTERS[cell] + age[:, None] * env.estimated_drift[row]
             d = np.linalg.norm(advected[:, None] - CENTERS, axis=-1)
-            p = 0.75 / (1 + np.exp(np.clip((d - RADIUS) / edge[row, 0, :], -60, 60)))
+            p = 0.75 / (1 + np.exp(np.clip((d - env.difficulty.radius) / edge[row, 0, :], -60, 60)))
             np.add.at(self.loglike, (row, agent),
                       np.log1p(-p) * np.exp(-age[:, None] / memory[row, 0, :]))
         self.remote[:] = env.remote

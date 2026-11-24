@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from sim.constants import DRONES, HORIZON, SIZE
+from sim.constants import DRONES, HORIZON, REPORT_SIGMA, SIZE
 
 
 @dataclass
@@ -27,7 +27,7 @@ class Scenario:
         return np.clip(self.report + self.estimated_drift * t, 0, SIZE)
 
 
-def make_scenario(ids) -> Scenario:
+def make_scenario(ids, report_sigma: float = REPORT_SIGMA) -> Scenario:
     """Draw one mission per seed, preserving the old repository's call order."""
     n = len(ids)
     report, target0 = np.empty((n, 2)), np.empty((n, 2))
@@ -36,7 +36,7 @@ def make_scenario(ids) -> Scenario:
     for i, seed in enumerate(ids):
         rng = np.random.default_rng(int(seed))
         report[i] = rng.uniform([11, 14], [31, 30])
-        target0[i] = np.clip(report[i] + rng.normal(0, 6.8, 2), 2, SIZE - 2)
+        target0[i] = np.clip(report[i] + rng.normal(0, report_sigma, 2), 2, SIZE - 2)
         drift[i] = rng.uniform(-0.095, 0.095, 2)
         estimated[i] = drift[i] + rng.normal(0, 0.04, 2)
         detectors[:, i] = rng.random((HORIZON, DRONES))

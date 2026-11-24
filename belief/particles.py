@@ -18,9 +18,8 @@ import numpy as np
 import torch
 from scipy.special import ndtr, ndtri
 
-from sim.constants import CENTERS, DETECTION_PROBABILITY, DRONES, HORIZON, RADIUS
+from sim.constants import CENTERS, DETECTION_PROBABILITY, DIFFICULTIES, DRONES, HORIZON
 
-REPORT_SIGMA = 6.8
 DRIFT_LIMIT = 0.095
 DRIFT_SIGMA = 0.04
 GLOBAL = 0
@@ -52,12 +51,14 @@ class ParticleBelief:
     def __init__(self, report, estimated_drift, seeds, n: int = 2048, device="cpu",
                  dtype=torch.float32, resample: bool = True, ess_fraction: float = 0.25,
                  jitter_x: float = 0.3, jitter_d: float = 0.005,
-                 drift_sampling: str = "posterior") -> None:
+                 drift_sampling: str = "posterior", difficulty: str = "standard") -> None:
         self.m, self.n = len(seeds), n
         self.device, self.dtype = torch.device(device), dtype
         self.resample = resample
         self.ess_fraction = ess_fraction
         self.jitter_x, self.jitter_d = jitter_x, jitter_d
+        self.radius = DIFFICULTIES[difficulty].radius
+        sigma = DIFFICULTIES[difficulty].report_sigma
         self.resample_log: list[ResampleEvent] = []
         self._rngs = [[np.random.default_rng(np.random.SeedSequence([int(s), 905, 1 + v]))
                        for v in range(VIEWERS)] for s in seeds]
@@ -67,7 +68,7 @@ class ParticleBelief:
         d = np.empty((self.m, n, 2))
         for i, s in enumerate(seeds):
             rng = np.random.default_rng(np.random.SeedSequence([int(s), 905, 0]))
-            x0[i] = np.clip(report[i] + rng.normal(0, REPORT_SIGMA, (n, 2)), 2, 40)
+            x0[i] = np.clip(report[i] + rng.normal(0, sigma, (n, 2)), 2, 40)
             u = rng.uniform(size=(n, 2))
             if drift_sampling == "posterior":
                 # Truncated normal: the prior times the drift-estimate likelihood, exactly.
@@ -126,7 +127,7 @@ class ParticleBelief:
         # Chunks bound the memory of the (events, particles, 2) tensor.
         for part in torch.arange(len(rows), device=self.device).split(4096):
             pos = torch.clamp(x0[rows[part]] + d[rows[part]] * stamp[part, None, None], 1.0, 41.0)
-            hit = ((pos - xy[part, None]) ** 2).sum(-1) <= RADIUS ** 2
+            hit = ((pos - xy[part, None]) ** 2).sum(-1) <= self.radius ** 2
             logw.index_add_(0, rows[part], hit.to(self.dtype) * _MISS_LOG)
         touched = torch.unique(rows)
         logw[touched] -= torch.logsumexp(logw[touched], -1, keepdim=True)
@@ -173,7 +174,7 @@ class ParticleBelief:
         scan = torch.as_tensor(np.asarray(scans), device=self.device)
         pos = torch.clamp(self.x0[:, viewer] + self.d[:, viewer] * t, 1.0, 41.0)
         d2 = ((pos[:, None] - z[:, :, None]) ** 2).sum(-1)                       # (M, DRONES, N)
-        hit = (d2 <= RADIUS ** 2) & scan[:, :, None]
+        hit = (d2 <= self.radius ** 2) & scan[:, :, None]
         miss = torch.where(hit, 1.0 - DETECTION_PROBABILITY, 1.0).prod(dim=1)    # (M, N)
         return (self.weights()[:, viewer] * (1.0 - miss)).sum(-1)
 

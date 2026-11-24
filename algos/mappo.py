@@ -41,6 +41,7 @@ class Config:
     shaping_coef: float = 1.0
     shaping_mask_terminal: bool = True
     radios: tuple = RADIOS
+    difficulty: str = "standard"       # standard | hard (guide 7.2)
     device: str = "cuda"
     chunk: int = 1024                  # memory-bounded chunks; gradients equal a full batch
     log_every: int = 1
@@ -133,9 +134,9 @@ class Trainer:
         ids = sample_train_ids(self.rng, cfg.missions)
         assert_train_ids(ids)
         radios = [cfg.radios[k] for k in self.rng.integers(0, len(cfg.radios), cfg.missions)]
-        env = VecSearch(ids, radios)
+        env = VecSearch(ids, radios, difficulty=cfg.difficulty)
         belief = ParticleBelief(env.report, env.estimated_drift, ids, n=cfg.particles,
-                                device=self.device)
+                                device=self.device, difficulty=cfg.difficulty)
         data = {k: [] for k in ("obs", "state", "actions", "logp", "logits", "reward", "done",
                                 "mask", "phi")}
         obs = env.observe()
@@ -342,7 +343,8 @@ class ActorPolicy:
     def __call__(self, env):
         if self.belief is None:
             self.belief = ParticleBelief(env.report, env.estimated_drift, env.ids,
-                                         n=self.particles, device=self.device)
+                                         n=self.particles, device=self.device,
+                                         difficulty=env.difficulty.name)
         logits = self.actor(actor_obs(env.observe(), self.belief))
         if self.greedy:
             return logits.argmax(-1).cpu().numpy()

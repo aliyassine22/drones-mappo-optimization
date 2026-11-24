@@ -7,6 +7,10 @@
 | OQ-11 | §6.3 | The decay of the actor's scan-recency map is not given. | exp(-age/17) steps, the freshness constant of the old greedy baseline | Phase 4 |
 | OQ-12 | §6.3 item 4 | Teammate positions with age need position headers, which the radio does not carry. | Channel omitted (4 actor channels), as the guide allows; revisit with G3 | G3 |
 | OQ-13 | §6.1 | Uniform drift particles weighted by the estimate likelihood start with a low ESS: 37% of missions resample in the first step. | Draw drifts directly from the truncated normal (same distribution, uniform weights). The literal version is kept behind `drift_sampling="prior"` and tested to agree | Phase 3 |
+| OQ-14 | §7, §9.2 | The training radio distribution is not given. | Uniform over the five conditions, drawn per mission | Phase 4 |
+| OQ-15 | §9 | Evaluation action rule (mode or sampled actions) is not given. | Report both on validation; choose once, before the test splits, and apply to all methods | Phase 4 |
+| OQ-16 | §7 (B7) | "Learned counterfactual baseline per agent (marginalize own action with the critic's Q)" leaves the Q targets open. | Q(s, a) is regressed on the lambda-return of the shared reward; advantage = Q(s, a) minus the policy-weighted Q over the own action | Phase 4 |
+| OQ-8 | §7 (B6) | (Gate 0 note 4) Should the potential be zero at termination? | Yes, masked by default (`shaping_mask_terminal: true`); the unmasked version stays available | Phase 4, needs the user's view |
 
 ## Follow-ups from Gate 1 QA (non-blocking)
 - The guide still contains claims contradicted by D1 (4.3 and 13.10: old actors receive `w.team`) and D2 (4.1: bursts cannot coincide). The guide owner should decide whether to amend it.
