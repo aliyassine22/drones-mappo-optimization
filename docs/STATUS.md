@@ -1,5 +1,7 @@
 # Status
 
+**Waiting for user: HOLD on experiments (user, 2026-11-25).** Once the EXP-000 seed 901 batch (B, A, E) finishes, start no other experiment, locally or on Modal, until the user lifts this. Also open for the user: B or E as the training setting (EXP-000), and laptop or Modal for the full baselines.
+
 | Phase / increment | State | Gate | QA verdict | Date | Record |
 |---|---|---|---|---|---|
 | Phase 0 MAPPO notes | done | Gate 0 | PASS WITH NOTES (docs/qa/QA-phase0-2026-11-24.md) | 2026-11-24 | docs/notes/mappo.md |
@@ -94,3 +96,7 @@
 - **User:** accepted OQ-8, OQ-10, OQ-11, OQ-12 and OQ-17 as provisional. Modal may be used within the $7 budget (docs/COMPUTE.md).
 - **Found and fixed:** the first B4 pilot ignored its belief input (scale); networks now apply log1p(196 p) to belief channels.
 - **Running:** experiments/EXP-000 (five candidates, seed 900, local GPU, plan committed beforehand).
+
+### 2026-11-25 — Phase 4, part 3
+- **User:** stop running other experiments after the current one (EXP-000 seed 901) finishes.
+- **EXP-000:** seed 900 done and recorded (commit 21b516e); the pre-set rule provisionally selects B, with a tie it did not cover and a Gate 4 clip-fraction conflict on record. Seed 901: B and A done, E still running when this was written. No full baseline run has started.
