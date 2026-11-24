@@ -31,4 +31,19 @@ The simulator is CPU-bound and the network is small, so a large GPU would sit mo
 
 | Date | Batch | Projected $ | Actual $ | Remaining $ |
 |---|---|---|---|---|
+| 2026-11-24 | T4 benchmark, 3 B4 updates (27.6 s in the container) | 0.01 | not read from billing | about 6.98 |
 | 2026-11-24 | Sign-in smoke test: one CPU container (0.125 core, 128 MiB, under a minute, no project files uploaded) | under 0.01 | not read from billing | about 7.00 |
+
+
+## Measured on 2026-11-24 (B4, default settings, 256 missions, about 22,000 samples per update)
+
+| Machine | Rollout s | Update s | Total s per update | 145 updates (2e6 steps) | Cost per run |
+|---|---|---|---|---|---|
+| Laptop RTX 3050 Ti | 3.0 | 5.1 | 8.1 | 16 to 20 min | 0 |
+| Modal T4, 4 cores, 8 GiB | 2.8 to 4.2 | 5.7 to 6.2 | 8.6 | about 21 min | about $0.29 |
+
+- The T4 is no faster than the laptop. The rollout is CPU-bound and the update is GPU-bound. Cost uses $0.000234 per second (T4 $0.000164, 4 cores $0.0000524, 8 GiB $0.0000178).
+- An L4 benchmark was attempted once: no container started within about 9 minutes, cause unknown, no logs. The L4 price is $0.000292 per second with the same cores and memory; its speed on this workload is not measured.
+- Projection on T4: 40 baseline runs (4 methods x 5 seeds x 2 variants) at $0.29 = about $11.6, plus the 5e6-step run (about $0.7). That exceeds the $7 budget. B7 (COMA) updates cost about 50% more than B4 (9.9 s against 6.5 s on the laptop), and a setting with 10 epochs would roughly double the update part.
+- The laptop is free: about 11 to 14 hours for the same 40 runs, sequential.
+- Not measured: several runs sharing one GPU, other GPU types, the $30 monthly free credits.
