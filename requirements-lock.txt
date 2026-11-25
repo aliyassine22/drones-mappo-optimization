@@ -1,0 +1,14 @@
+# Versions used for every recorded result so far (Python 3.12.4, Windows 11, CUDA 11.8).
+# pip install -r requirements-lock.txt
+# No NVIDIA GPU: remove the index line and use torch==2.5.1 (training will be much slower).
+--extra-index-url https://download.pytorch.org/whl/cu118
+numpy==1.26.3
+scipy==1.13.1
+torch==2.5.1+cu118
+PyYAML==6.0.2
+gymnasium==1.4.0
+pettingzoo==1.27.0
+pybullet==3.2.7
+pytest==8.3.5
+# Only for cloud runs:
+modal==1.6.3
