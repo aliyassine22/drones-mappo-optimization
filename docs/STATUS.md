@@ -9,6 +9,7 @@
 | Phase 2 environment | PASS | Gate 2 | PASS WITH NOTES (docs/qa/QA-phase2-2026-11-24-r2.md; earlier FAIL: docs/qa/QA-phase2-2026-11-24.md) | 2026-11-24 | sim/, baselines/scripted.py, tests/ |
 | Phase 3 beliefs | PASS | Gate 3 | PASS WITH NOTES (docs/qa/QA-phase3-2026-11-24.md) | 2026-11-24 | belief/, tests/test_belief.py, tests/test_observation_content.py |
 | Phase 4 baselines | in progress | Gate 4 | — | 2026-11-24 | baselines/, algos/, eval/ |
+| Phase 4 EXP-001 pre-run readiness | awaiting QA | pre-run check | — | 2026-11-27 | experiments/EXP-001-baselines-standard.md, runs/smoke_e2e |
 
 ## Session log
 
@@ -106,3 +107,7 @@
 - **User:** chose setting E (D-001), standard task first, Colab with Google Drive outputs. Hold lifted for EXP-001 only.
 - **Changed:** EXP-001 pre-registered (experiments/EXP-001-baselines-standard.md); docs/DECISIONS.md created; base.yaml now uses E. Evaluation rule OQ-15 fixed before results: sampled primary, mode secondary (D-004, provisional).
 - **In progress:** evaluation integrity fixes (direction-aware two-level bootstrap, per-mission outputs, explicit action mode, no checkpoint fallback, test-split ledger), run provenance (manifests, exact resume), Colab run queue notebook; independent review of B4–B7 learning code and leakage.
+- **Done (pre-run):** direction-aware two-level bootstrap, per-mission npz, required action rule, no checkpoint fallback, test ledger (commits 9920b7d..3399393); manifests, write-once config, exact resume (bit-identical, CPU), snapshots, done.json, grad-norm logging (fff7262..91d3f35); run queue and Colab notebook 02 (1040dcb, 668d24a, d55d37e); B7 fix D-006 (f5c0a9e); ledger on the run root (0ee197b).
+- **Validator (independent):** no leakage (perturbation tests on target, drift, global belief, links), train/eval actor inputs bit-identical, GAE checked against a naive loop for all methods; found the B7 instability fixed by D-006.
+- **Smoke (CPU, 2 seeds x 4 methods, 1500 steps, 4 validation missions):** 26/26 queue steps ok; B7 KL at update 1 now 0.007-0.008 (was 0.22). Not a result.
+- **Next:** QA pre-run check; then the user launches notebook 02 on Colab.
