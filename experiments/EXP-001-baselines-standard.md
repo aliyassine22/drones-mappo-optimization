@@ -49,6 +49,11 @@ All made before any EXP-001 run started.
 - Joint gradient clipping affects B5 most early on (D-007).
 - The final rollout overshoots the 2e6 budget by up to one rollout (≈ 1.3%), slightly different per method; actual steps are reported.
 - Action sampling streams differ between methods (critic construction consumes torch RNG); mission streams per seed are identical across methods.
+- Sampled-action evaluation draws come from a generator seeded 0 per policy instance (per batch and radio). All methods use batch 100 on CUDA, so they share the same draws (fair for paired differences), but the numbers reproduce only with the same batch size and device type, and the reuse of one stream per batch is a slight correlation the mission bootstrap ignores (QA pre-run note).
+- GPU training is not bit-reproducible (scatter_add in the belief); CPU resume is bit-exact.
+- With 5 seeds the bootstrap interval is somewhat too narrow in the seed dimension (about 11%, QA); claims also require 4 of 5 seeds agreeing.
+- Detection is secondary; any detection "claim" column in the comparison is descriptive only.
+- QA pre-run review: docs/qa/QA-phase4-exp001-prerun-2026-11-27.md (FAIL on Colab launch path only: token on disk, no commit pin; fixed before launch).
 
 ## Interpretation / Decision / QA
 (to be filled)

@@ -9,7 +9,7 @@
 | Phase 2 environment | PASS | Gate 2 | PASS WITH NOTES (docs/qa/QA-phase2-2026-11-24-r2.md; earlier FAIL: docs/qa/QA-phase2-2026-11-24.md) | 2026-11-24 | sim/, baselines/scripted.py, tests/ |
 | Phase 3 beliefs | PASS | Gate 3 | PASS WITH NOTES (docs/qa/QA-phase3-2026-11-24.md) | 2026-11-24 | belief/, tests/test_belief.py, tests/test_observation_content.py |
 | Phase 4 baselines | in progress | Gate 4 | — | 2026-11-24 | baselines/, algos/, eval/ |
-| Phase 4 EXP-001 pre-run readiness | awaiting QA | pre-run check | — | 2026-11-27 | experiments/EXP-001-baselines-standard.md, runs/smoke_e2e |
+| Phase 4 EXP-001 pre-run readiness | awaiting QA | pre-run check | FAIL (docs/qa/QA-phase4-exp001-prerun-2026-11-27.md) | 2026-11-27 | experiments/EXP-001-baselines-standard.md, runs/smoke_e2e |
 
 ## Session log
 
