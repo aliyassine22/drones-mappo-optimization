@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import time
+import warnings
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -17,6 +18,10 @@ from belief.render import actor_obs, critic_obs, grids
 from eval.splits import assert_train_ids, sample_train_ids
 from sim.constants import DRONES, RADIOS
 from sim.env_core import VecSearch
+
+
+METHODS = ("mappo", "ippo", "shaping", "coma")
+DIFFICULTIES = ("standard", "hard")
 
 
 @dataclass
@@ -50,6 +55,16 @@ class Config:
         "reward.expected_detection": False, "credit.individual": False,
         "credit.communication": False, "critic.multi_head": False, "critic.graph": False,
         "credit.anneal": False})
+
+    def __post_init__(self) -> None:
+        if self.method not in METHODS:
+            raise ValueError(f"method must be one of {METHODS}, got {self.method!r}")
+        if self.difficulty not in DIFFICULTIES:
+            raise ValueError(f"difficulty must be one of {DIFFICULTIES}, got {self.difficulty!r}")
+        known = set(self.__dataclass_fields__["flags"].default_factory())
+        unknown = set(self.flags) - known
+        if unknown:
+            raise ValueError(f"unknown flags {sorted(unknown)}; known flags: {sorted(known)}")
 
 
 class ValueNorm:
@@ -309,11 +324,20 @@ class Trainer:
         return rows
 
     def save(self, path) -> None:
+        """Everything needed for an exact resume: weights, optimizer, ValueNorm, all RNGs.
+
+        The belief and environment RNGs are re-seeded from the mission ids at every rollout, so
+        the only streams that carry over are the numpy `rng` and the torch global generators.
+        """
+        state = {"cfg": asdict(self.cfg), "actor": self.actor.state_dict(),
+                 "critic": self.critic.state_dict(), "opt": self.opt.state_dict(),
+                 "norm": self.norm.state(), "steps": self.steps, "updates": self.updates,
+                 "progress": self.progress,
+                 "rng": self.rng.bit_generator.state, "torch_rng": torch.get_rng_state()}
+        if self.device.type == "cuda":
+            state["cuda_rng"] = torch.cuda.get_rng_state(self.device)
         Path(path).parent.mkdir(parents=True, exist_ok=True)
-        torch.save({"cfg": asdict(self.cfg), "actor": self.actor.state_dict(),
-                    "critic": self.critic.state_dict(), "opt": self.opt.state_dict(),
-                    "norm": self.norm.state(), "steps": self.steps, "updates": self.updates,
-                    "rng": self.rng.bit_generator.state, "torch_rng": torch.get_rng_state()}, path)
+        torch.save(state, path)
 
     def load(self, path) -> None:
         s = torch.load(path, map_location=self.device, weights_only=False)
@@ -322,8 +346,14 @@ class Trainer:
         self.opt.load_state_dict(s["opt"])
         self.norm.load(s["norm"])
         self.steps, self.updates = s["steps"], s["updates"]
+        self.progress = s.get("progress", self.steps / self.cfg.budget)
         self.rng.bit_generator.state = s["rng"]
         torch.set_rng_state(s["torch_rng"].cpu())
+        if self.device.type == "cuda":
+            if "cuda_rng" in s:
+                torch.cuda.set_rng_state(s["cuda_rng"].cpu(), self.device)
+            else:
+                warnings.warn("checkpoint has no CUDA RNG state; resume is not bit-exact on GPU")
 
 
 class ActorPolicy:
