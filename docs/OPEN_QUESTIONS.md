@@ -31,3 +31,11 @@
 
 ## Accepted by the user (2026-11-24)
 OQ-8 (B6 potential is zero at termination), OQ-10 (per-viewer resampling), OQ-11 (recency decay 17), OQ-12 (no teammate-position channel) and OQ-17 (log1p belief rescaling) were accepted as provisional choices. Not asked yet: OQ-13 to OQ-16, and the Gate 0 notes on G1 survival weighting and G2's drone ID (needed at G1 and G2).
+
+## Follow-ups from EXP-001 pre-run QA (non-blocking)
+- compare does not refuse manifests marked git_dirty (the queue guard already refuses a dirty tree).
+- Two evaluation ledgers exist (repo results/ and the Drive run root); unify before any test split is used.
+- Learning curves should come from evaluating the saved snapshots on fixed validation missions, not from training-rollout statistics.
+- No mode-action comparison table is produced by compare (mode evaluations are saved per run).
+- Policies receive the whole env object; add a restricted view and a scripted-policy leakage test.
+- If the old notebook-01 token-URL cells were run on Colab, the token may sit in that (ephemeral) VM's reflog; rotating it is the safe option.

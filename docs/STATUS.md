@@ -1,6 +1,6 @@
 # Status
 
-**Current (2026-11-27):** the user lifted the hold for EXP-001 only (B4–B7, 5 seeds, standard task, on Colab; docs/DECISIONS.md D-001 to D-005; setting E). Pre-run code fixes and validation in progress; no full run has started. Hard task, 5e6 check and test splits are not part of this round.
+**Current (2026-11-27):** the user lifted the hold for EXP-001 only (B4–B7, 5 seeds, standard task, on Colab; docs/DECISIONS.md D-001 to D-005; setting E). Pre-run check PASS WITH NOTES (docs/qa/QA-phase4-exp001-prerun-2026-11-27-r2.md). **Waiting for user:** launch notebooks/02_train_baselines.ipynb on Colab (SMOKE=True first, then full). Hard task, 5e6 check and test splits are not part of this round.
 
 | Phase / increment | State | Gate | QA verdict | Date | Record |
 |---|---|---|---|---|---|
@@ -9,7 +9,7 @@
 | Phase 2 environment | PASS | Gate 2 | PASS WITH NOTES (docs/qa/QA-phase2-2026-11-24-r2.md; earlier FAIL: docs/qa/QA-phase2-2026-11-24.md) | 2026-11-24 | sim/, baselines/scripted.py, tests/ |
 | Phase 3 beliefs | PASS | Gate 3 | PASS WITH NOTES (docs/qa/QA-phase3-2026-11-24.md) | 2026-11-24 | belief/, tests/test_belief.py, tests/test_observation_content.py |
 | Phase 4 baselines | in progress | Gate 4 | — | 2026-11-24 | baselines/, algos/, eval/ |
-| Phase 4 EXP-001 pre-run readiness | awaiting QA | pre-run check | FAIL (docs/qa/QA-phase4-exp001-prerun-2026-11-27.md) | 2026-11-27 | experiments/EXP-001-baselines-standard.md, runs/smoke_e2e |
+| Phase 4 EXP-001 pre-run readiness | PASS | pre-run check | PASS WITH NOTES (docs/qa/QA-phase4-exp001-prerun-2026-11-27-r2.md; earlier FAIL: docs/qa/QA-phase4-exp001-prerun-2026-11-27.md) | 2026-11-27 | experiments/EXP-001-baselines-standard.md, runs/smoke_e2e |
 
 ## Session log
 
@@ -111,3 +111,7 @@
 - **Validator (independent):** no leakage (perturbation tests on target, drift, global belief, links), train/eval actor inputs bit-identical, GAE checked against a naive loop for all methods; found the B7 instability fixed by D-006.
 - **Smoke (CPU, 2 seeds x 4 methods, 1500 steps, 4 validation missions):** 26/26 queue steps ok; B7 KL at update 1 now 0.007-0.008 (was 0.22). Not a result.
 - **Next:** QA pre-run check; then the user launches notebook 02 on Colab.
+
+### 2026-11-27 — Pre-run QA
+- **Result:** attempt 1 FAIL (token written to .git on Colab; no code pin), fixed in d53902e, 3b11ef0, b5b9b37, f4bf5c9; attempt 2 PASS WITH NOTES. 240 tests pass; QA caught 20/20 mutants.
+- **Next:** user runs notebook 02 on Colab, SMOKE=True first (live check of GitHub auth), then the full queue into the Drive root `exp001`. Any later code commit needs a new Drive root.
