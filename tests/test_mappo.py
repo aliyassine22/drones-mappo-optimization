@@ -374,3 +374,24 @@ def test_the_policy_depends_on_the_belief_channel():
         d_belief = (actor(other_belief) - base).abs().mean()
         d_pos = (actor(other_pos) - base).abs().mean()
     assert d_belief > 0.3 * d_pos
+
+
+@pytest.mark.parametrize("method", ["mappo", "shaping"])
+def test_b4_value_used_for_gae_is_the_critic_applied_to_the_rollout_state(method):
+    """targets() must feed the central critic the rollout's own global state (kills a zeroed state)."""
+    t = trainer(method)
+    r = one_rollout(t)
+    T, M = r.mask.shape
+    with torch.no_grad():
+        expected = t.norm.denorm(t.critic(r.state.flatten(0, 1))).view(T, M)
+        assert expected.std() > 1e-6        # the critic output depends on the state (not constant)
+        assert torch.allclose(r.old_value, expected, atol=1e-6)
+        if method == "mappo":
+            adv, ret = gae(r.reward, torch.cat([expected, torch.zeros_like(expected[:1])]),
+                           torch.full_like(r.reward, t.cfg.gamma), r.done, t.cfg.lam, r.mask)
+            assert torch.allclose(r.ret, ret, atol=1e-6)
+            assert torch.allclose(r.adv[..., 0], adv, atol=1e-6)
+    # and the value really moves with the state: a different state gives different values
+    with torch.no_grad():
+        other = t.norm.denorm(t.critic(torch.zeros_like(r.state.flatten(0, 1)))).view(T, M)
+    assert not torch.allclose(other, expected, atol=1e-6)
