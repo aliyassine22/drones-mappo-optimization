@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -307,7 +308,8 @@ def main(argv=None) -> None:
                                       encoding="utf-8")
     text = table(summary, args.baseline)
     (out / "table.md").write_text(text, encoding="utf-8")
-    print(text)
+    enc = sys.stdout.encoding or "utf-8"
+    print(text.encode(enc, "replace").decode(enc))
 
 
 if __name__ == "__main__":
