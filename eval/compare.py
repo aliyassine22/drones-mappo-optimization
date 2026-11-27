@@ -1,0 +1,314 @@
+"""Compare learned methods and scripted references from saved per-mission evaluations.
+
+Usage: python -m eval.compare --root DIR --methods b4 b5 b6 b7 --seeds 0 1 2 3 4 --baseline b4
+       --actions sampled --scripted DIR --out results/EXP-001
+       [--split validation] [--policies NAME ...] [--resamples 10000] [--bootstrap-seed 0]
+Reads <root>/<method>/seed<k>/eval_<split>_<actions>.npz, log.jsonl and config.json, and
+<scripted>/eval_<split>_<policy>.npz. Writes <out>/summary.json and <out>/table.md.
+Refuses missing files and evaluations whose headers or missions differ.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+from pathlib import Path
+
+import numpy as np
+
+from eval.bootstrap import (claim_supported, paired_difference, seeds_agreeing,
+                            two_level_difference)
+from eval.rl_eval import read_results
+from eval.scripted_eval import DEFAULT as SCRIPTED
+
+# metric: (array, better). Duplicate rate is a ratio of sums, computed per radio.
+METRICS = {"capped_s": ("capped_s", "lower"), "detection": ("found", "higher"),
+           "crash": ("crashed", "lower"), "duplicate_rate": (None, "lower"),
+           "coverage": ("coverage", "higher")}
+CLAIMED = ("capped_s", "detection")     # pre-registered comparisons (EXP-001)
+MATCH = ("split", "split_range", "id_first", "id_last", "missions", "full_split", "physics",
+         "difficulty")
+RL_MATCH = MATCH + ("actions",)
+CONFIG_METHOD = {"b4": "mappo", "b5": "ippo", "b6": "shaping", "b7": "coma"}
+KL_MAX, CLIP_BAND, ENTROPY_FLOOR = 0.03, (0.05, 0.3), 0.1
+
+
+class CompareError(SystemExit):
+    """Inputs are missing or not comparable."""
+
+
+# ---- metrics ---------------------------------------------------------------------------
+def radio_metrics(arrays: dict) -> dict:
+    """{metric: per-radio values (radios,)} of one evaluation."""
+    out = {}
+    for name, (key, _) in METRICS.items():
+        if key is None:
+            out[name] = arrays["duplicate_scans"].sum(1) / np.maximum(1, arrays["searches"].sum(1))
+        else:
+            out[name] = np.asarray(arrays[key], float).mean(1)
+    return out
+
+
+def overall(arrays: dict) -> dict:
+    """Mean over radios of each per-radio metric (as eval.rl_eval.summarize)."""
+    return {k: float(v.mean()) for k, v in radio_metrics(arrays).items()}
+
+
+def mean_sd(values) -> dict:
+    v = np.asarray(values, float)
+    return {"mean": float(v.mean()), "sd": float(v.std(ddof=1)) if len(v) > 1 else 0.0,
+            "per_seed": [float(x) for x in v]}
+
+
+# ---- PPO diagnostics -------------------------------------------------------------------
+def read_log(path) -> list:
+    """Training log rows, de-duplicated by update index (last row wins), sorted."""
+    rows = {}
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            row = json.loads(line)
+            rows[int(row["update"])] = row
+    return [rows[k] for k in sorted(rows)]
+
+
+def diagnostics(rows: list, budget: int) -> dict:
+    """Gate 4 PPO diagnostics of one run and the list of failed checks."""
+    if not rows:
+        return {"updates": 0, "gate4_failures": ["empty log"]}
+    col = {k: np.array([float(r.get(k, np.nan)) for r in rows])
+           for k in ("kl", "clipfrac", "explained_variance", "entropy", "steps")}
+    nan = any(isinstance(v, float) and math.isnan(v) for r in rows for v in r.values())
+    clip = col["clipfrac"]
+    ev, ent = col["explained_variance"], col["entropy"]
+    d = {"updates": len(rows), "final_steps": int(col["steps"][-1]),
+         "mean_kl": float(np.mean(col["kl"])), "mean_clipfrac": float(np.mean(clip)),
+         "clip_in_band": float(np.mean((clip >= CLIP_BAND[0]) & (clip <= CLIP_BAND[1]))),
+         "ev_first10": float(np.mean(ev[:10])), "ev_last10": float(np.mean(ev[-10:])),
+         "entropy_first": float(ent[0]), "entropy_last": float(ent[-1]), "nan": nan}
+    early = col["steps"] < 0.5 * budget
+    fail = []
+    if not d["mean_kl"] < KL_MAX:
+        fail.append(f"mean KL {d['mean_kl']:.4f} >= {KL_MAX}")
+    if not CLIP_BAND[0] <= d["mean_clipfrac"] <= CLIP_BAND[1]:
+        fail.append(f"mean clip fraction {d['mean_clipfrac']:.3f} outside {CLIP_BAND}")
+    if not d["ev_last10"] > d["ev_first10"]:
+        fail.append("explained variance not rising")
+    if (ent[early] < ENTROPY_FLOOR).any():
+        fail.append(f"entropy < {ENTROPY_FLOOR} before 50% of the budget")
+    if nan:
+        fail.append("NaN in log")
+    if col["steps"][-1] < budget:
+        fail.append(f"budget not reached ({int(col['steps'][-1])} < {budget})")
+    d["gate4_failures"] = fail
+    return d
+
+
+# ---- loading ---------------------------------------------------------------------------
+def expected_files(root: Path, methods, seeds, split, actions, scripted: Path, policies) -> dict:
+    runs = {(m, s): root / m / f"seed{s}" for m in methods for s in seeds}
+    files = {}
+    for (m, s), d in runs.items():
+        files[(m, s)] = {"npz": d / f"eval_{split}_{actions}.npz", "log": d / "log.jsonl",
+                         "config": d / "config.json"}
+    for p in policies:
+        files[("scripted", p)] = {"npz": scripted / f"eval_{split}_{p}.npz"}
+    missing = [str(f) for group in files.values() for f in group.values() if not f.exists()]
+    if missing:
+        raise CompareError("missing expected files:\n  " + "\n  ".join(missing))
+    return files
+
+
+def check_same(items: list, keys) -> None:
+    """Refuse evaluations whose headers differ on `keys` or that ran on other missions."""
+    (name0, h0, a0), rest = items[0], items[1:]
+    for name, h, a in rest:
+        diff = [k for k in keys if h.get(k) != h0.get(k)]
+        if diff:
+            raise CompareError(f"{name} differs from {name0} in " + ", ".join(
+                f"{k}: {h.get(k)!r} vs {h0.get(k)!r}" for k in diff))
+        if not np.array_equal(a["ids"], a0["ids"]) or list(a["radios"]) != list(a0["radios"]):
+            raise CompareError(f"{name} was evaluated on other missions or radios than {name0}")
+
+
+def load(args) -> tuple:
+    """Headers, arrays and logs of every expected evaluation, checked for comparability."""
+    root, scripted = Path(args.root), Path(args.scripted)
+    files = expected_files(root, args.methods, args.seeds, args.split, args.actions, scripted,
+                           args.policies)
+    rl, sc, logs = {}, {}, {}
+    for (m, s), f in files.items():
+        header, arrays = read_results(f["npz"])
+        if m == "scripted":
+            sc[s] = (header, arrays)
+            continue
+        cfg = json.loads(f["config"].read_text(encoding="utf-8"))
+        if m in CONFIG_METHOD and header.get("method") != CONFIG_METHOD[m]:
+            raise CompareError(f"{f['npz']} is method {header.get('method')!r}, expected "
+                               f"{CONFIG_METHOD[m]!r} for {m}")
+        if header.get("seed") != s or cfg.get("seed") != s:
+            raise CompareError(f"{f['npz']}: seed {header.get('seed')} / config seed "
+                               f"{cfg.get('seed')} is not seed{s}")
+        rl[(m, s)] = (header, arrays)
+        logs[(m, s)] = diagnostics(read_log(f["log"]), int(cfg["budget"]))
+    shas = [h["checkpoint_sha256"] for h, _ in rl.values()]
+    if len(set(shas)) != len(shas):
+        raise CompareError("the same checkpoint appears under more than one method/seed")
+    items = [(f"{m}/seed{s}", h, a) for (m, s), (h, a) in rl.items()]
+    check_same(items, RL_MATCH)
+    check_same(items[:1] + [(f"scripted/{p}", h, a) for p, (h, a) in sc.items()], MATCH)
+    return rl, sc, logs, files
+
+
+# ---- comparison ------------------------------------------------------------------------
+def stack(rl: dict, method: str, seeds, key: str) -> np.ndarray:
+    return np.stack([np.asarray(rl[(method, s)][1][key], float) for s in seeds])
+
+
+def compare(args) -> dict:
+    rl, sc, logs, files = load(args)
+    from eval.provenance import file_sha256
+    h0 = next(iter(rl.values()))[0]
+    radios = [str(r) for r in next(iter(rl.values()))[1]["radios"]]
+    boot = {"resamples": args.resamples, "seed": args.bootstrap_seed}
+    out = {"setting": {k: h0[k] for k in RL_MATCH + ("split_range",)},
+           "methods": {}, "scripted": {}, "differences": {}, "scripted_vs_baseline": {},
+           "diagnostics": {f"{m}/seed{s}": d for (m, s), d in logs.items()},
+           "inputs": {str(f): file_sha256(f) for g in files.values() for f in g.values()},
+           "bootstrap": boot, "radios": radios,
+           "devices": sorted({str(h.get("device")) for h, _ in rl.values()})}
+    for m in args.methods:
+        per = [overall(rl[(m, s)][1]) for s in args.seeds]
+        rad = [radio_metrics(rl[(m, s)][1]) for s in args.seeds]
+        out["methods"][m] = {
+            "seeds": list(args.seeds),
+            **{k: mean_sd([p[k] for p in per]) for k in METRICS},
+            "per_radio": {k: dict(zip(radios, np.mean([r[k] for r in rad], 0).tolist()))
+                          for k in METRICS}}
+    for p, (h, a) in sc.items():
+        out["scripted"][p] = {**overall(a), "per_radio": {
+            k: dict(zip(radios, v.tolist())) for k, v in radio_metrics(a).items()}}
+    base = args.baseline
+    for m in args.methods:
+        if m == base:
+            continue
+        out["differences"][m] = {}
+        for k in CLAIMED:
+            key, better = METRICS[k]
+            a, b = stack(rl, m, args.seeds, key), stack(rl, base, args.seeds, key)
+            i = two_level_difference(a, b, args.resamples, args.bootstrap_seed)
+            agree, n = seeds_agreeing(a, b, better)
+            out["differences"][m][k] = {"better": better, "diff": i.mean, "low": i.low,
+                                        "high": i.high, "seeds_agreeing": agree, "seeds": n,
+                                        "claim": bool(claim_supported(i, agree, n, better))}
+    for p, (h, arr) in sc.items():
+        out["scripted_vs_baseline"][p] = {}
+        for k in CLAIMED:
+            key, better = METRICS[k]
+            b = stack(rl, base, args.seeds, key).mean(0)
+            i = paired_difference(np.asarray(arr[key], float), b, args.resamples,
+                                  args.bootstrap_seed)
+            out["scripted_vs_baseline"][p][k] = {"better": better, "diff": i.mean, "low": i.low,
+                                                 "high": i.high,
+                                                 "scripted_better": i.improves(better)}
+    if "b1_sweep" in out["scripted"]:
+        out["baseline_beats_b1_sweep"] = (out["methods"][base]["capped_s"]["mean"]
+                                          < out["scripted"]["b1_sweep"]["capped_s"])
+    return out
+
+
+# ---- report ----------------------------------------------------------------------------
+def fmt(x: float, digits: int = 3) -> str:
+    return f"{x:.{digits}f}"
+
+
+def table(s: dict, baseline: str) -> str:
+    st = s["setting"]
+    lines = [f"# Comparison ({st['split']} {st['id_first']}-{st['id_last']}, {st['missions']} "
+             f"missions x {len(s['radios'])} radios, {st['physics']}, {st['difficulty']}, "
+             f"actions {st['actions']})", ""]
+    if not st["full_split"]:
+        lines += ["**PARTIAL SPLIT: these numbers are not the pre-registered evaluation.**", ""]
+    if len(s["devices"]) > 1:
+        lines += [f"Note: evaluations ran on different devices {s['devices']}.", ""]
+    lines += ["## Methods (mean ± SD over seeds; scripted: one deterministic run)", "",
+              "| method | seeds | capped time (s) | detection | crash | duplicate rate | coverage |",
+              "|---|---|---|---|---|---|---|"]
+    for m, r in s["methods"].items():
+        lines.append(f"| {m} | {len(r['seeds'])} | " + " | ".join(
+            f"{fmt(r[k]['mean'])} ± {fmt(r[k]['sd'])}" for k in METRICS) + " |")
+    for p, r in s["scripted"].items():
+        lines.append(f"| {p} | - | " + " | ".join(fmt(r[k]) for k in METRICS) + " |")
+    for k, label in (("capped_s", "capped time (s)"), ("detection", "detection")):
+        lines += ["", f"## Per radio: {label} (exploratory)", "",
+                  "| method | " + " | ".join(s["radios"]) + " |",
+                  "|---|" + "---|" * len(s["radios"])]
+        rows = [(m, r["per_radio"][k]) for m, r in s["methods"].items()]
+        rows += [(p, r["per_radio"][k]) for p, r in s["scripted"].items()]
+        for name, v in rows:
+            lines.append(f"| {name} | " + " | ".join(fmt(v[r]) for r in s["radios"]) + " |")
+    b = s["bootstrap"]
+    lines += ["", f"## Differences vs {baseline} (method - {baseline}; two-level bootstrap, "
+              f"{b['resamples']} resamples)", "",
+              "| method | metric | better | difference | 95% interval | seeds agreeing | gain claim |",
+              "|---|---|---|---|---|---|---|"]
+    for m, d in s["differences"].items():
+        for k, r in d.items():
+            lines.append(f"| {m} | {k} | {r['better']} | {fmt(r['diff'])} | "
+                         f"[{fmt(r['low'])}, {fmt(r['high'])}] | {r['seeds_agreeing']}/{r['seeds']}"
+                         f" | {'yes' if r['claim'] else 'no'} |")
+    lines += ["", f"## Scripted references vs {baseline} (scripted - {baseline}; mission-level "
+              f"bootstrap, {baseline} averaged over seeds)", "",
+              "| policy | metric | difference | 95% interval | scripted better |",
+              "|---|---|---|---|---|"]
+    for p, d in s["scripted_vs_baseline"].items():
+        for k, r in d.items():
+            lines.append(f"| {p} | {k} | {fmt(r['diff'])} | [{fmt(r['low'])}, {fmt(r['high'])}]"
+                         f" | {'yes' if r['scripted_better'] else 'no'} |")
+    if "baseline_beats_b1_sweep" in s and not s["baseline_beats_b1_sweep"]:
+        lines += ["", f"**{baseline} does not beat B1 sweep on capped time: training is suspect "
+                  "(EXP-001).**"]
+    lines += ["", "## PPO diagnostics (Gate 4)", "",
+              "| run | updates | mean KL | mean clip | clip in band | EV first10 | EV last10 | "
+              "entropy first | entropy last | Gate 4 failures |", "|---|" + "---|" * 9]
+    for run, d in s["diagnostics"].items():
+        if not d["updates"]:
+            lines.append(f"| {run} | 0 | | | | | | | | {'; '.join(d['gate4_failures'])} |")
+            continue
+        lines.append(f"| {run} | {d['updates']} | {d['mean_kl']:.4f} | {fmt(d['mean_clipfrac'])} | "
+                     f"{fmt(d['clip_in_band'], 2)} | {fmt(d['ev_first10'], 2)} | "
+                     f"{fmt(d['ev_last10'], 2)} | {fmt(d['entropy_first'])} | "
+                     f"{fmt(d['entropy_last'])} | {'; '.join(d['gate4_failures']) or 'none'} |")
+    return "\n".join(lines) + "\n"
+
+
+def main(argv=None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--root", required=True)
+    parser.add_argument("--methods", nargs="+", required=True)
+    parser.add_argument("--seeds", nargs="+", type=int, required=True)
+    parser.add_argument("--baseline", required=True)
+    parser.add_argument("--actions", required=True, choices=["sampled", "mode"])
+    parser.add_argument("--scripted", required=True)
+    parser.add_argument("--out", required=True)
+    parser.add_argument("--split", default="validation")
+    parser.add_argument("--policies", nargs="+", default=SCRIPTED)
+    parser.add_argument("--resamples", type=int, default=10_000)
+    parser.add_argument("--bootstrap-seed", type=int, default=0)
+    args = parser.parse_args(argv)
+    if args.baseline not in args.methods:
+        raise CompareError(f"baseline {args.baseline} is not among --methods")
+    from eval.provenance import write_manifest
+    summary = compare(args)
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    summary["provenance"] = write_manifest(out, "compare", {"device": "cpu"})
+    (out / "summary.json").write_text(json.dumps(summary, indent=1, default=str),
+                                      encoding="utf-8")
+    text = table(summary, args.baseline)
+    (out / "table.md").write_text(text, encoding="utf-8")
+    print(text)
+
+
+if __name__ == "__main__":
+    main()

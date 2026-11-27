@@ -304,3 +304,132 @@ def test_scripted_eval_refuses_limit_on_test(tmp_path, ledger_path):
     from eval.scripted_eval import main
     with pytest.raises(SystemExit, match="limit"):
         main(["--split", "test_fast", "--out", str(tmp_path), "--limit", "2"])
+
+
+# ---- compare ---------------------------------------------------------------------------
+RADIO_NAMES = ["off", "reliable", "scattered", "bursty", "range"]
+
+
+def _write_eval(path, header, capped, rng):
+    """A synthetic evaluation file in the rl_eval format; capped is (radios, missions)."""
+    import json
+    path.parent.mkdir(parents=True, exist_ok=True)
+    r, m = capped.shape
+    found = capped < 50
+    arrays = {"ids": np.arange(20_000_000, 20_000_000 + m), "radios": np.array(RADIO_NAMES[:r]),
+              "found": found, "crashed": np.zeros((r, m), bool), "time": capped * 2,
+              "capped_s": capped, "returns": found * 1.0, "duplicate": np.zeros((r, m)),
+              "searches": rng.integers(5, 20, (r, m)), "coverage": rng.random((r, m)),
+              "sent": np.zeros((r, m)), "received": np.zeros((r, m)),
+              "duplicate_scans": rng.integers(0, 5, (r, m))}
+    base = {"split": "validation", "split_range": [20_000_000, 20_001_000],
+            "id_first": 20_000_000, "id_last": 20_000_000 + m - 1, "missions": m,
+            "full_split": False, "physics": "fast", "difficulty": "standard"}
+    np.savez(path, header=np.array(json.dumps({**base, **header})), **arrays)
+
+
+def _fake_root(tmp, shifts=None, missions=60, budget=3000):
+    import json
+    rng = np.random.default_rng(9)
+    shifts = shifts or {"b4": 0.0, "b5": 3.0, "b6": -3.0}
+    mission = rng.uniform(10, 40, missions)
+    methods = {"b4": "mappo", "b5": "ippo", "b6": "shaping"}
+    for m, shift in shifts.items():
+        for s in range(5):
+            d = tmp / "root" / m / f"seed{s}"
+            capped = np.clip(mission + shift + rng.normal(0, 1, (5, missions)), 0, 50)
+            _write_eval(d / "eval_validation_sampled.npz",
+                        {"kind": "rl", "method": methods[m], "seed": s, "actions": "sampled",
+                         "checkpoint_sha256": f"{m}{s}", "device": "cpu"}, capped, rng)
+            (d / "config.json").write_text(json.dumps({"seed": s, "budget": budget}))
+            rows = [{"update": u, "steps": 100 * u, "kl": 0.01, "clipfrac": 0.1,
+                     "explained_variance": u / 30, "entropy": 2.0 - u / 30} for u in range(1, 31)]
+            # A run resumed from update 2 logs updates 3-4 again; the later rows are the real ones.
+            rows[2:2] = [{**rows[2], "kl": 9.0}, {**rows[3], "kl": 9.0}]
+            (d / "log.jsonl").write_text("\n".join(json.dumps(r) for r in rows))
+    from eval.scripted_eval import DEFAULT
+    for p in DEFAULT:
+        _write_eval(tmp / "scripted" / f"eval_validation_{p}.npz",
+                    {"kind": "scripted", "policy": p, "actions": "deterministic"},
+                    np.clip(mission[None].repeat(5, 0) + 5, 0, 50), rng)
+    return tmp / "root", tmp / "scripted"
+
+
+def _compare_args(root, scripted, out, methods=("b4", "b5", "b6")):
+    return ["--root", str(root), "--methods", *methods, "--seeds", "0", "1", "2", "3", "4",
+            "--baseline", "b4", "--actions", "sampled", "--scripted", str(scripted),
+            "--out", str(out), "--resamples", "2000"]
+
+
+def test_compare_claims_only_real_gains(tmp_path):
+    import json
+    from eval.compare import main
+    root, scripted = _fake_root(tmp_path)
+    main(_compare_args(root, scripted, tmp_path / "out"))
+    s = json.loads((tmp_path / "out" / "summary.json").read_text())
+    worse, better = s["differences"]["b5"]["capped_s"], s["differences"]["b6"]["capped_s"]
+    assert worse["low"] > 0 and not worse["claim"] and worse["seeds_agreeing"] == 0
+    assert better["high"] < 0 and better["claim"] and better["seeds_agreeing"] == 5
+    assert s["methods"]["b4"]["capped_s"]["sd"] >= 0 and len(s["methods"]["b5"]["capped_s"][
+        "per_seed"]) == 5
+    sweep = s["scripted_vs_baseline"]["b1_sweep"]["capped_s"]
+    assert sweep["low"] > 0 and not sweep["scripted_better"]
+    assert s["baseline_beats_b1_sweep"] is True
+    # Log rows are de-duplicated by update index, keeping the last row.
+    d = s["diagnostics"]["b4/seed0"]
+    assert d["updates"] == 30 and d["mean_kl"] == pytest.approx(0.01)
+    assert d["gate4_failures"] == []
+    assert d["ev_last10"] > d["ev_first10"] and d["clip_in_band"] == 1.0
+    md = (tmp_path / "out" / "table.md").read_text(encoding="utf-8")
+    assert "PARTIAL SPLIT" in md and "| b6 | capped_s | lower |" in md
+
+
+def test_compare_lists_every_missing_file(tmp_path):
+    from eval.compare import main
+    root, scripted = _fake_root(tmp_path)
+    (root / "b5" / "seed3" / "eval_validation_sampled.npz").unlink()
+    (scripted / "eval_validation_b2_greedy.npz").unlink()
+    with pytest.raises(SystemExit) as e:
+        main(_compare_args(root, scripted, tmp_path / "out"))
+    assert "b5" in str(e.value) and "b2_greedy" in str(e.value)
+    assert not (tmp_path / "out").exists()
+
+
+def test_compare_refuses_mixed_settings(tmp_path):
+    from eval.compare import main
+    root, scripted = _fake_root(tmp_path)
+    rng = np.random.default_rng(0)
+    f = root / "b6" / "seed2" / "eval_validation_sampled.npz"
+    _write_eval(f, {"kind": "rl", "method": "shaping", "seed": 2, "actions": "mode",
+                    "checkpoint_sha256": "x"}, np.full((5, 60), 20.0), rng)
+    with pytest.raises(SystemExit, match="actions"):
+        main(_compare_args(root, scripted, tmp_path / "out"))
+    _write_eval(f, {"kind": "rl", "method": "shaping", "seed": 2, "actions": "sampled",
+                    "checkpoint_sha256": "x", "physics": "bullet"}, np.full((5, 60), 20.0), rng)
+    with pytest.raises(SystemExit, match="physics"):
+        main(_compare_args(root, scripted, tmp_path / "out"))
+    _write_eval(f, {"kind": "rl", "method": "ippo", "seed": 2, "actions": "sampled",
+                    "checkpoint_sha256": "x"}, np.full((5, 60), 20.0), rng)
+    with pytest.raises(SystemExit, match="ippo"):
+        main(_compare_args(root, scripted, tmp_path / "out"))
+    _write_eval(f, {"kind": "rl", "method": "shaping", "seed": 2, "actions": "sampled",
+                    "checkpoint_sha256": "b60"}, np.full((5, 60), 20.0), rng)
+    with pytest.raises(SystemExit, match="same checkpoint"):
+        main(_compare_args(root, scripted, tmp_path / "out"))
+    s = scripted / "eval_validation_b3_transit.npz"
+    _write_eval(s, {"kind": "scripted", "policy": "b3_transit", "difficulty": "hard"},
+                np.full((5, 60), 20.0), rng)
+    _write_eval(f, {"kind": "rl", "method": "shaping", "seed": 2, "actions": "sampled",
+                    "checkpoint_sha256": "x"}, np.full((5, 60), 20.0), rng)
+    with pytest.raises(SystemExit, match="difficulty"):
+        main(_compare_args(root, scripted, tmp_path / "out"))
+
+
+def test_gate4_diagnostics_flag_failures():
+    from eval.compare import diagnostics
+    rows = [{"update": u, "steps": 100 * u, "kl": 0.05, "clipfrac": 0.5,
+             "explained_variance": 0.5 - u / 100, "entropy": 0.05} for u in range(1, 21)]
+    rows[5]["v_loss"] = float("nan")
+    f = " | ".join(diagnostics(rows, budget=4000)["gate4_failures"])
+    for text in ("KL", "clip", "explained variance", "entropy", "NaN", "budget"):
+        assert text in f, text
