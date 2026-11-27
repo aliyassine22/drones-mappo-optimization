@@ -111,3 +111,50 @@ def test_two_level_rejects_mismatched_shapes():
         two_level_difference(np.zeros((2, 5, 10)), np.zeros((5, 11)))
     with pytest.raises(ValueError):
         two_level_difference(np.zeros((5, 10)), np.zeros((5, 10)))
+
+
+# ---- ledger ----------------------------------------------------------------------------
+def _header(split="test_fast", full=True, limit=None):
+    return {"kind": "rl", "split": split, "full_split": full, "limit": limit, "actions": "sampled",
+            "checkpoint_sha256": "ab" * 32}
+
+
+def test_ledger_refuses_a_second_test_evaluation(tmp_path):
+    from eval import ledger
+    path = tmp_path / "ledger.jsonl"
+    start = ledger.begin(_header(), "ab" * 32, path=path)
+    ledger.finish(start, {"output": "x.npz"}, path=path)
+    with pytest.raises(ledger.LedgerRefusal):
+        ledger.begin(_header(), "ab" * 32, path=path)
+    ledger.begin(_header("test_bullet"), "ab" * 32, path=path)          # other split is fine
+    ledger.begin(_header(), "cd" * 32, path=path)                       # other checkpoint too
+    again = ledger.begin(_header(), "ab" * 32, reuse_test=True, path=path)
+    assert again["reuse_test_flag"] and again["reuses_test"] and again["prior_uses"] == 1
+    rows = ledger.entries(path)
+    assert [r["event"] for r in rows] == ["start", "done", "start", "start", "start"]
+
+
+def test_ledger_counts_a_crashed_test_evaluation_as_a_use(tmp_path):
+    from eval import ledger
+    path = tmp_path / "ledger.jsonl"
+    ledger.begin(_header(), "ab" * 32, path=path)                       # never finished
+    with pytest.raises(ledger.LedgerRefusal):
+        ledger.begin(_header(), "ab" * 32, path=path)
+
+
+def test_ledger_requires_the_full_test_split(tmp_path):
+    from eval import ledger
+    path = tmp_path / "ledger.jsonl"
+    for h in (_header(full=False), _header(limit=10)):
+        with pytest.raises(ledger.LedgerRefusal):
+            ledger.begin(h, "ab" * 32, path=path)
+    assert ledger.entries(path) == []
+
+
+def test_ledger_never_refuses_validation(tmp_path):
+    from eval import ledger
+    path = tmp_path / "ledger.jsonl"
+    for _ in range(3):
+        row = ledger.begin(_header("validation", full=False, limit=5), "ab" * 32, path=path)
+    assert row["prior_uses"] == 2 and not row["reuses_test"]
+    assert len(ledger.entries(path)) == 3
