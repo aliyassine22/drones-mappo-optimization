@@ -142,8 +142,9 @@ def test_bootstrap_coverage_of_the_nominal_level():
 def test_seed_agreement_and_claim_rule():
     base = np.zeros((5, 40))
     seeds = np.stack([np.full((5, 40), v) for v in (-2, -1, -3, 0.5, -2)])
-    agree, n = seeds_agreeing(seeds, base)
+    agree, n = seeds_agreeing(seeds, base, better="lower")
     assert (agree, n) == (4, 5)
     good = Interval(-1.5, -2.0, -1.0)
-    assert claim_supported(good, 4, 5) and not claim_supported(good, 3, 5)
-    assert not claim_supported(Interval(-0.1, -0.5, 0.3), 5, 5)
+    assert claim_supported(good, 4, 5, better="lower")
+    assert not claim_supported(good, 3, 5, better="lower")
+    assert not claim_supported(Interval(-0.1, -0.5, 0.3), 5, 5, better="lower")

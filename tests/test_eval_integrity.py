@@ -1,0 +1,113 @@
+"""Evaluation integrity: claim direction, two-level bootstrap, per-mission outputs, ledger."""
+import numpy as np
+import pytest
+
+from eval.bootstrap import (Interval, claim_supported, paired_difference, seeds_agreeing,
+                            two_level_difference)
+
+
+# ---- claim direction -------------------------------------------------------------------
+def test_significant_loss_is_not_a_supported_gain():
+    """Capped time 2 s worse in every seed: the interval excludes zero, but on the wrong side."""
+    rng = np.random.default_rng(3)
+    base = rng.normal(20, 5, (5, 300))
+    worse = np.stack([base + 2 + rng.normal(0, 1, (5, 300)) for _ in range(5)])
+    i = two_level_difference(worse, base, resamples=2000)
+    assert i.excludes_zero and i.low > 0
+    agree, n = seeds_agreeing(worse, base, better="lower")
+    assert (agree, n) == (0, 5)
+    assert not claim_supported(i, agree, n, better="lower")
+    # Even with a wrongly computed agreement count the interval side alone refuses it.
+    assert not claim_supported(i, 5, 5, better="lower")
+    # The same numbers are a supported gain for a higher-is-better metric.
+    agree_h, _ = seeds_agreeing(worse, base, better="higher")
+    assert agree_h == 5 and claim_supported(i, agree_h, n, better="higher")
+
+
+def test_detection_loss_is_not_a_supported_gain():
+    i = Interval(-0.05, -0.08, -0.02)          # detection fell significantly
+    assert not claim_supported(i, 5, 5, better="higher")
+    assert claim_supported(i, 5, 5, better="lower")
+
+
+def test_direction_must_be_named():
+    with pytest.raises(ValueError):
+        claim_supported(Interval(-1, -2, -0.5), 5, 5, better="down")
+    with pytest.raises(TypeError):
+        claim_supported(Interval(-1, -2, -0.5), 5, 5)   # no default direction
+    with pytest.raises(ValueError):
+        seeds_agreeing(np.zeros((2, 5, 4)), np.zeros((5, 4)), better="")
+
+
+def test_seed_agreement_counts_only_the_improving_side():
+    base = np.zeros((5, 40))
+    seeds = np.stack([np.full((5, 40), v) for v in (-2, -1, 0.0, 0.5, -2)])
+    assert seeds_agreeing(seeds, base, better="lower") == (3, 5)    # 0.0 is not a gain
+    assert seeds_agreeing(seeds, base, better="higher") == (1, 5)
+    # A 3-D baseline is averaged over its seeds, not paired by seed index.
+    base3 = np.stack([np.full((5, 40), v) for v in (-1, 1, -1, 1, 0)])
+    assert seeds_agreeing(seeds, base3, better="lower") == (3, 5)
+
+
+def test_claim_needs_four_of_five_seeds():
+    i = Interval(-1.5, -2.0, -1.0)
+    assert claim_supported(i, 4, 5, better="lower") and not claim_supported(i, 3, 5, better="lower")
+
+
+# ---- two-level bootstrap ---------------------------------------------------------------
+def test_two_level_point_estimate_and_known_shift():
+    rng = np.random.default_rng(4)
+    base = rng.normal(20, 5, (5, 400))
+    a = np.stack([base - 1 + rng.normal(0, 0.5, (5, 400)) for _ in range(5)])
+    i = two_level_difference(a, base, resamples=2000)
+    assert i.mean == pytest.approx(a.mean() - base.mean())
+    assert i.low < -1 < i.high and i.high < 0
+
+
+def test_two_level_is_wider_than_mission_level_when_seeds_vary():
+    """Seed-to-seed variation must widen the interval (mission-only CIs ignore it)."""
+    rng = np.random.default_rng(5)
+    base = rng.normal(20, 5, (5, 300))
+    offsets = np.array([-3.0, 1.0, -2.0, 2.0, 0.0])
+    a = np.stack([base + o + rng.normal(0, 0.3, (5, 300)) for o in offsets])
+    two = two_level_difference(a, base, resamples=3000)
+    one = paired_difference(a.mean(0), base, resamples=3000)
+    assert (two.high - two.low) > 3 * (one.high - one.low)
+    assert not two.excludes_zero
+
+
+def test_two_level_without_seed_variation_matches_mission_level():
+    rng = np.random.default_rng(6)
+    base = rng.normal(20, 5, (5, 200))
+    a = np.repeat((base - 0.5 + rng.normal(0, 1, (5, 200)))[None], 5, axis=0)
+    two = two_level_difference(a, base, resamples=4000, seed=1)
+    one = paired_difference(a[0], base, resamples=4000, seed=1)
+    assert two.mean == pytest.approx(one.mean)
+    assert (two.high - two.low) == pytest.approx(one.high - one.low, rel=0.1)
+
+
+def test_two_level_pairs_missions_across_methods():
+    """Mission difficulty shared by both methods cancels: the interval is tight."""
+    rng = np.random.default_rng(7)
+    hard = rng.normal(0, 20, (1, 300))          # large shared mission effect
+    a = np.stack([np.repeat(hard, 5, 0) - 1 + rng.normal(0, 0.1, (5, 300)) for _ in range(3)])
+    b = np.stack([np.repeat(hard, 5, 0) + rng.normal(0, 0.1, (5, 300)) for _ in range(3)])
+    i = two_level_difference(a, b, resamples=2000)
+    assert i.high - i.low < 0.1 and i.low < -1 < i.high
+
+
+def test_two_level_clusters_by_mission_and_is_reproducible():
+    rng = np.random.default_rng(8)
+    d = rng.normal(0, 3, (3, 1, 200))
+    once = two_level_difference(d, np.zeros((1, 200)), resamples=2000)
+    five = two_level_difference(np.repeat(d, 5, axis=1), np.zeros((5, 200)), resamples=2000)
+    assert (five.low, five.high) == pytest.approx((once.low, once.high), rel=1e-9)
+    again = two_level_difference(d, np.zeros((1, 200)), resamples=2000)
+    assert (again.low, again.high) == (once.low, once.high)
+
+
+def test_two_level_rejects_mismatched_shapes():
+    with pytest.raises(ValueError):
+        two_level_difference(np.zeros((2, 5, 10)), np.zeros((5, 11)))
+    with pytest.raises(ValueError):
+        two_level_difference(np.zeros((5, 10)), np.zeros((5, 10)))
