@@ -10,6 +10,7 @@ import numpy as np
 import torch
 from torch import nn
 
+from algos.atomic import atomic_save
 from algos.critics import ACTIONS, Actor, CentralCritic, CounterfactualQ, LocalCritic
 from algos.gae import gae
 from algos.rewards import entropy_potential, shaping
@@ -351,8 +352,7 @@ class Trainer:
                  "rng": self.rng.bit_generator.state, "torch_rng": torch.get_rng_state()}
         if self.device.type == "cuda":
             state["cuda_rng"] = torch.cuda.get_rng_state(self.device)
-        Path(path).parent.mkdir(parents=True, exist_ok=True)
-        torch.save(state, path)
+        atomic_save(state, path)
 
     def load(self, path) -> None:
         s = torch.load(path, map_location=self.device, weights_only=False)

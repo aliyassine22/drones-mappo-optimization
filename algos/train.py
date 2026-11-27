@@ -18,6 +18,7 @@ from pathlib import Path
 import torch
 import yaml
 
+from algos.atomic import atomic_save, atomic_write_text
 from algos.mappo import Config, Trainer
 from eval.provenance import config_hash, file_sha256, write_manifest
 
@@ -55,7 +56,7 @@ def check_or_write_config(out: Path, cfg: Config) -> dict:
     """Write config.json if absent; otherwise refuse when the new config differs from it."""
     path, new = out / "config.json", config_dict(cfg)
     if not path.exists():
-        path.write_text(json.dumps(new, indent=1), encoding="utf-8")
+        atomic_write_text(path, json.dumps(new, indent=1))
         return new
     saved = json.loads(path.read_text(encoding="utf-8"))
     diff = config_differences(saved, new)
@@ -89,8 +90,7 @@ def total_minutes(path: Path) -> float:
 
 def save_snapshot(trainer: Trainer, path: Path) -> None:
     """Actor-only weights (loadable through state["actor"]) for learning-curve evaluation."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    torch.save({"actor": trainer.actor.state_dict(), "steps": trainer.steps,
+    atomic_save({"actor": trainer.actor.state_dict(), "steps": trainer.steps,
                 "updates": trainer.updates, "cfg": config_dict(trainer.cfg)}, path)
 
 
@@ -162,7 +162,7 @@ def main(argv=None) -> None:
         done = {"steps": trainer.steps, "updates": trainer.updates, "minutes": minutes,
                 "final_sha256": file_sha256(final)}
         if not (out / "done.json").exists():
-            (out / "done.json").write_text(json.dumps(done, indent=1), encoding="utf-8")
+            atomic_write_text(out / "done.json", json.dumps(done, indent=1))
         print(f"DONE {cfg.method} seed {cfg.seed}: {trainer.steps} steps, {trainer.updates} "
               f"updates, {minutes:.1f} min, final.pt sha256 {done['final_sha256'][:12]}", flush=True)
     else:
