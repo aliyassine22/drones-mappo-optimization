@@ -5,8 +5,8 @@ gamma: 0.995
 lam: 0.95
 clip: 0.2
 epochs: 5
-minibatches: 1
-lr: 0.0003
+minibatches: 4   # EXP-000 setting E, user decision 2026-11-27 (docs/DECISIONS.md D-001)
+lr: 0.001        # EXP-000 setting E, applied unchanged to every learned method
 entropy_start: 0.01
 entropy_end: 0.001
 value_coef: 0.5
