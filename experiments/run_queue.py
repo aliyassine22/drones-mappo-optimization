@@ -4,6 +4,8 @@ Usage: python -m experiments.run_queue --root ROOT [--methods b4 b5 b6 b7] [--se
        [--device cuda] [--only train|eval|scripted|compare|all] [--status]
 --budget / --missions / --eval-limit exist for smoke tests only and are recorded in ROOT/queue_config.json;
 mixing different values in one ROOT is refused.
+The first call on a ROOT pins the git commit (queue_config.json "commit") and needs a clean tracked
+tree; later calls from another commit, or with tracked modifications, are refused.
 """
 from __future__ import annotations
 
@@ -15,9 +17,32 @@ import sys
 import time
 from pathlib import Path
 
+from eval.scripted_eval import DEFAULT as SCRIPTED
+
 CONFIGS = {"b4": "configs/b4_mappo.yaml", "b5": "configs/b5_ippo.yaml",
            "b6": "configs/b6_shaping.yaml", "b7": "configs/b7_coma.yaml"}
 ACTIONS = ("sampled", "mode")
+REPO = Path(__file__).resolve().parents[1]
+
+
+def _git(*args) -> str:
+    """Stdout of a git command in the repository, or exit with a clear message."""
+    try:
+        r = subprocess.run(["git", *args], cwd=REPO, capture_output=True, text=True, timeout=60)
+    except (OSError, subprocess.SubprocessError) as e:
+        sys.exit(f"REFUSED: cannot run git to check the code version: {e}")
+    if r.returncode != 0:
+        sys.exit(f"REFUSED: git {' '.join(args)} failed: {r.stderr.strip()}")
+    return r.stdout.strip()
+
+
+def current_commit() -> str:
+    return _git("rev-parse", "HEAD")
+
+
+def tracked_changes() -> str:
+    """`git status --porcelain` of tracked files; empty when the working tree is clean."""
+    return _git("status", "--porcelain", "--untracked-files=no")
 
 
 def run_dir(root: Path, method: str, seed: int) -> Path:
@@ -47,6 +72,16 @@ def run_state(d: Path) -> str:
 
 def print_status(root: Path, methods, seeds) -> None:
     print(f"root: {root}")
+    q = root / "queue_config.json"
+    pinned = json.loads(q.read_text(encoding="utf-8")).get("commit") if q.exists() else None
+    try:
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=REPO, capture_output=True,
+                              text=True).stdout.strip()
+    except OSError:
+        head = ""
+    note = "not pinned yet (set by the first run)" if not pinned else (
+        "code is at this commit" if head == pinned else f"CODE IS AT {head or '?'}: check out the pinned commit")
+    print(f"pinned commit: {pinned or '-'} ({note})")
     print(f"{'method':<7}{'seed':<6}{'train':<10}{'updates':<9}{'steps':<11}{'eval_sampled':<14}{'eval_mode':<10}")
     for s in seeds:
         for m in methods:
@@ -60,15 +95,26 @@ def print_status(root: Path, methods, seeds) -> None:
 
 
 def check_config(root: Path, args) -> None:
+    """Refuse mixed settings in one root, and pin (then enforce) the code commit of the root."""
     cfg = {"budget": args.budget, "missions": args.missions, "eval_limit": args.eval_limit}
     p = root / "queue_config.json"
-    if p.exists():
-        old = json.loads(p.read_text(encoding="utf-8"))
-        if old != cfg:
-            sys.exit(f"REFUSED: {p} has {old} but this call has {cfg}. "
+    old = json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+    if old is not None:
+        saved = {k: old.get(k) for k in cfg}
+        if saved != cfg:
+            sys.exit(f"REFUSED: {p} has {saved} but this call has {cfg}. "
                      "Do not mix smoke-test and full settings in one root; use a different --root.")
-    else:
-        p.write_text(json.dumps(cfg, indent=1), encoding="utf-8")
+    head, dirty = current_commit(), tracked_changes()
+    pinned = (old or {}).get("commit")
+    if pinned and head != pinned:
+        sys.exit(f"REFUSED: {root} is pinned to commit {pinned} but the code is at {head}. "
+                 f"Check out {pinned} (git checkout --detach {pinned}) or use a new --root.")
+    if dirty:
+        sys.exit(f"REFUSED: the working tree has tracked modifications, so the code is not commit "
+                 f"{pinned or head}:\n{dirty}\nCommit or discard them (or use a clean checkout).")
+    if not pinned:
+        p.write_text(json.dumps({**cfg, "commit": head}, indent=1), encoding="utf-8")
+        print(f"pinned {root} to commit {head}", flush=True)
 
 
 class Queue:
@@ -123,11 +169,13 @@ def main(argv=None) -> int:
 
     if do("scripted"):
         out = root / "scripted"
-        if list(out.glob("eval_validation_*.json")):
+        missing = [p for p in SCRIPTED if not (out / f"eval_validation_{p}.json").exists()]
+        if not missing:
             print("scripted references already done, skipping")
         else:
             out.mkdir(parents=True, exist_ok=True)
-            q.step("scripted", None, None, ["-m", "eval.scripted_eval", "--split", "validation", "--out", str(out), *limit])
+            q.step("scripted", None, None, ["-m", "eval.scripted_eval", "--split", "validation",
+                                            "--out", str(out), "--policies", *missing, *limit])
 
     for s in args.seeds:            # round-robin: seed 0 of every method, then seed 1, ...
         for m in args.methods:

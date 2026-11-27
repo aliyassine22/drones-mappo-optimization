@@ -328,6 +328,14 @@ def _write_eval(path, header, capped, rng):
     np.savez(path, header=np.array(json.dumps({**base, **header})), **arrays)
 
 
+RL_BASE = {"batch": 100, "device": "cpu", "provenance": {"git_commit": "c0ffee" * 6 + "c0ff"}}
+COMMIT = "c0ffee" * 6 + "c0ff"
+
+
+def _prov(commit=COMMIT):
+    return {"git_commit": commit, "git_dirty": False}
+
+
 def _fake_root(tmp, shifts=None, missions=60, budget=3000):
     import json
     rng = np.random.default_rng(9)
@@ -340,8 +348,11 @@ def _fake_root(tmp, shifts=None, missions=60, budget=3000):
             capped = np.clip(mission + shift + rng.normal(0, 1, (5, missions)), 0, 50)
             _write_eval(d / "eval_validation_sampled.npz",
                         {"kind": "rl", "method": methods[m], "seed": s, "actions": "sampled",
-                         "checkpoint_sha256": f"{m}{s}", "device": "cpu"}, capped, rng)
-            (d / "config.json").write_text(json.dumps({"seed": s, "budget": budget}))
+                         "checkpoint_sha256": f"{m}{s}", "device": "cpu", "batch": 100,
+                         "provenance": _prov()}, capped, rng)
+            (d / "manifest_train.json").write_text(json.dumps(_prov()))
+            (d / "config.json").write_text(json.dumps(
+                {"method": methods[m], "seed": s, "budget": budget, "lr": 0.001, "device": "cuda"}))
             rows = [{"update": u, "steps": 100 * u, "kl": 0.01, "clipfrac": 0.1,
                      "explained_variance": u / 30, "entropy": 2.0 - u / 30} for u in range(1, 31)]
             # A run resumed from update 2 logs updates 3-4 again; the later rows are the real ones.
@@ -350,7 +361,8 @@ def _fake_root(tmp, shifts=None, missions=60, budget=3000):
     from eval.scripted_eval import DEFAULT
     for p in DEFAULT:
         _write_eval(tmp / "scripted" / f"eval_validation_{p}.npz",
-                    {"kind": "scripted", "policy": p, "actions": "deterministic"},
+                    {"kind": "scripted", "policy": p, "actions": "deterministic",
+                     "provenance": _prov()},
                     np.clip(mission[None].repeat(5, 0) + 5, 0, 50), rng)
     return tmp / "root", tmp / "scripted"
 
@@ -400,26 +412,27 @@ def test_compare_refuses_mixed_settings(tmp_path):
     root, scripted = _fake_root(tmp_path)
     rng = np.random.default_rng(0)
     f = root / "b6" / "seed2" / "eval_validation_sampled.npz"
-    _write_eval(f, {"kind": "rl", "method": "shaping", "seed": 2, "actions": "mode",
+    _write_eval(f, {**RL_BASE, "kind": "rl", "method": "shaping", "seed": 2, "actions": "mode",
                     "checkpoint_sha256": "x"}, np.full((5, 60), 20.0), rng)
     with pytest.raises(SystemExit, match="actions"):
         main(_compare_args(root, scripted, tmp_path / "out"))
-    _write_eval(f, {"kind": "rl", "method": "shaping", "seed": 2, "actions": "sampled",
+    _write_eval(f, {**RL_BASE, "kind": "rl", "method": "shaping", "seed": 2, "actions": "sampled",
                     "checkpoint_sha256": "x", "physics": "bullet"}, np.full((5, 60), 20.0), rng)
     with pytest.raises(SystemExit, match="physics"):
         main(_compare_args(root, scripted, tmp_path / "out"))
-    _write_eval(f, {"kind": "rl", "method": "ippo", "seed": 2, "actions": "sampled",
+    _write_eval(f, {**RL_BASE, "kind": "rl", "method": "ippo", "seed": 2, "actions": "sampled",
                     "checkpoint_sha256": "x"}, np.full((5, 60), 20.0), rng)
     with pytest.raises(SystemExit, match="ippo"):
         main(_compare_args(root, scripted, tmp_path / "out"))
-    _write_eval(f, {"kind": "rl", "method": "shaping", "seed": 2, "actions": "sampled",
+    _write_eval(f, {**RL_BASE, "kind": "rl", "method": "shaping", "seed": 2, "actions": "sampled",
                     "checkpoint_sha256": "b60"}, np.full((5, 60), 20.0), rng)
     with pytest.raises(SystemExit, match="same checkpoint"):
         main(_compare_args(root, scripted, tmp_path / "out"))
     s = scripted / "eval_validation_b3_transit.npz"
-    _write_eval(s, {"kind": "scripted", "policy": "b3_transit", "difficulty": "hard"},
+    _write_eval(s, {"kind": "scripted", "policy": "b3_transit", "difficulty": "hard",
+                    "provenance": RL_BASE["provenance"]},
                 np.full((5, 60), 20.0), rng)
-    _write_eval(f, {"kind": "rl", "method": "shaping", "seed": 2, "actions": "sampled",
+    _write_eval(f, {**RL_BASE, "kind": "rl", "method": "shaping", "seed": 2, "actions": "sampled",
                     "checkpoint_sha256": "x"}, np.full((5, 60), 20.0), rng)
     with pytest.raises(SystemExit, match="difficulty"):
         main(_compare_args(root, scripted, tmp_path / "out"))
@@ -433,3 +446,128 @@ def test_gate4_diagnostics_flag_failures():
     f = " | ".join(diagnostics(rows, budget=4000)["gate4_failures"])
     for text in ("KL", "clip", "explained variance", "entropy", "NaN", "budget"):
         assert text in f, text
+
+
+# ---- refusals added after the EXP-001 pre-run QA (blocker 2, notes 3, 4, 8) ------------------
+def _refusal(tmp_path, pattern):
+    from eval.compare import main
+    root, scripted = _fake_root(tmp_path)
+    return root, scripted, lambda: pytest.raises(SystemExit, match=pattern)
+
+
+def _rewrite_eval(root, m, s, header_extra, capped=None, ids=None):
+    """Rewrite one RL evaluation with extra/overridden header keys (everything else as fake)."""
+    f = root / m / f"seed{s}" / "eval_validation_sampled.npz"
+    methods = {"b4": "mappo", "b5": "ippo", "b6": "shaping"}
+    header = {**RL_BASE, "kind": "rl", "method": methods[m], "seed": s, "actions": "sampled",
+              "checkpoint_sha256": f"{m}{s}", **header_extra}
+    rng = np.random.default_rng(3)
+    _write_eval(f, header, np.full((5, 60), 20.0) if capped is None else capped, rng)
+    return f
+
+
+def test_compare_refuses_other_missions_or_radios(tmp_path):
+    """Kills the mutant that drops the mission-id / radio equality check in check_same."""
+    import json
+    from eval.compare import main
+    root, scripted = _fake_root(tmp_path)
+    f = _rewrite_eval(root, "b5", 1, {})
+    with np.load(f, allow_pickle=False) as z:
+        arrays = {k: z[k] for k in z.files}
+    arrays["ids"] = arrays["ids"] + 1                       # same header, other missions
+    np.savez(f, **arrays)
+    with pytest.raises(SystemExit, match="other missions or radios"):
+        main(_compare_args(root, scripted, tmp_path / "out"))
+    arrays["ids"] = arrays["ids"] - 1
+    arrays["radios"] = arrays["radios"][::-1].copy()        # same missions, other radio order
+    np.savez(f, **arrays)
+    with pytest.raises(SystemExit, match="other missions or radios"):
+        main(_compare_args(root, scripted, tmp_path / "out"))
+
+
+def test_compare_detection_is_a_higher_is_better_metric(tmp_path):
+    """Kills the mutant that flips detection's direction to "lower"."""
+    import json
+    from eval.compare import METRICS, main
+    assert METRICS["detection"][1] == "higher" and METRICS["capped_s"][1] == "lower"
+    root, scripted = _fake_root(tmp_path)
+    for seed in range(5):    # b4 finds half the missions, b6 all of them, b5 none
+        _rewrite_eval(root, "b4", seed, {}, np.where(np.arange(60) < 30, 50.0, 20.0)[None].repeat(5, 0))
+        _rewrite_eval(root, "b5", seed, {}, np.full((5, 60), 50.0))
+        _rewrite_eval(root, "b6", seed, {}, np.full((5, 60), 20.0))
+    main(_compare_args(root, scripted, tmp_path / "out"))
+    s = json.loads((tmp_path / "out" / "summary.json").read_text())
+    for m in ("b5", "b6"):
+        assert s["differences"][m]["detection"]["better"] == "higher"
+        assert s["differences"][m]["capped_s"]["better"] == "lower"
+    # b6 is faster (shift -3) so it finds more targets: a gain, claimed only in the higher direction
+    assert s["differences"]["b6"]["detection"]["diff"] > 0 and s["differences"]["b6"]["detection"]["claim"]
+    assert s["differences"]["b5"]["detection"]["diff"] < 0 and not s["differences"]["b5"]["detection"]["claim"]
+    assert all(v["better"] == "higher" for v in
+               [s["scripted_vs_baseline"]["b1_sweep"]["detection"]])
+
+
+@pytest.mark.parametrize("key,value", [("batch", 50), ("device", "cuda")])
+def test_compare_refuses_other_batch_or_device(tmp_path, key, value):
+    from eval.compare import main
+    root, scripted = _fake_root(tmp_path)
+    _rewrite_eval(root, "b6", 4, {key: value})
+    with pytest.raises(SystemExit, match=key):
+        main(_compare_args(root, scripted, tmp_path / "out"))
+
+
+def test_compare_refuses_runs_from_different_commits(tmp_path):
+    import json
+    from eval.compare import main
+    root, scripted = _fake_root(tmp_path)
+    other = "deadbeef" * 5
+    # (a) a train manifest (e.g. a resume on a later commit)
+    (root / "b5" / "seed2" / "manifest_train_1.json").write_text(json.dumps({"git_commit": other}))
+    with pytest.raises(SystemExit, match="different git commits") as e:
+        main(_compare_args(root, scripted, tmp_path / "out"))
+    assert other in str(e.value) and COMMIT in str(e.value) and "b5/seed2" in str(e.value)
+    (root / "b5" / "seed2" / "manifest_train_1.json").unlink()
+    main(_compare_args(root, scripted, tmp_path / "out"))          # back to one commit: fine
+    summary = json.loads((tmp_path / "out" / "summary.json").read_text())
+    assert summary["git_commits"] == [COMMIT]
+    # (b) an evaluation header
+    _rewrite_eval(root, "b6", 0, {"provenance": {"git_commit": other}})
+    with pytest.raises(SystemExit, match="different git commits"):
+        main(_compare_args(root, scripted, tmp_path / "out"))
+    _rewrite_eval(root, "b6", 0, {})
+    # (c) a scripted reference
+    rng = np.random.default_rng(0)
+    _write_eval(scripted / "eval_validation_b1_sweep.npz",
+                {"kind": "scripted", "policy": "b1_sweep", "actions": "deterministic",
+                 "provenance": {"git_commit": other}}, np.full((5, 60), 20.0), rng)
+    with pytest.raises(SystemExit, match="scripted/b1_sweep"):
+        main(_compare_args(root, scripted, tmp_path / "out"))
+
+
+def test_compare_refuses_runs_without_a_recorded_commit(tmp_path):
+    from eval.compare import main
+    root, scripted = _fake_root(tmp_path)
+    (root / "b4" / "seed1" / "manifest_train.json").unlink()
+    with pytest.raises(SystemExit, match="no git commit recorded") as e:
+        main(_compare_args(root, scripted, tmp_path / "out"))
+    assert "b4/seed1" in str(e.value)
+
+
+def test_compare_refuses_configs_that_differ_beyond_method_seed_device(tmp_path):
+    import json
+    from eval.compare import ALLOWED_CONFIG_DIFFERENCES, main
+    assert ALLOWED_CONFIG_DIFFERENCES == ("method", "seed", "device")
+    root, scripted = _fake_root(tmp_path)
+    cfg_path = root / "b5" / "seed3" / "config.json"
+    cfg = json.loads(cfg_path.read_text())
+    # device (and method/seed, which differ already) may differ
+    cfg_path.write_text(json.dumps({**cfg, "device": "cpu"}))
+    main(_compare_args(root, scripted, tmp_path / "out"))
+    for key, value in (("lr", 0.0003), ("budget", 6000), ("shaping_coef", 0.0), ("extra_key", 1)):
+        cfg_path.write_text(json.dumps({**cfg, key: value}))
+        with pytest.raises(SystemExit, match="training configs differ") as e:
+            main(_compare_args(root, scripted, tmp_path / "out"))
+        assert key in str(e.value) and "b5/seed3" in str(e.value)
+    cfg_path.write_text(json.dumps({k: v for k, v in cfg.items() if k != "lr"}))   # key missing
+    with pytest.raises(SystemExit, match="lr"):
+        main(_compare_args(root, scripted, tmp_path / "out"))

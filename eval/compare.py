@@ -5,7 +5,9 @@ Usage: python -m eval.compare --root DIR --methods b4 b5 b6 b7 --seeds 0 1 2 3 4
        [--split validation] [--policies NAME ...] [--resamples 10000] [--bootstrap-seed 0]
 Reads <root>/<method>/seed<k>/eval_<split>_<actions>.npz, log.jsonl and config.json, and
 <scripted>/eval_<split>_<policy>.npz. Writes <out>/summary.json and <out>/table.md.
-Refuses missing files and evaluations whose headers or missions differ.
+Refuses missing files, evaluations whose headers or missions differ (including batch and device
+of the learned methods), runs and evaluations recorded under different git commits, and runs
+whose training configs differ in any key other than ALLOWED_CONFIG_DIFFERENCES.
 """
 from __future__ import annotations
 
@@ -29,7 +31,18 @@ METRICS = {"capped_s": ("capped_s", "lower"), "detection": ("found", "higher"),
 CLAIMED = ("capped_s", "detection")     # pre-registered comparisons (EXP-001)
 MATCH = ("split", "split_range", "id_first", "id_last", "missions", "full_split", "physics",
          "difficulty")
-RL_MATCH = MATCH + ("actions",)
+RL_MATCH = MATCH + ("actions", "batch", "device")   # sampled numbers depend on batch and device
+# Training-config keys that may differ between the compared runs. Everything else (budget, lr,
+# gamma, lam, clip, epochs, minibatches, entropy schedule, value_coef, max_grad_norm, particles,
+# missions, radios, difficulty, chunk, shaping_coef, shaping_mask_terminal, flags, ...) must be
+# identical, so the methods differ only in what defines them:
+#   method  - the method itself (B4-B7 differ only here: configs/b*.yaml contain only `method`)
+#   seed    - the replicate; runs of one method differ only here
+#   device  - where a run was (resumed) trained; check_or_write_config already ignores it and it
+#             is recorded in the manifests
+# shaping_coef / shaping_mask_terminal are NOT allowed to differ: they are identical for all four
+# methods and only read by B6, so a difference would mean a run was configured differently.
+ALLOWED_CONFIG_DIFFERENCES = ("method", "seed", "device")
 CONFIG_METHOD = {"b4": "mappo", "b5": "ippo", "b6": "shaping", "b7": "coma"}
 KL_MAX, CLIP_BAND, ENTROPY_FLOOR = 0.03, (0.05, 0.3), 0.1
 
@@ -131,16 +144,61 @@ def check_same(items: list, keys) -> None:
             raise CompareError(f"{name} was evaluated on other missions or radios than {name0}")
 
 
+def check_commits(sources: dict) -> list:
+    """Refuse when the runs and evaluations were produced by different git commits.
+
+    `sources` maps a label to the list of commits recorded in its manifests; a missing commit
+    (no manifest, or not a git checkout) is refused too, since it cannot be verified.
+    Returns the sorted distinct commits (one element when the check passes).
+    """
+    unknown = sorted(k for k, v in sources.items() if not v or any(not c for c in v))
+    if unknown:
+        raise CompareError("no git commit recorded in the manifests of: " + ", ".join(unknown)
+                           + " (cannot verify that all runs used the same code)")
+    by_commit: dict = {}
+    for label, commits in sources.items():
+        for c in commits:
+            by_commit.setdefault(c, set()).add(label)
+    if len(by_commit) > 1:
+        lines = [f"  {c}: " + ", ".join(sorted(v)[:6]) + (" ..." if len(v) > 6 else "")
+                 for c, v in sorted(by_commit.items())]
+        raise CompareError("runs and evaluations were produced by different git commits:\n"
+                           + "\n".join(lines) + "\nRetrain or re-evaluate on one commit.")
+    return sorted(by_commit)
+
+
+def train_commits(run_dir: Path) -> list:
+    """git_commit of every manifest_train*.json in a run directory (one per invocation)."""
+    found = [json.loads(p.read_text(encoding="utf-8")).get("git_commit")
+             for p in sorted(run_dir.glob("manifest_train*.json"))]
+    return found or [None]       # no training manifest: refused as "no commit recorded"
+
+
+def check_configs(configs: dict) -> None:
+    """Refuse when run configs differ in a key outside ALLOWED_CONFIG_DIFFERENCES."""
+    (name0, c0), rest = next(iter(configs.items())), list(configs.items())[1:]
+    bad = []
+    for name, c in rest:
+        for k in sorted(set(c) | set(c0)):
+            if k not in ALLOWED_CONFIG_DIFFERENCES and c.get(k, "<missing>") != c0.get(k, "<missing>"):
+                bad.append(f"  {name}: {k} = {c.get(k, '<missing>')!r} vs {c0.get(k, '<missing>')!r} "
+                           f"in {name0}")
+    if bad:
+        raise CompareError("training configs differ in keys other than "
+                           + "/".join(ALLOWED_CONFIG_DIFFERENCES) + ":\n" + "\n".join(bad))
+
+
 def load(args) -> tuple:
     """Headers, arrays and logs of every expected evaluation, checked for comparability."""
     root, scripted = Path(args.root), Path(args.scripted)
     files = expected_files(root, args.methods, args.seeds, args.split, args.actions, scripted,
                            args.policies)
-    rl, sc, logs = {}, {}, {}
+    rl, sc, logs, configs, commits = {}, {}, {}, {}, {}
     for (m, s), f in files.items():
         header, arrays = read_results(f["npz"])
         if m == "scripted":
             sc[s] = (header, arrays)
+            commits[f"scripted/{s}"] = [(header.get("provenance") or {}).get("git_commit")]
             continue
         cfg = json.loads(f["config"].read_text(encoding="utf-8"))
         if m in CONFIG_METHOD and header.get("method") != CONFIG_METHOD[m]:
@@ -150,14 +208,19 @@ def load(args) -> tuple:
             raise CompareError(f"{f['npz']}: seed {header.get('seed')} / config seed "
                                f"{cfg.get('seed')} is not seed{s}")
         rl[(m, s)] = (header, arrays)
+        configs[f"{m}/seed{s}"] = cfg
+        commits[f"{m}/seed{s}"] = (train_commits(f["config"].parent)
+                                   + [(header.get("provenance") or {}).get("git_commit")])
         logs[(m, s)] = diagnostics(read_log(f["log"]), int(cfg["budget"]))
     shas = [h["checkpoint_sha256"] for h, _ in rl.values()]
     if len(set(shas)) != len(shas):
         raise CompareError("the same checkpoint appears under more than one method/seed")
     items = [(f"{m}/seed{s}", h, a) for (m, s), (h, a) in rl.items()]
     check_same(items, RL_MATCH)
+    check_configs(configs)
     check_same(items[:1] + [(f"scripted/{p}", h, a) for p, (h, a) in sc.items()], MATCH)
-    return rl, sc, logs, files
+    git_commits = check_commits(commits)
+    return rl, sc, logs, files, git_commits
 
 
 # ---- comparison ------------------------------------------------------------------------
@@ -166,12 +229,13 @@ def stack(rl: dict, method: str, seeds, key: str) -> np.ndarray:
 
 
 def compare(args) -> dict:
-    rl, sc, logs, files = load(args)
+    rl, sc, logs, files, git_commits = load(args)
     from eval.provenance import file_sha256
     h0 = next(iter(rl.values()))[0]
     radios = [str(r) for r in next(iter(rl.values()))[1]["radios"]]
     boot = {"resamples": args.resamples, "seed": args.bootstrap_seed}
-    out = {"setting": {k: h0[k] for k in RL_MATCH + ("split_range",)},
+    out = {"setting": {k: h0.get(k) for k in RL_MATCH + ("split_range",)},
+           "git_commits": git_commits,
            "methods": {}, "scripted": {}, "differences": {}, "scripted_vs_baseline": {},
            "diagnostics": {f"{m}/seed{s}": d for (m, s), d in logs.items()},
            "inputs": {str(f): file_sha256(f) for g in files.values() for f in g.values()},
@@ -227,6 +291,8 @@ def table(s: dict, baseline: str) -> str:
     lines = [f"# Comparison ({st['split']} {st['id_first']}-{st['id_last']}, {st['missions']} "
              f"missions x {len(s['radios'])} radios, {st['physics']}, {st['difficulty']}, "
              f"actions {st['actions']})", ""]
+    if s.get("git_commits"):
+        lines += ["Code: git commit " + ", ".join(s["git_commits"]), ""]
     if not st["full_split"]:
         lines += ["**PARTIAL SPLIT: these numbers are not the pre-registered evaluation.**", ""]
     if len(s["devices"]) > 1:
