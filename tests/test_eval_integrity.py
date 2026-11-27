@@ -269,3 +269,38 @@ def test_rl_eval_writes_header_and_per_mission_arrays(tmp_path, ledger_path, mon
     rows = ledger.entries(ledger_path)
     assert [r["event"] for r in rows] == ["start", "done"]
     assert rows[0]["key"] == h["checkpoint_sha256"] and rows[0]["actions"] == actions
+
+
+# ---- scripted references ---------------------------------------------------------------
+def test_scripted_eval_writes_every_policy_on_the_same_missions(tmp_path, ledger_path):
+    import json
+    from eval import ledger
+    from eval.rl_eval import read_results
+    from eval.run_matrix import run
+    from eval.scripted_eval import DEFAULT, main
+    from baselines.scripted import Sweep
+    out = tmp_path / "scripted"
+    main(["--split", "validation", "--out", str(out), "--limit", "2", "--batch", "2"])
+    ids = None
+    for name in DEFAULT:
+        header, arrays = read_results(out / f"eval_validation_{name}.npz")
+        assert header["policy"] == name and header["missions"] == 2
+        assert header["physics"] == "fast" and header["difficulty"] == "standard"
+        assert arrays["capped_s"].shape == (5, 2)
+        ids = arrays["ids"] if ids is None else ids
+        assert np.array_equal(arrays["ids"], ids)
+        assert json.loads((out / f"eval_validation_{name}.json").read_text())["header"][
+            "policy_sha256"] == header["policy_sha256"]
+    # B1 matches a direct run of the sweep on the same missions.
+    _, sweep = read_results(out / "eval_validation_b1_sweep.npz")
+    direct = run(ids, ["off"] * 2, Sweep)
+    assert np.array_equal(sweep["time"][list(sweep["radios"]).index("off")], direct.time)
+    assert len(ledger.entries(ledger_path)) == 2 * len(DEFAULT)
+    keys = {r["key"] for r in ledger.entries(ledger_path)}
+    assert len(keys) == len(DEFAULT)              # every policy has its own ledger key
+
+
+def test_scripted_eval_refuses_limit_on_test(tmp_path, ledger_path):
+    from eval.scripted_eval import main
+    with pytest.raises(SystemExit, match="limit"):
+        main(["--split", "test_fast", "--out", str(tmp_path), "--limit", "2"])

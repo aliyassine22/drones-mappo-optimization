@@ -1,0 +1,115 @@
+"""Evaluate the scripted references B1-B3 on a seed split under all five radio conditions.
+
+Usage: python -m eval.scripted_eval --split validation --out DIR [--policies NAME ...]
+       [--limit N] [--batch N] [--difficulty standard|hard] [--i-know-this-reuses-test]
+Writes DIR/eval_<split>_<policy>.json and .npz in the same format as eval.rl_eval, on the same
+missions and radios (run_crossed), and appends to the evaluation ledger.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime
+import hashlib
+from pathlib import Path
+
+import numpy as np
+
+from baselines import cem_policies as cem
+from baselines.scripted import Sweep, greedy
+from eval import ledger
+from eval.rl_eval import id_header, physics_for, write_results
+from eval.run_matrix import run_crossed
+from eval.splits import SPLITS, split_ids
+from sim.constants import DRONES
+
+BASELINES = Path(__file__).resolve().parents[1] / "baselines"
+
+
+class Greedy:
+    """B2 as a policy object; `radio=True` is the radio-aware variant."""
+
+    def __init__(self, n: int, radio: bool) -> None:
+        self.radio = radio
+
+    def __call__(self, env) -> np.ndarray:
+        return greedy(env, self.radio)
+
+
+class Random:
+    """Uniform random actions, seeded per policy instance (optional floor reference)."""
+
+    def __init__(self, n: int, seed: int = 0) -> None:
+        self.n, self.rng = n, np.random.default_rng(seed)
+
+    def __call__(self, env) -> np.ndarray:
+        return self.rng.integers(0, 9, (self.n, DRONES))
+
+
+# name: (factory, files whose content defines the policy)
+POLICIES = {
+    "b1_sweep": (Sweep, ["scripted.py"]),
+    "b2_greedy": (lambda n: Greedy(n, False), ["scripted.py"]),
+    "b2_radio_greedy": (lambda n: Greedy(n, True), ["scripted.py"]),
+    "b3_transit": (cem.transit, ["cem_policies.py", "weights/transit-weights.npy"]),
+    "b3_lookahead": (cem.lookahead, ["cem_policies.py", "weights/lookahead-search.npy"]),
+    "b3_miss_likelihood": (cem.miss_likelihood, ["cem_policies.py", "weights/belief-update.npy",
+                                                 "weights/transit-weights.npy"]),
+    "random": (Random, []),
+}
+DEFAULT = [p for p in POLICIES if p != "random"]
+
+
+def policy_key(name: str) -> tuple:
+    """(ledger key, {file: sha256}) of a policy: its name plus the code and weights it uses."""
+    from eval.provenance import file_sha256
+    files = {f: file_sha256(BASELINES / f) for f in POLICIES[name][1]}
+    text = name + "".join(f"|{f}:{h}" for f, h in sorted(files.items()))
+    return hashlib.sha256(text.encode()).hexdigest(), files
+
+
+def evaluate_policy(name: str, split: str, out, limit=None, batch: int = 100,
+                    difficulty: str = "standard", reuse_test: bool = False) -> dict:
+    """Crossed evaluation of one scripted policy; writes eval_<split>_<name>.json/.npz."""
+    from eval.provenance import write_manifest
+    if limit is not None and split in ledger.TEST_SPLITS:
+        raise SystemExit(f"--limit is not allowed on {split}: test splits are evaluated whole")
+    out = Path(out)
+    ids = np.array(split_ids(split))[:limit]
+    key, files = policy_key(name)
+    header = {"kind": "scripted", "policy": name, "method": name, "policy_sha256": key,
+              "policy_files": files, **id_header(split, ids, limit),
+              "actions": "seeded random" if name == "random" else "deterministic",
+              "physics": physics_for(split), "difficulty": difficulty, "batch": batch,
+              "timestamp_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(
+                  timespec="seconds")}
+    entry = ledger.begin(header, key=key, reuse_test=reuse_test)
+    results = run_crossed(ids, POLICIES[name][0], physics=header["physics"], batch=batch,
+                          difficulty=difficulty)
+    stem = f"eval_{split}_{name}"
+    header["provenance"] = write_manifest(out, f"scripted_{split}_{name}", {"device": "cpu"})
+    doc = write_results(out, stem, results, header)
+    ledger.finish(entry, {"output": str((out / f"{stem}.npz").resolve()),
+                          "summary": doc["summary"]["all"]})
+    return doc
+
+
+def main(argv=None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--split", required=True, choices=[s for s in SPLITS if s != "train"])
+    parser.add_argument("--out", required=True)
+    parser.add_argument("--policies", nargs="+", default=DEFAULT, choices=list(POLICIES))
+    parser.add_argument("--limit", type=int)
+    parser.add_argument("--batch", type=int, default=100)
+    parser.add_argument("--difficulty", default="standard", choices=["standard", "hard"])
+    parser.add_argument("--i-know-this-reuses-test", dest="reuse_test", action="store_true")
+    args = parser.parse_args(argv)
+    for name in args.policies:
+        doc = evaluate_policy(name, args.split, args.out, args.limit, args.batch,
+                              args.difficulty, args.reuse_test)
+        row = doc["summary"]["all"]
+        print(f"{name:20s} " + "  ".join(f"{k} {v:.3f}" for k, v in row.items()), flush=True)
+
+
+if __name__ == "__main__":
+    main()
