@@ -158,3 +158,114 @@ def test_ledger_never_refuses_validation(tmp_path):
         row = ledger.begin(_header("validation", full=False, limit=5), "ab" * 32, path=path)
     assert row["prior_uses"] == 2 and not row["reuses_test"]
     assert len(ledger.entries(path)) == 3
+
+
+# ---- rl_eval command line --------------------------------------------------------------
+def make_run(folder, particles=64, method="mappo", seed=0, final=True):
+    """An untrained run folder: config.json and a checkpoint saved by the Trainer (no training)."""
+    import json
+    from dataclasses import asdict
+    from algos.mappo import Config, Trainer
+    cfg = Config(method=method, seed=seed, missions=4, particles=particles, device="cpu")
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "config.json").write_text(json.dumps(asdict(cfg), default=list), encoding="utf-8")
+    Trainer(cfg).save(folder / ("final.pt" if final else "checkpoint.pt"))
+    return folder
+
+
+@pytest.fixture
+def ledger_path(tmp_path, monkeypatch):
+    from eval import ledger
+    path = tmp_path / "ledger.jsonl"
+    monkeypatch.setattr(ledger, "LEDGER", path)
+    return path
+
+
+def test_physics_follows_the_split():
+    from eval.rl_eval import physics_for
+    assert physics_for("test_bullet") == "bullet" and physics_for("legacy") == "bullet"
+    assert physics_for("validation") == "fast" and physics_for("test_fast") == "fast"
+    with pytest.raises(ValueError):
+        physics_for("train")
+
+
+def test_rl_eval_requires_the_action_rule(tmp_path, ledger_path):
+    from eval.rl_eval import main
+    run = make_run(tmp_path / "run")
+    with pytest.raises(SystemExit):
+        main([str(run), "--split", "validation", "--limit", "2", "--device", "cpu"])
+
+
+def test_rl_eval_does_not_fall_back_to_a_mid_training_checkpoint(tmp_path, ledger_path):
+    from eval.rl_eval import main
+    run = make_run(tmp_path / "run", final=False)
+    with pytest.raises(SystemExit, match="final.pt"):
+        main([str(run), "--split", "validation", "--actions", "mode", "--limit", "2",
+              "--device", "cpu"])
+    assert not ledger_path.exists()
+
+
+def test_rl_eval_forbids_limit_on_test_splits(tmp_path, ledger_path):
+    from eval.rl_eval import main
+    run = make_run(tmp_path / "run")
+    for split in ("test_fast", "test_bullet"):
+        with pytest.raises(SystemExit, match="limit"):
+            main([str(run), "--split", split, "--actions", "sampled", "--limit", "2",
+                  "--device", "cpu"])
+    assert not ledger_path.exists()
+
+
+def test_rl_eval_refuses_a_checkpoint_from_another_config(tmp_path, ledger_path):
+    import json
+    from eval.rl_eval import main
+    run = make_run(tmp_path / "run", particles=64)
+    cfg = json.loads((run / "config.json").read_text())
+    cfg["particles"] = 128
+    (run / "config.json").write_text(json.dumps(cfg))
+    with pytest.raises(SystemExit, match="particles"):
+        main([str(run), "--split", "validation", "--actions", "mode", "--limit", "2",
+              "--device", "cpu"])
+
+
+@pytest.mark.parametrize("actions", ["sampled", "mode"])
+def test_rl_eval_writes_header_and_per_mission_arrays(tmp_path, ledger_path, monkeypatch,
+                                                      actions):
+    import json
+    import eval.rl_eval as rl
+    from eval import ledger
+    from eval.provenance import file_sha256
+    from sim.constants import RADIOS
+    seen = []
+    real = rl.ActorPolicy
+
+    def spy(actor, n, **kw):
+        seen.append(kw)
+        return real(actor, n, **kw)
+
+    monkeypatch.setattr(rl, "ActorPolicy", spy)
+    run = make_run(tmp_path / "run", particles=64)
+    rl.main([str(run), "--split", "validation", "--actions", actions, "--limit", "3",
+             "--device", "cpu", "--batch", "2"])
+    assert seen and all(kw["particles"] == 64 and kw["greedy"] == (actions == "mode")
+                        for kw in seen)
+    doc = json.loads((run / f"eval_validation_{actions}.json").read_text())
+    h = doc["header"]
+    assert h["checkpoint_sha256"] == file_sha256(run / "final.pt")
+    assert (h["split"], h["id_first"], h["id_last"], h["missions"], h["limit"]) == \
+        ("validation", 20_000_000, 20_000_002, 3, 3)
+    assert not h["full_split"] and h["actions"] == actions and h["physics"] == "fast"
+    assert h["difficulty"] == "standard" and h["particles"] == 64 and h["batch"] == 2
+    assert h["provenance"]["checkpoint_sha256"] == h["checkpoint_sha256"]
+    header, arrays = rl.read_results(run / f"eval_validation_{actions}.npz")
+    assert header["checkpoint_sha256"] == h["checkpoint_sha256"]
+    assert list(arrays["radios"]) == list(RADIOS)
+    assert list(arrays["ids"]) == [20_000_000, 20_000_001, 20_000_002]
+    for k in rl.FIELDS:
+        assert arrays[k].shape == (5, 3), k
+    assert np.allclose(arrays["capped_s"], arrays["time"] * 0.5)
+    for i, r in enumerate(RADIOS):     # the summary is recomputable from the arrays
+        assert doc["summary"][r]["capped_s"] == pytest.approx(arrays["capped_s"][i].mean())
+        assert doc["summary"][r]["detection"] == pytest.approx(arrays["found"][i].mean())
+    rows = ledger.entries(ledger_path)
+    assert [r["event"] for r in rows] == ["start", "done"]
+    assert rows[0]["key"] == h["checkpoint_sha256"] and rows[0]["actions"] == actions
