@@ -40,7 +40,15 @@ How do vanilla MAPPO (B4), IPPO (B5), MAPPO + entropy potential shaping (B6) and
 (to be filled after the runs)
 
 ## Deviations
-(none yet)
+All made before any EXP-001 run started.
+1. B7 advantage changed per D-006 (validator found KL 0.10–0.25 with the original OQ-16 design under setting E).
+2. Logging added: separate actor/critic gradient norms and the joint-clip fraction (D-007); no change to learning.
+
+## Notes known before running (for interpretation)
+- B6 shaping (coef 1.0, untuned): Φ(s₀) ≈ −4.1 nats, per-step |F| ≈ 0.02 (≈ 20× the step cost) and a terminal F ≈ +4.06 because Φ is masked to 0 at termination (OQ-8). Discounted sum of F = −Φ₀ (policy-invariant, checked to 2.5e-6).
+- Joint gradient clipping affects B5 most early on (D-007).
+- The final rollout overshoots the 2e6 budget by up to one rollout (≈ 1.3%), slightly different per method; actual steps are reported.
+- Action sampling streams differ between methods (critic construction consumes torch RNG); mission streams per seed are identical across methods.
 
 ## Interpretation / Decision / QA
 (to be filled)

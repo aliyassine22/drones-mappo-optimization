@@ -1,6 +1,6 @@
 # Status
 
-**Waiting for user: HOLD on experiments (user, 2026-11-25).** Once the EXP-000 seed 901 batch (B, A, E) finishes, start no other experiment, locally or on Modal, until the user lifts this. Also open for the user: B or E as the training setting (EXP-000), and laptop or Modal for the full baselines.
+**Current (2026-11-27):** the user lifted the hold for EXP-001 only (B4–B7, 5 seeds, standard task, on Colab; docs/DECISIONS.md D-001 to D-005; setting E). Pre-run code fixes and validation in progress; no full run has started. Hard task, 5e6 check and test splits are not part of this round.
 
 | Phase / increment | State | Gate | QA verdict | Date | Record |
 |---|---|---|---|---|---|
@@ -101,3 +101,8 @@
 - **User:** stop running other experiments after the current one (EXP-000 seed 901) finishes.
 - **EXP-000:** seed 900 done and recorded (commit 21b516e); the pre-set rule provisionally selects B, with a tie it did not cover and a Gate 4 clip-fraction conflict on record. Seed 901: B and A done, E still running when this was written. No full baseline run has started.
 - **EXP-000 seed 901 finished** (B 22.75 s, A 24.21 s, E 21.56 s, sampled) and recorded. Nothing is running; the hold is in effect. Decision B or E is with the user.
+
+### 2026-11-27 — Phase 4, part 4: EXP-001 preparation
+- **User:** chose setting E (D-001), standard task first, Colab with Google Drive outputs. Hold lifted for EXP-001 only.
+- **Changed:** EXP-001 pre-registered (experiments/EXP-001-baselines-standard.md); docs/DECISIONS.md created; base.yaml now uses E. Evaluation rule OQ-15 fixed before results: sampled primary, mode secondary (D-004, provisional).
+- **In progress:** evaluation integrity fixes (direction-aware two-level bootstrap, per-mission outputs, explicit action mode, no checkpoint fallback, test-split ledger), run provenance (manifests, exact resume), Colab run queue notebook; independent review of B4–B7 learning code and leakage.
