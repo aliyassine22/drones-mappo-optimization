@@ -219,7 +219,9 @@ class Trainer:
                          discount[..., None].expand(T, M, DRONES),
                          done_after[..., None].expand(T, M, DRONES), cfg.lam,
                          r.mask[..., None].expand(T, M, DRONES))
-            r.adv, r.ret, r.old_value = taken - baseline, ret, taken
+            # D-006 (OQ-16 amended): lambda-return minus the per-drone counterfactual baseline,
+            # so the advantage carries the observed reward, not only the learned Q.
+            r.adv, r.ret, r.old_value = ret - baseline, ret, taken
 
     @staticmethod
     def _grad_norm(module) -> float:

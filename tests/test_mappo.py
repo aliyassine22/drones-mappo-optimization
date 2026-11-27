@@ -181,7 +181,8 @@ def test_advantages_use_the_shared_reward_for_every_drone():
 
 
 def test_coma_advantage_is_centred_under_the_policy():
-    """The policy-weighted mean of Q(s, a) - baseline over a drone's own actions is zero."""
+    """The baseline is the policy-weighted Q over the own action; the advantage is the
+    lambda-return minus that baseline (D-006)."""
     t = trainer("coma")
     r = one_rollout(t)
     with torch.no_grad():
@@ -192,7 +193,9 @@ def test_coma_advantage_is_centred_under_the_policy():
         baseline = (pi * q).sum(-1, keepdim=True)
         assert torch.allclose((pi * (q - baseline)).sum(-1), torch.zeros(T, M, DRONES), atol=1e-4)
         taken = q.gather(-1, r.actions[..., None]).squeeze(-1)
-        assert torch.allclose(r.adv, taken - baseline.squeeze(-1), atol=1e-4)
+        assert torch.allclose(r.old_value, taken, atol=1e-4)
+        assert torch.allclose(r.adv, r.ret - baseline.squeeze(-1), atol=1e-4)
+        assert not torch.allclose(r.adv, taken - baseline.squeeze(-1), atol=1e-4)
 
 
 def test_shaping_only_changes_the_reward():
