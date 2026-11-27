@@ -137,3 +137,18 @@ def test_resume_allows_a_device_difference():
     from algos.train import config_differences
     assert config_differences({"device": "cuda", "lr": 1}, {"device": "cpu", "lr": 1}) == []
     assert config_differences({"lr": 1}, {"lr": 2, "x": 3}) == ["lr", "x"]
+
+
+def test_update_logs_separate_gradient_norms_and_clipped_fraction():
+    import math
+    from algos.mappo import Config, Trainer
+    t = Trainer(Config(missions=4, budget=10_000, device="cpu", particles=64, chunk=256,
+                       minibatches=2, epochs=1))
+    t.progress = 0.0
+    r = t.collect()
+    t.steps += int(r.mask.sum())
+    t.targets(r)
+    d = t.update(r)
+    for key in ("grad_actor", "grad_critic", "clipped_frac"):
+        assert math.isfinite(d[key])
+    assert d["grad_actor"] > 0 and d["grad_critic"] > 0 and 0.0 <= d["clipped_frac"] <= 1.0

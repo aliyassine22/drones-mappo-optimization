@@ -221,6 +221,12 @@ class Trainer:
                          r.mask[..., None].expand(T, M, DRONES))
             r.adv, r.ret, r.old_value = taken - baseline, ret, taken
 
+    @staticmethod
+    def _grad_norm(module) -> float:
+        """L2 norm of the module's gradients (before clipping; logging only)."""
+        grads = [p.grad.flatten() for p in module.parameters() if p.grad is not None]
+        return float(torch.cat(grads).norm()) if grads else 0.0
+
     # ---- update ---------------------------------------------------------------------
     def update(self, r: Rollout) -> dict:
         """PPO epochs on one rollout. Gradients are accumulated over chunks of the batch."""
@@ -243,7 +249,8 @@ class Trainer:
         obs, state = r.obs.flatten(0, 1), r.state.flatten(0, 1)
         act, old_logp = r.actions.flatten(0, 1)[idx_all], r.logp.flatten(0, 1)[idx_all]
         n = len(idx_all)
-        diag = {"kl": [], "clipfrac": [], "entropy": [], "pi_loss": [], "v_loss": [], "grad": []}
+        diag = {"kl": [], "clipfrac": [], "entropy": [], "pi_loss": [], "v_loss": [], "grad": [],
+                "grad_actor": [], "grad_critic": [], "clipped": []}
         batch = torch.arange(n, device=self.device)
         for _ in range(cfg.epochs):
             order = torch.randperm(n, device=self.device)
@@ -283,7 +290,10 @@ class Trainer:
                         ent_sum += float(entropy.sum())
                         pi_sum += float(pi_loss)
                         v_sum += float(v_loss)
+                diag["grad_actor"].append(self._grad_norm(self.actor))
+                diag["grad_critic"].append(self._grad_norm(self.critic))
                 grad = nn.utils.clip_grad_norm_(self.params, cfg.max_grad_norm)
+                diag["clipped"].append(float(grad) > cfg.max_grad_norm)
                 self.opt.step()
                 diag["kl"].append(kl_sum / (total * DRONES))
                 diag["clipfrac"].append(clip_sum / (total * DRONES))
@@ -299,6 +309,9 @@ class Trainer:
                 "clipfrac": float(np.mean(diag["clipfrac"])),
                 "entropy": float(np.mean(diag["entropy"])), "pi_loss": float(np.mean(diag["pi_loss"])),
                 "v_loss": float(np.mean(diag["v_loss"])), "grad_norm": float(np.mean(diag["grad"])),
+                "grad_actor": float(np.mean(diag["grad_actor"])),
+                "grad_critic": float(np.mean(diag["grad_critic"])),
+                "clipped_frac": float(np.mean(diag["clipped"])),
                 "explained_variance": ev, "adv_mean": adv_stats[0], "adv_std": adv_stats[1],
                 "lr": cfg.lr * (1 - frac), "ent_coef": ent_coef, "samples": n,
                 "ret_mean": float(ret.mean()), "ret_std": float(ret.std(unbiased=False)),
