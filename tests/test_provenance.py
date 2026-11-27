@@ -116,7 +116,9 @@ def test_train_resume_guard_log_dedupe_snapshots_and_done(tmp_path, capsys):
     with pytest.raises(SystemExit, match="lr"):
         _train(tmp_path, out, "--budget", "2000", lr=0.5)
     assert (out / "config.json").read_text() == saved_cfg
-    # resume from checkpoint at update 2: update 3 is redone, so the log has no duplicate
+    # a crash after the last checkpoint leaves rows that are redone on resume (simulated here)
+    with (out / "log.jsonl").open("a") as f:
+        f.write(json.dumps({"update": 4, "steps": 1, "t_rollout": 0, "t_update": 0}) + "\n")
     _train(tmp_path, out, "--budget", "2000")
     updates = [json.loads(ln)["update"] for ln in (out / "log.jsonl").read_text().splitlines()]
     assert updates == list(range(1, len(updates) + 1))
@@ -127,7 +129,7 @@ def test_train_resume_guard_log_dedupe_snapshots_and_done(tmp_path, capsys):
     manifests = sorted(p.name for p in out.glob("manifest_train*.json"))
     assert manifests == ["manifest_train.json", "manifest_train_1.json"]
     second = json.loads((out / "manifest_train_1.json").read_text())
-    assert second["resumed_from_update"] == 2 and second["seed"] == 1 and second["device"] == "cpu"
+    assert second["resumed_from_update"] == 3 and second["seed"] == 1 and second["device"] == "cpu"
     assert second["config_hash"] == json.loads((out / "manifest_train.json").read_text())["config_hash"]
 
 
