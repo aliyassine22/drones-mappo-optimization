@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import os
 import uuid
 from pathlib import Path
 
@@ -27,7 +28,11 @@ class LedgerRefusal(SystemExit):
 
 
 def _path(path) -> Path:
-    return Path(path) if path is not None else LEDGER
+    """Explicit path, else $DRONE_EVAL_LEDGER (the Colab queue keeps it on Drive), else the repo file."""
+    if path is not None:
+        return Path(path)
+    env = os.environ.get("DRONE_EVAL_LEDGER")
+    return Path(env) if env else LEDGER
 
 
 def _now() -> str:

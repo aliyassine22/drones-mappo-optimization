@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
@@ -85,7 +86,8 @@ class Queue:
         print(f"\n=== {step} {method or ''} {'' if seed is None else 'seed' + str(seed)} ===\n$ {' '.join(cmd)}", flush=True)
         t0 = time.time()
         try:
-            rc = subprocess.run([sys.executable, "-u", *cmd]).returncode
+            env = {**os.environ, "DRONE_EVAL_LEDGER": str(self.root / "eval_ledger.jsonl")}
+            rc = subprocess.run([sys.executable, "-u", *cmd], env=env).returncode
         except Exception as e:  # noqa: BLE001
             print("could not launch:", e)
             rc = -1
@@ -135,7 +137,7 @@ def main(argv=None) -> int:
                     print(f"[skip] train {m} seed{s}: done.json exists")
                 else:
                     cmd = ["-m", "algos.train", "--config", CONFIGS[m], "--seed", str(s), "--out", str(d),
-                           "--device", args.device]
+                           "--device", args.device, "--snapshot-every", "10"]
                     if args.budget:
                         cmd += ["--budget", str(args.budget)]
                     if args.missions:
