@@ -574,23 +574,59 @@ def test_compare_refuses_configs_that_differ_beyond_method_seed_device(tmp_path)
 
 
 def test_compare_allows_only_the_flags_to_differ_for_an_increment(tmp_path):
+    """Flags may differ between labels, but each label must hold exactly its own flags (QA G1 r2)."""
     import json
+    import eval.compare as cmp
     from eval.compare import main
     root, scripted = _fake_root(tmp_path)
     cfg_path = root / "b5" / "seed3" / "config.json"
     cfg = json.loads(cfg_path.read_text())
     flags = {**cfg.get("flags", {}), "reward.expected_detection": True}
     cfg_path.write_text(json.dumps({**cfg, "flags": flags}))
-    main(_compare_args(root, scripted, tmp_path / "out"))
-    cfg_path.write_text(json.dumps({**cfg, "flags": flags, "gamma": 0.99}))
-    with pytest.raises(SystemExit, match="gamma"):
+    with pytest.raises(SystemExit, match="label b5 requires"):     # b5 must not hold a G1 run
         main(_compare_args(root, scripted, tmp_path / "out"))
+    # A label that requires the G1 flag accepts it, and differs from b4 only in flags.
+    old = dict(cmp.LABEL_FLAGS)
+    cmp.LABEL_FLAGS["b5"] = ("reward.expected_detection",)
+    try:
+        for s in range(5):
+            pth = root / "b5" / f"seed{s}" / "config.json"
+            c = json.loads(pth.read_text())
+            pth.write_text(json.dumps({**c, "flags": {**c.get("flags", {}), "reward.expected_detection": True}}))
+        main(_compare_args(root, scripted, tmp_path / "out"))
+        cfg = json.loads(cfg_path.read_text())
+        cfg_path.write_text(json.dumps({**cfg, "gamma": 0.99}))
+        with pytest.raises(SystemExit, match="gamma"):
+            main(_compare_args(root, scripted, tmp_path / "out"))
+    finally:
+        cmp.LABEL_FLAGS.clear()
+        cmp.LABEL_FLAGS.update(old)
 
 
-def test_parent_commit_admits_only_baseline_and_scripted_runs(tmp_path):
+def test_config_fields_added_later_default_for_older_runs(tmp_path):
     import json
     from eval.compare import main
     root, scripted = _fake_root(tmp_path)
+    for s in range(5):                                  # b5 written by newer code: explicit default
+        pth = root / "b5" / f"seed{s}" / "config.json"
+        c = json.loads(pth.read_text())
+        pth.write_text(json.dumps({**c, "credit_w_team": 1.0, "credit_w_individual": 1.0}))
+    main(_compare_args(root, scripted, tmp_path / "out"))
+    pth = root / "b5" / "seed2" / "config.json"
+    c = json.loads(pth.read_text())
+    pth.write_text(json.dumps({**c, "credit_w_team": 0.5}))
+    with pytest.raises(SystemExit, match="credit_w_team"):
+        main(_compare_args(root, scripted, tmp_path / "out"))
+
+
+def test_parent_commit_admits_only_baseline_and_scripted_runs(tmp_path, monkeypatch):
+    import json
+    from eval.compare import main
+    import eval.compare as cmp
+    root, scripted = _fake_root(tmp_path)
+    with pytest.raises(SystemExit, match="no recorded golden"):     # unknown parent commit
+        main(_compare_args(root, scripted, tmp_path / "out") + ["--parent-commit", COMMIT])
+    monkeypatch.setitem(cmp.GOLDEN_PARENTS, COMMIT, "fake golden for the test")
     new = "feedface" * 5
     # Every non-baseline run moves to a new commit; the baseline (b4) and scripted stay on COMMIT.
     for m in ("b5", "b6"):
@@ -611,3 +647,28 @@ def test_parent_commit_admits_only_baseline_and_scripted_runs(tmp_path):
     (root / "b4" / "seed0" / "manifest_train_1.json").write_text(json.dumps({"git_commit": "cd" * 20}))
     with pytest.raises(SystemExit, match="parent runs"):
         main(_compare_args(root, scripted, tmp_path / "out") + ["--parent-commit", COMMIT])
+
+
+def test_parent_commit_accepts_several_golden_commits(tmp_path, monkeypatch):
+    """G2 vs G1: the parent runs (G1) and the scripted references may come from two different
+    earlier commits, each with a golden fingerprint; a third commit is still refused."""
+    import json
+    import eval.compare as cmp
+    from eval.compare import main
+    root, scripted = _fake_root(tmp_path)
+    older, new = "aa" * 20, "feedface" * 5
+    monkeypatch.setitem(cmp.GOLDEN_PARENTS, COMMIT, "golden")
+    monkeypatch.setitem(cmp.GOLDEN_PARENTS, older, "golden")
+    for m in ("b5", "b6"):
+        for d in (root / m).iterdir():
+            (d / "manifest_train.json").write_text(json.dumps({"git_commit": new}))
+            _rewrite_eval(root, m, int(d.name[4:]), {"provenance": {"git_commit": new}})
+    rng = np.random.default_rng(0)
+    _write_eval(scripted / "eval_validation_b1_sweep.npz",
+                {"kind": "scripted", "policy": "b1_sweep", "actions": "deterministic",
+                 "provenance": {"git_commit": older}}, np.full((5, 60), 20.0), rng)
+    with pytest.raises(SystemExit, match="another commit"):
+        main(_compare_args(root, scripted, tmp_path / "out") + ["--parent-commit", COMMIT])
+    main(_compare_args(root, scripted, tmp_path / "out") + ["--parent-commit", COMMIT, older])
+    summary = json.loads((tmp_path / "out" / "summary.json").read_text())
+    assert sorted(summary["git_commits"]) == sorted([COMMIT, older, new])

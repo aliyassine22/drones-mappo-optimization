@@ -273,7 +273,7 @@ def test_resume_continues_the_same_run(tmp_path):
 def test_increment_flags_are_off_by_default_and_later_ones_not_yet_implemented():
     assert not any(Config().flags.values())
     with pytest.raises(NotImplementedError):
-        Trainer(Config(flags={"credit.individual": True}, device="cpu"))
+        Trainer(Config(flags={"credit.communication": True}, device="cpu"))
 
 
 # ---- evaluation policy -------------------------------------------------------------------

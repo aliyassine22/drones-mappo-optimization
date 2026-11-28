@@ -21,7 +21,8 @@ from eval.scripted_eval import DEFAULT as SCRIPTED
 
 CONFIGS = {"b4": "configs/b4_mappo.yaml", "b5": "configs/b5_ippo.yaml",
            "b6": "configs/b6_shaping.yaml", "b7": "configs/b7_coma.yaml",
-           "g1": "configs/g1_expected_detection.yaml"}
+           "g1": "configs/g1_expected_detection.yaml",
+           "g2_wi05": "configs/g2_individual_wi05.yaml", "g2_wi10": "configs/g2_individual_wi10.yaml"}
 ACTIONS = ("sampled", "mode")
 REPO = Path(__file__).resolve().parents[1]
 

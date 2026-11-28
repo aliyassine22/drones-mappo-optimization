@@ -11,7 +11,7 @@ import torch
 from torch import nn
 
 from algos.atomic import atomic_save
-from algos.critics import ACTIONS, Actor, CentralCritic, CounterfactualQ, LocalCritic
+from algos.critics import ACTIONS, Actor, CentralCritic, CentralCriticID, CounterfactualQ, LocalCritic
 from algos.gae import gae
 from algos.rewards import entropy_potential, expected_detection_terms, shaping
 from belief.particles import GLOBAL, ParticleBelief
@@ -46,6 +46,8 @@ class Config:
     particles: int = 2048
     shaping_coef: float = 1.0
     shaping_mask_terminal: bool = True
+    credit_w_team: float = 1.0         # G2 (guide 8): r_i = w_T r~ + w_I D_i; read only with
+    credit_w_individual: float = 1.0   # the flag credit.individual (EXP-003 sweeps w_I)
     radios: tuple = RADIOS
     difficulty: str = "standard"       # standard | hard (guide 7.2)
     device: str = "cuda"
@@ -70,6 +72,8 @@ class Config:
         self.flags = {**defaults, **self.flags}
         if self.flags["reward.expected_detection"] and self.method != "mappo":
             raise ValueError("G1 (reward.expected_detection) is built on B4 (method mappo) only")
+        if self.flags["credit.individual"] and not self.flags["reward.expected_detection"]:
+            raise ValueError("G2 (credit.individual) is built on G1 (reward.expected_detection)")
 
 
 class ValueNorm:
@@ -122,6 +126,24 @@ def g1_step_q(belief, info, t, device):
     return torch.where(crash, torch.zeros_like(q), q).to(torch.float32), crash.float()
 
 
+def g2_step_d(belief, info, t, q, crash):
+    """G2 (guide 8): D_i = q_t - q_t^{-i}, (M, DRONES), from the same pre-update global weights as
+    q (call before `belief.update`). q^{-i} removes drone i's scan; 0 on crash steps (as q)."""
+    scans = np.asarray(info["scans"])
+    d = []
+    for i in range(DRONES):
+        without = scans.copy()
+        without[:, i] = False
+        q_minus = belief.detection_probability(without, info["positions"], t).to(torch.float32)
+        d.append(q - torch.where(crash > 0, torch.zeros_like(q_minus), q_minus))
+    return torch.stack(d, -1)
+
+
+def g2_rewards(team_reward, d, mask, w_team: float, w_individual: float):
+    """Per-drone reward r_i = w_T r~ + w_I D_i on the steps taken, (T, M, DRONES)."""
+    return (w_team * team_reward[..., None] + w_individual * d) * mask[..., None]
+
+
 def normalise_weights(w):
     """D-011: survival weights scaled to mean 1 over the steps taken."""
     return w / w.mean()
@@ -143,7 +165,10 @@ def weighted_terms(surr, entropy, v_err2, w, total):
     denom = total * DRONES
     pi_loss = -(w[:, None] * surr).sum() / denom
     ent = (w[:, None] * entropy).sum() / denom
-    v_loss = (w * v_err2).sum() / total
+    if v_err2.dim() == 2:      # G2: V(s, i), mean over steps and drones (as for B5's per-drone critic)
+        v_loss = (w[:, None] * v_err2).sum() / denom
+    else:
+        v_loss = (w * v_err2).sum() / total
     return pi_loss, ent, v_loss
 
 
@@ -151,17 +176,20 @@ class Trainer:
     """One training run."""
 
     def __init__(self, cfg: Config) -> None:
-        later = [k for k, v in cfg.flags.items() if v and k != "reward.expected_detection"]
+        later = [k for k, v in cfg.flags.items()
+                 if v and k not in ("reward.expected_detection", "credit.individual")]
         if later:
-            raise NotImplementedError(f"flags {later} belong to increments after G1")
+            raise NotImplementedError(f"flags {later} belong to increments after G2")
         self.cfg = cfg
         self.g1 = bool(cfg.flags["reward.expected_detection"])
+        self.g2 = bool(cfg.flags["credit.individual"])
         self.device = torch.device(cfg.device)
         torch.manual_seed(cfg.seed)
         self.rng = np.random.default_rng(np.random.SeedSequence([cfg.seed, 31]))
         self.actor = Actor().to(self.device)
-        self.critic = {"mappo": CentralCritic, "shaping": CentralCritic, "ippo": LocalCritic,
-                       "coma": CounterfactualQ}[cfg.method]().to(self.device)
+        self.critic = ({"mappo": CentralCritic, "shaping": CentralCritic, "ippo": LocalCritic,
+                        "coma": CounterfactualQ}[cfg.method] if not self.g2
+                       else CentralCriticID)().to(self.device)
         params = list(self.actor.parameters()) + list(self.critic.parameters())
         self.params = params
         self.opt = torch.optim.Adam(params, lr=cfg.lr, eps=1e-5)
@@ -199,6 +227,8 @@ class Trainer:
                                 "mask", "phi")}
         if self.g1:
             data.update(q=[], crash=[])
+        if self.g2:
+            data.update(d=[])
         obs = env.observe()
         info_stats = {"found": 0.0, "crash": 0.0}
         while env.active.any():
@@ -213,6 +243,8 @@ class Trainer:
                 q, crash = g1_step_q(belief, info, env.t, self.device)
                 data["q"].append(q)
                 data["crash"].append(crash)
+            if self.g2:
+                data["d"].append(g2_step_d(belief, info, env.t, q, crash))
             belief.update(info, env.t)
             data["obs"].append(a_obs)
             data["state"].append(c_obs)
@@ -234,6 +266,10 @@ class Trainer:
             # repeated detections because the rollout does not stop on detection.
             info_stats["return"] = float((terms["survival"] * terms["reward"]).sum(0).mean())
             info_stats["q_mean"] = float((q * mask).sum() / mask.sum())
+        if self.g2:
+            d = torch.stack(data["d"])
+            info_stats["d_mean"] = float((d * mask[..., None]).sum() / (mask.sum() * DRONES))
+        info_stats["duplicate_rate"] = float(env.duplicate.sum() / max(1, env.searches.sum()))
         info_stats["resamples"] = len(belief.resample_log)
         phi_end = entropy_potential(grids(belief, env.t)[:, GLOBAL])
         stacked = {k: torch.stack(v) for k, v in data.items()}
@@ -258,7 +294,16 @@ class Trainer:
             phi_next = torch.cat([r.phi[1:], r.phi_end[None]])
             f = shaping(r.phi, phi_next, done_after, cfg.gamma, cfg.shaping_mask_terminal)
             reward = reward + cfg.shaping_coef * f * r.mask
-        if cfg.method in ("mappo", "shaping"):
+        if self.g2:
+            # Per-drone reward r_i = w_T r~ + w_I D_i; shared G1 discount; V(s, i) (D-015).
+            rew = g2_rewards(reward, r.d, r.mask, cfg.credit_w_team, cfg.credit_w_individual)
+            v = self.norm.denorm(self._chunked(self.critic, r.state.flatten(0, 1)).view(T, M, DRONES))
+            adv, ret = gae(rew, torch.cat([v, torch.zeros_like(v[:1])]),
+                           discount[..., None].expand(T, M, DRONES),
+                           done_after[..., None].expand(T, M, DRONES), cfg.lam,
+                           r.mask[..., None].expand(T, M, DRONES))
+            r.adv, r.ret, r.old_value = adv, ret, v
+        elif cfg.method in ("mappo", "shaping"):
             v = self.norm.denorm(self._chunked(self.critic, r.state.flatten(0, 1)).view(T, M))
             adv, ret = gae(reward, torch.cat([v, torch.zeros_like(v[:1])]), discount, done_after,
                            cfg.lam, r.mask)

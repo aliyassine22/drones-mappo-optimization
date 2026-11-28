@@ -45,7 +45,22 @@ RL_MATCH = MATCH + ("actions", "batch", "device")   # sampled numbers depend on 
 #   flags   - the research flag of a Phase 5 increment (G1: reward.expected_detection); an
 #             increment and its parent differ only in its flag (guide rule 2)
 ALLOWED_CONFIG_DIFFERENCES = ("method", "seed", "device", "flags")
-CONFIG_METHOD = {"b4": "mappo", "b5": "ippo", "b6": "shaping", "b7": "coma", "g1": "mappo"}
+CONFIG_METHOD = {"b4": "mappo", "b5": "ippo", "b6": "shaping", "b7": "coma", "g1": "mappo",
+                 "g2_wi05": "mappo", "g2_wi10": "mappo"}
+# Research flags that must be on for each label (all other flags off). QA G1 r2: a label cannot
+# silently hold a run with other flags.
+LABEL_FLAGS = {"b4": (), "b5": (), "b6": (), "b7": (), "g1": ("reward.expected_detection",),
+               "g2_wi05": ("reward.expected_detection", "credit.individual"),
+               "g2_wi10": ("reward.expected_detection", "credit.individual")}
+LABEL_SETTINGS = {"g2_wi05": {"credit_w_individual": 0.5}, "g2_wi10": {"credit_w_individual": 1.0}}
+# Config fields added after EXP-001; a config.json without one predates it and used this default.
+LATER_FIELDS = {"credit_w_team": 1.0, "credit_w_individual": 1.0}
+# Parent commits accepted by --parent-commit, each with the golden fingerprint proving that the
+# newer code reproduces it with the newer flags off.
+GOLDEN_PARENTS = {
+    "b3bd823b34054321ca622371f9248bc6cd37bf5a": "tests/data/b4_cpu_fingerprint_b3bd823.json",
+    "515a5b06ab52eed91adf3a842e845ab3da8a724d": "tests/data/g1_cpu_fingerprint_4c17303.json",
+}
 KL_MAX, CLIP_BAND, ENTROPY_FLOOR = 0.03, (0.05, 0.3), 0.1
 
 
@@ -159,13 +174,21 @@ def check_commits(sources: dict, parent_commit: str | None = None,
     Returns the sorted distinct commits (one element when the check passes).
     """
     if parent_commit:
+        # One or more earlier commits (e.g. G1 runs at one commit, scripted references at an
+        # older one); each needs a recorded golden fingerprint.
+        allowed = [parent_commit] if isinstance(parent_commit, str) else list(parent_commit)
+        unknown_parents = [c for c in allowed if c not in GOLDEN_PARENTS]
+        if unknown_parents:
+            raise CompareError(f"--parent-commit {', '.join(unknown_parents)} has no recorded golden "
+                               f"fingerprint (known: {sorted(GOLDEN_PARENTS)})")
         rest = {k: v for k, v in sources.items() if not k.startswith(parent_labels)}
         parent = {k: v for k, v in sources.items() if k.startswith(parent_labels)}
-        bad = sorted(k for k, v in parent.items() if any(c != parent_commit for c in v))
+        bad = sorted(k for k, v in parent.items() if any(c not in allowed for c in v))
         if bad:
-            raise CompareError(f"--parent-commit {parent_commit}: these parent runs or scripted "
+            raise CompareError(f"--parent-commit {', '.join(allowed)}: these parent runs or scripted "
                                "references come from another commit: " + ", ".join(bad))
-        return sorted(set(check_commits(rest)) | {parent_commit})
+        used = {c for v in parent.values() for c in v}
+        return sorted(set(check_commits(rest)) | used)
     unknown = sorted(k for k, v in sources.items() if not v or any(not c for c in v))
     if unknown:
         raise CompareError("no git commit recorded in the manifests of: " + ", ".join(unknown)
@@ -193,11 +216,15 @@ def check_configs(configs: dict) -> None:
     """Refuse when run configs differ in a key outside ALLOWED_CONFIG_DIFFERENCES."""
     (name0, c0), rest = next(iter(configs.items())), list(configs.items())[1:]
     bad = []
+
+    def get(c, k):
+        return c.get(k, LATER_FIELDS.get(k, "<missing>"))
     for name, c in rest:
         for k in sorted(set(c) | set(c0)):
-            if k not in ALLOWED_CONFIG_DIFFERENCES and c.get(k, "<missing>") != c0.get(k, "<missing>"):
-                bad.append(f"  {name}: {k} = {c.get(k, '<missing>')!r} vs {c0.get(k, '<missing>')!r} "
-                           f"in {name0}")
+            if k in LABEL_SETTINGS.get(name.split("/")[0], {}) or k in LABEL_SETTINGS.get(name0.split("/")[0], {}):
+                continue                                   # the swept setting itself (checked per label)
+            if k not in ALLOWED_CONFIG_DIFFERENCES and get(c, k) != get(c0, k):
+                bad.append(f"  {name}: {k} = {get(c, k)!r} vs {get(c0, k)!r} in {name0}")
     if bad:
         raise CompareError("training configs differ in keys other than "
                            + "/".join(ALLOWED_CONFIG_DIFFERENCES) + ":\n" + "\n".join(bad))
@@ -216,6 +243,14 @@ def load(args) -> tuple:
             commits[f"scripted/{s}"] = [(header.get("provenance") or {}).get("git_commit")]
             continue
         cfg = json.loads(f["config"].read_text(encoding="utf-8"))
+        if m in LABEL_FLAGS:
+            on = sorted(k for k, v in (cfg.get("flags") or {}).items() if v)
+            if on != sorted(LABEL_FLAGS[m]):
+                raise CompareError(f"{f['config']}: flags on {on}, but label {m} requires "
+                                   f"{sorted(LABEL_FLAGS[m])}")
+            for k, v in LABEL_SETTINGS.get(m, {}).items():
+                if cfg.get(k, LATER_FIELDS.get(k)) != v:
+                    raise CompareError(f"{f['config']}: {k} = {cfg.get(k)!r}, label {m} requires {v!r}")
         if m in CONFIG_METHOD and header.get("method") != CONFIG_METHOD[m]:
             raise CompareError(f"{f['npz']} is method {header.get('method')!r}, expected "
                                f"{CONFIG_METHOD[m]!r} for {m}")
@@ -378,7 +413,7 @@ def main(argv=None) -> None:
     parser.add_argument("--policies", nargs="+", default=SCRIPTED)
     parser.add_argument("--resamples", type=int, default=10_000)
     parser.add_argument("--bootstrap-seed", type=int, default=0)
-    parser.add_argument("--parent-commit", default=None,
+    parser.add_argument("--parent-commit", nargs="+", default=None,
                         help="Phase 5 only: the baseline runs and scripted references may come "
                              "from this earlier commit (needs the flag-off regression test)")
     args = parser.parse_args(argv)

@@ -81,6 +81,30 @@ class CentralCritic(nn.Module):
         return self.head(self.trunk(state)).squeeze(-1)
 
 
+class CentralCriticID(nn.Module):
+    """V(s, i) (G2, D-015): one shared head on the critic state plus a one-hot drone ID.
+
+    The convolutional trunk runs once per state; the ID is appended before the 128-unit layer,
+    exactly as Trunk appends extra features. Returns (B, DRONES).
+    """
+
+    per_drone = True
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.trunk = Trunk(CRITIC_CHANNELS, extra=DRONES, belief_channels=1 + DRONES)
+        self.head = ortho(nn.Linear(HIDDEN, 1), 1.0)
+
+    def forward(self, state):
+        b, k = state.shape[0], self.trunk.belief_channels
+        x = torch.cat([torch.log1p(CELLS * state[:, :k]), state[:, k:]], dim=1)
+        z = self.trunk.conv(x)                                            # (B, F)
+        z = z[:, None].expand(b, DRONES, z.shape[-1])
+        ids = drone_ids(state, (b,))                                      # (B, DRONES, DRONES)
+        h = self.trunk.mlp(torch.cat([z, ids], -1).flatten(0, 1))
+        return self.head(h).view(b, DRONES)
+
+
 class LocalCritic(nn.Module):
     """V(o_i) on the local observation of each drone (IPPO); returns (B, DRONES)."""
 
