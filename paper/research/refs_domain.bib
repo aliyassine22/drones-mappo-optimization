@@ -1,0 +1,347 @@
+% refs_domain.bib -- domain literature (multi-UAV search MARL, lossy-communication MARL,
+% MAPPO variants/benchmarks, G1 novelty check). Compiled 2026-11-28.
+% Every entry was checked against the source named in research/notes_domain.md
+% (arXiv API / abstract page, Crossref DOI record, publisher or proceedings page,
+% or the project's own repository). Entries whose publication status could not be
+% confirmed carry "UNVERIFIED" in the note field.
+
+% ---------------------------------------------------------------------------
+% 1. Multi-UAV / multi-robot search and SAR with (MA)RL
+% ---------------------------------------------------------------------------
+
+@article{ewers2025sar,
+  author  = {Ewers, Jan-Hendrik and Anderson, David and Thomson, Douglas},
+  title   = {Deep reinforcement learning for time-critical wilderness search and rescue using drones},
+  journal = {Frontiers in Robotics and AI},
+  volume  = {11},
+  pages   = {1527095},
+  year    = {2025},
+  doi     = {10.3389/frobt.2024.1527095},
+  eprint  = {2405.12800},
+  archivePrefix = {arXiv},
+  note    = {Published 3 Feb. 2025 in volume 11 (2024 volume)}
+}
+
+@misc{ewers2025rae,
+  author  = {Ewers, Jan-Hendrik and Anderson, David and Thomson, Douglas},
+  title   = {Recurrent Auto-Encoders for Enhanced Deep Reinforcement Learning in Wilderness Search and Rescue Planning},
+  year    = {2025},
+  eprint  = {2502.19356},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.LG},
+  howpublished  = {arXiv preprint arXiv:2502.19356},
+  url     = {https://arxiv.org/abs/2502.19356}
+}
+
+@misc{bsrmappo2026,
+  author  = {Choi, Yeongseok and Choi, Jongeun},
+  title   = {{BSR-MAPPO}: Belief-Aware Structured-Relational Multi-Agent Proximal Policy Optimization for Multi-{UAV} Search and Persistent Target Tracking},
+  year    = {2026},
+  howpublished = {GitHub repository, \url{https://github.com/choiaidrone/belief-aware-graph-token-mappo}},
+  url     = {https://github.com/choiaidrone/belief-aware-graph-token-mappo},
+  note    = {Code repository; the associated journal manuscript is described as under review (Robotics and Autonomous Systems). Publication UNVERIFIED}
+}
+
+@article{etsmappo2024,
+  author  = {Liao, Guang and Wang, Jian and Yang, Dujia and Yang, Junan},
+  title   = {Multi-{UAV} Escape Target Search: A Multi-Agent Reinforcement Learning Method},
+  journal = {Sensors},
+  volume  = {24},
+  number  = {21},
+  pages   = {6859},
+  year    = {2024},
+  doi     = {10.3390/s24216859}
+}
+
+@article{liu2024ammappo,
+  author  = {Liu, Yifei and Li, Xiaoshuai and Wang, Jian and Wei, Feiyu and Yang, Junan},
+  title   = {Reinforcement-Learning-Based Multi-{UAV} Cooperative Search for Moving Targets in {3D} Scenarios},
+  journal = {Drones},
+  volume  = {8},
+  number  = {8},
+  pages   = {378},
+  year    = {2024},
+  doi     = {10.3390/drones8080378}
+}
+
+@article{hong2025mprs,
+  author  = {Hong, Xiaotong and Wang, Zhengjie and Wang, Yue and Xue, Chao and Gao, Yang},
+  title   = {Multi-{UAV} Dynamic Target Search Based on Multi-Potential-Field Fusion Reward Shaping {MAPPO}},
+  journal = {Drones},
+  volume  = {9},
+  number  = {11},
+  pages   = {770},
+  year    = {2025},
+  doi     = {10.3390/drones9110770}
+}
+
+@article{wang2025interference,
+  author  = {Wang, Wei and Chen, Yong and Zhang, Yu and Chen, Yong and Du, Yihang},
+  title   = {Collaborative Search Algorithm for Multi-{UAVs} Under Interference Conditions: A Multi-Agent Deep Reinforcement Learning Approach},
+  journal = {Drones},
+  volume  = {9},
+  number  = {6},
+  pages   = {445},
+  year    = {2025},
+  doi     = {10.3390/drones9060445}
+}
+
+@article{chen2026aeqmix,
+  author  = {Chen, Peng and Li, Tianxu and Xia, Wei and Zhu, Kun},
+  title   = {Efficient Exploration-Enabled Multi-Agent Reinforcement Learning for Multi-{UAV} Cooperative Target Search},
+  journal = {Drones},
+  volume  = {10},
+  number  = {9},
+  pages   = {665},
+  year    = {2026},
+  doi     = {10.3390/drones10090665}
+}
+
+@article{shen2023dnqmix,
+  author  = {Shen, Gaoqing and Lei, Lei and Zhang, Xinting and Li, Zhilin and Cai, Shengsuo and Zhang, Lijuan},
+  title   = {Multi-{UAV} Cooperative Search Based on Reinforcement Learning With a Digital Twin Driven Training Framework},
+  journal = {IEEE Transactions on Vehicular Technology},
+  volume  = {72},
+  number  = {7},
+  pages   = {8354--8368},
+  year    = {2023},
+  doi     = {10.1109/TVT.2023.3245120}
+}
+
+@article{su2023searchtrack,
+  author  = {Su, Kai and Qian, Feng},
+  title   = {Multi-{UAV} Cooperative Searching and Tracking for Moving Targets Based on Multi-Agent Reinforcement Learning},
+  journal = {Applied Sciences},
+  volume  = {13},
+  number  = {21},
+  pages   = {11905},
+  year    = {2023},
+  doi     = {10.3390/app132111905}
+}
+
+@article{liu2024posdqn,
+  author  = {Liu, Lu and Shan, Qihe and Xu, Qi},
+  title   = {{USVs} Path Planning for Maritime Search and Rescue Based on {POS-DQN}: Probability of Success-Deep {Q}-Network},
+  journal = {Journal of Marine Science and Engineering},
+  volume  = {12},
+  number  = {7},
+  pages   = {1158},
+  year    = {2024},
+  doi     = {10.3390/jmse12071158}
+}
+
+@article{sarenv2025,
+  author  = {Gr{\o}ntved, Kasper Andreas R{\o}mer and Jarabo-Pe{\~n}as, Alejandro and Reid, Sid and Rolland, Edouard George Alain and Watson, Matthew and Richards, Arthur and Bullock, Steve and Christensen, Anders Lyhne},
+  title   = {{SAREnv}: An Open-Source Dataset and Benchmark Tool for Informed Wilderness Search and Rescue Using {UAVs}},
+  journal = {Drones},
+  volume  = {9},
+  number  = {9},
+  pages   = {628},
+  year    = {2025},
+  doi     = {10.3390/drones9090628}
+}
+
+@inproceedings{banerjee2024decster,
+  author    = {Banerjee, Arundhati and Schneider, Jeff},
+  title     = {Decentralized Multi-Agent Active Search and Tracking when Targets Outnumber Agents},
+  booktitle = {Proc. IEEE International Conference on Robotics and Automation (ICRA)},
+  pages     = {7229--7235},
+  year      = {2024},
+  doi       = {10.1109/ICRA57147.2024.10609977}
+}
+
+@inproceedings{wu2023adversarial,
+  author    = {Wu, Zixuan and Ye, Sean and Natarajan, Manisha and Chen, Letian and Paleja, Rohan and Gombolay, Matthew C.},
+  title     = {Adversarial Search and Tracking with Multiagent Reinforcement Learning in Sparsely Observable Environment},
+  booktitle = {Proc. IEEE International Symposium on Multi-Robot and Multi-Agent Systems (MRS)},
+  year      = {2023},
+  eprint    = {2306.11301},
+  archivePrefix = {arXiv},
+  url       = {https://arxiv.org/abs/2306.11301},
+  note      = {Venue from the arXiv comment ("Accepted by IEEE MRS 2023"); proceedings pages not checked}
+}
+
+% Pre-2022, kept because they are the closest priors for G1 (see notes)
+@inproceedings{manjanna2018adaptive,
+  author    = {Manjanna, Sandeep and van Hoof, Herke and Dudek, Gregory},
+  title     = {Reinforcement Learning with Non-uniform State Representations for Adaptive Search},
+  booktitle = {Proc. IEEE International Symposium on Safety, Security, and Rescue Robotics (SSRR)},
+  pages     = {1--7},
+  year      = {2018},
+  doi       = {10.1109/SSRR.2018.8468649},
+  eprint    = {1906.06588},
+  archivePrefix = {arXiv}
+}
+
+@inproceedings{peake2020wisar,
+  author    = {Peake, Ashley and McCalmon, Joe and Zhang, Yixin and Raiford, Benjamin and Alqahtani, Sarra},
+  title     = {Wilderness Search and Rescue Missions using Deep Reinforcement Learning},
+  booktitle = {Proc. IEEE International Symposium on Safety, Security, and Rescue Robotics (SSRR)},
+  pages     = {102--107},
+  year      = {2020},
+  doi       = {10.1109/SSRR50563.2020.9292613}
+}
+
+% ---------------------------------------------------------------------------
+% 2. MARL under lossy / limited communication, communication learning
+% ---------------------------------------------------------------------------
+
+@misc{mute2026,
+  author  = {Zuo, Rui and Huang, Qinwei and Li, Mingyang and Zhang, Zhenhang and Khan, Simon and Qiu, Qinru},
+  title   = {{MUTE}: Return-Preserving Communication Unlearning for Efficient Multi-Agent Coordination},
+  year    = {2026},
+  eprint  = {2607.03473},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.MA},
+  howpublished  = {arXiv preprint arXiv:2607.03473},
+  url     = {https://arxiv.org/abs/2607.03473}
+}
+
+@misc{dgmappo2026,
+  author  = {Shaik, Shahil and Smereka, Jonathon M. and Wang, Yue},
+  title   = {Multi-Agent Deep Reinforcement Learning Under Constrained Communications},
+  year    = {2026},
+  eprint  = {2601.17069},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.LG},
+  howpublished  = {arXiv preprint arXiv:2601.17069},
+  url     = {https://arxiv.org/abs/2601.17069},
+  note    = {Introduces DG-MAPPO}
+}
+
+@misc{kafadar2026valueaware,
+  author  = {Kafadar, Kemal Devrim and {\"O}zaltun, Eren and {\c{S}}anl{\i}, Mahmud Efnan and Orak, Feyza and Gazi, Emirhan and K{\"o}m{\"u}rc{\"u}, Kubilay Ka{\u{g}}an and {\"U}re, Naz{\i}m Kemal},
+  title   = {Value-Aware Prediction for Robust Multi-Agent Coordination Under Communication Loss},
+  year    = {2026},
+  eprint  = {2607.17914},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.MA},
+  howpublished  = {arXiv preprint arXiv:2607.17914},
+  url     = {https://arxiv.org/abs/2607.17914},
+  note    = {Accepted to IEEE/RSJ IROS 2026 (per arXiv comment)}
+}
+
+@misc{bansal2026agentcomm,
+  author  = {Bansal, Aayam and Gangwani, Ishaan},
+  title   = {{AgentComm-Bench}: Stress-Testing Cooperative Embodied {AI} Under Latency, Packet Loss, and Bandwidth Collapse},
+  year    = {2026},
+  eprint  = {2603.20285},
+  archivePrefix = {arXiv},
+  howpublished  = {arXiv preprint arXiv:2603.20285},
+  url     = {https://arxiv.org/abs/2603.20285}
+}
+
+@inproceedings{yuan2023dacom,
+  author    = {Yuan, Tingting and Chung, Hwei-Ming and Yuan, Jie and Fu, Xiaoming},
+  title     = {{DACOM}: Learning Delay-Aware Communication for Multi-Agent Reinforcement Learning},
+  booktitle = {Proc. AAAI Conference on Artificial Intelligence},
+  volume    = {37},
+  number    = {10},
+  pages     = {11763--11771},
+  year      = {2023},
+  doi       = {10.1609/aaai.v37i10.26389}
+}
+
+@inproceedings{zhang2026vil2c,
+  author    = {Zhang, Qian and Sun, Zhuo and Zhang, Yao and Yu, Zhiwen and Guo, Bin and Zhang, Jun},
+  title     = {{VIL2C}: Value-of-Information Aware Low-Latency Communication for Multi-Agent Reinforcement Learning},
+  booktitle = {Proc. AAAI Conference on Artificial Intelligence},
+  volume    = {40},
+  number    = {35},
+  pages     = {29874--29882},
+  year      = {2026},
+  doi       = {10.1609/aaai.v40i35.40234}
+}
+
+@inproceedings{hu2024commformer,
+  author    = {Hu, Shengchao and Shen, Li and Zhang, Ya and Tao, Dacheng},
+  title     = {Learning Multi-Agent Communication from Graph Modeling Perspective},
+  booktitle = {Proc. International Conference on Learning Representations (ICLR)},
+  year      = {2024},
+  eprint    = {2405.08550},
+  archivePrefix = {arXiv},
+  url       = {https://arxiv.org/abs/2405.08550}
+}
+
+@article{yuan2024certification,
+  author  = {Yuan, Lei and Jiang, Tao and Li, Lihe and Chen, Feng and Zhang, Zongzhang and Yu, Yang},
+  title   = {Robust Multi-agent Communication via Multi-view Message Certification},
+  journal = {Science China Information Sciences},
+  volume  = {67},
+  number  = {4},
+  pages   = {142102},
+  year    = {2024},
+  doi     = {10.1007/s11432-023-3853-y},
+  eprint  = {2305.13936},
+  archivePrefix = {arXiv}
+}
+
+@article{zhu2024commsurvey,
+  author  = {Zhu, Changxi and Dastani, Mehdi and Wang, Shihan},
+  title   = {A survey of multi-agent deep reinforcement learning with communication},
+  journal = {Autonomous Agents and Multi-Agent Systems},
+  volume  = {38},
+  number  = {1},
+  pages   = {4},
+  year    = {2024},
+  doi     = {10.1007/s10458-023-09633-6}
+}
+
+% ---------------------------------------------------------------------------
+% 3. MAPPO variants and MARL benchmarks
+% ---------------------------------------------------------------------------
+
+@inproceedings{wen2022mat,
+  author    = {Wen, Muning and Kuba, Jakub Grudzien and Lin, Runji and Zhang, Weinan and Wen, Ying and Wang, Jun and Yang, Yaodong},
+  title     = {Multi-Agent Reinforcement Learning is a Sequence Modeling Problem},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  volume    = {35},
+  year      = {2022},
+  eprint    = {2205.14953},
+  archivePrefix = {arXiv}
+}
+
+@article{zhong2024harl,
+  author  = {Zhong, Yifan and Kuba, Jakub Grudzien and Feng, Xidong and Hu, Siyi and Ji, Jiaming and Yang, Yaodong},
+  title   = {Heterogeneous-Agent Reinforcement Learning},
+  journal = {Journal of Machine Learning Research},
+  volume  = {25},
+  number  = {32},
+  pages   = {1--67},
+  year    = {2024},
+  url     = {https://jmlr.org/papers/v25/23-0488.html}
+}
+
+@inproceedings{ellis2023smacv2,
+  author    = {Ellis, Benjamin and Cook, Jonathan and Moalla, Skander and Samvelyan, Mikayel and Sun, Mingfei and Mahajan, Anuj and Foerster, Jakob N. and Whiteson, Shimon},
+  title     = {{SMACv2}: An Improved Benchmark for Cooperative Multi-Agent Reinforcement Learning},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  volume    = {36},
+  pages     = {37567--37593},
+  year      = {2023},
+  eprint    = {2212.07489},
+  archivePrefix = {arXiv}
+}
+
+@article{bettini2024benchmarl,
+  author  = {Bettini, Matteo and Prorok, Amanda and Moens, Vincent},
+  title   = {{BenchMARL}: Benchmarking Multi-Agent Reinforcement Learning},
+  journal = {Journal of Machine Learning Research},
+  volume  = {25},
+  number  = {217},
+  pages   = {1--10},
+  year    = {2024},
+  url     = {https://jmlr.org/papers/v25/23-1612.html}
+}
+
+@inproceedings{rutherford2024jaxmarl,
+  author    = {Rutherford, Alexander and Ellis, Benjamin and Gallici, Matteo and Cook, Jonathan and Lupu, Andrei and Ingvarsson, Gardar and Willi, Timon and Hammond, Ravi and Khan, Akbir and Schroeder de Witt, Christian and Souly, Alexandra and Bandyopadhyay, Saptarashmi and Samvelyan, Mikayel and Jiang, Minqi and Lange, Robert Tjarko and Whiteson, Shimon and Lacerda, Bruno and Hawes, Nick and Rockt{\"a}schel, Tim and Lu, Chris and Foerster, Jakob Nicolaus},
+  title     = {{JaxMARL}: Multi-Agent {RL} Environments and Algorithms in {JAX}},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS), Datasets and Benchmarks Track},
+  volume    = {37},
+  year      = {2024},
+  doi       = {10.52202/079017-1612},
+  eprint    = {2311.10090},
+  archivePrefix = {arXiv},
+  note      = {Author list from arXiv; the proceedings page displayed a different order}
+}

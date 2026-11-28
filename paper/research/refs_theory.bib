@@ -1,0 +1,348 @@
+% refs_theory.bib -- foundations, credit assignment, variance reduction, shaping.
+% Every entry was checked against arXiv API, Crossref, PMLR/NeurIPS/JMLR/AAMAS
+% pages or publisher/library records on 2026-11-28 (see research/notes_theory.md).
+% Key change: wolpert2002difference -> wolpert2001difference (the canonical
+% difference-utility paper is Advances in Complex Systems, 2001).
+
+% ---------------------------------------------------------------- PPO family
+@misc{schulman2017ppo,
+  author        = {John Schulman and Filip Wolski and Prafulla Dhariwal and Alec Radford and Oleg Klimov},
+  title         = {Proximal Policy Optimization Algorithms},
+  year          = {2017},
+  eprint        = {1707.06347},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.LG},
+  howpublished  = {arXiv preprint arXiv:1707.06347},
+  url           = {https://arxiv.org/abs/1707.06347}
+}
+
+@inproceedings{schulman2016gae,
+  author    = {John Schulman and Philipp Moritz and Sergey Levine and Michael I. Jordan and Pieter Abbeel},
+  title     = {High-Dimensional Continuous Control Using Generalized Advantage Estimation},
+  booktitle = {Proc. Int. Conf. Learning Representations (ICLR)},
+  year      = {2016},
+  eprint    = {1506.02438},
+  archivePrefix = {arXiv},
+  url       = {https://arxiv.org/abs/1506.02438}
+}
+
+@inproceedings{yu2022mappo,
+  author    = {Chao Yu and Akash Velu and Eugene Vinitsky and Jiaxuan Gao and Yu Wang and Alexandre Bayen and Yi Wu},
+  title     = {The Surprising Effectiveness of {PPO} in Cooperative Multi-Agent Games},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS), Datasets and Benchmarks Track},
+  volume    = {35},
+  pages     = {24611--24624},
+  year      = {2022},
+  url       = {https://proceedings.neurips.cc/paper_files/paper/2022/hash/9c1535a02f0ce079433344e14d910597-Abstract-Datasets_and_Benchmarks.html}
+}
+
+@misc{dewitt2020ippo,
+  author        = {Christian Schroeder de Witt and Tarun Gupta and Denys Makoviichuk and Viktor Makoviychuk and Philip H. S. Torr and Mingfei Sun and Shimon Whiteson},
+  title         = {Is Independent Learning All You Need in the {StarCraft} Multi-Agent Challenge?},
+  year          = {2020},
+  eprint        = {2011.09533},
+  archivePrefix = {arXiv},
+  howpublished  = {arXiv preprint arXiv:2011.09533},
+  url           = {https://arxiv.org/abs/2011.09533}
+}
+
+@misc{huang2022ppo37,
+  author       = {Shengyi Huang and Rousslan Fernand Julien Dossa and Antonin Raffin and Anssi Kanervisto and Weixun Wang},
+  title        = {The 37 Implementation Details of Proximal Policy Optimization},
+  howpublished = {ICLR Blog Track},
+  year         = {2022},
+  month        = mar,
+  url          = {https://iclr-blog-track.github.io/2022/03/25/ppo-implementation-details/}
+}
+
+@article{zhong2024harl,
+  author  = {Yifan Zhong and Jakub Grudzien Kuba and Xidong Feng and Siyi Hu and Jiaming Ji and Yaodong Yang},
+  title   = {Heterogeneous-Agent Reinforcement Learning},
+  journal = {Journal of Machine Learning Research},
+  volume  = {25},
+  number  = {32},
+  pages   = {1--67},
+  year    = {2024},
+  url     = {https://jmlr.org/papers/v25/23-0488.html}
+}
+
+% ---------------------------------------------------- classic credit assignment
+@inproceedings{foerster2018coma,
+  author    = {Jakob Foerster and Gregory Farquhar and Triantafyllos Afouras and Nantas Nardelli and Shimon Whiteson},
+  title     = {Counterfactual Multi-Agent Policy Gradients},
+  booktitle = {Proc. AAAI Conf. Artificial Intelligence},
+  volume    = {32},
+  number    = {1},
+  year      = {2018},
+  doi       = {10.1609/aaai.v32i1.11794}
+}
+
+@article{wolpert2001difference,
+  author  = {David H. Wolpert and Kagan Tumer},
+  title   = {Optimal Payoff Functions for Members of Collectives},
+  journal = {Advances in Complex Systems},
+  volume  = {4},
+  number  = {2--3},
+  pages   = {265--279},
+  year    = {2001},
+  doi     = {10.1142/S0219525901000188}
+}
+
+@article{agogino2008difference,
+  author  = {Adrian K. Agogino and Kagan Tumer},
+  title   = {Analyzing and Visualizing Multiagent Rewards in Dynamic and Stochastic Domains},
+  journal = {Autonomous Agents and Multi-Agent Systems},
+  volume  = {17},
+  number  = {2},
+  pages   = {320--338},
+  year    = {2008},
+  doi     = {10.1007/s10458-008-9046-9}
+}
+
+@inproceedings{ng1999shaping,
+  author    = {Andrew Y. Ng and Daishi Harada and Stuart Russell},
+  title     = {Policy Invariance Under Reward Transformations: Theory and Application to Reward Shaping},
+  booktitle = {Proc. 16th Int. Conf. Machine Learning (ICML)},
+  publisher = {Morgan Kaufmann},
+  pages     = {278--287},
+  year      = {1999},
+  url       = {https://mlanthology.org/icml/1999/ng1999icml-policy/}
+}
+
+% ----------------------------------------------- 2022+ credit assignment (MARL)
+@inproceedings{wang2022shaq,
+  author    = {Jianhong Wang and Yuan Zhang and Yunjie Gu and Tae-Kyun Kim},
+  title     = {{SHAQ}: Incorporating {Shapley} Value Theory into Multi-Agent {Q}-Learning},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  volume    = {35},
+  pages     = {5941--5954},
+  year      = {2022},
+  url       = {https://proceedings.neurips.cc/paper_files/paper/2022/hash/27985d21f0b751b933d675930aa25022-Abstract.html}
+}
+
+@misc{cora2025,
+  author        = {Mengda Ji and Genjiu Xu and Keke Jia and Zekun Duan and Yong Qiu and Jianjun Ge and Mingqiang Li},
+  title         = {Cooperative Game-Theoretic Credit Assignment for Multi-Agent Policy Gradients via the Core},
+  year          = {2025},
+  eprint        = {2506.04265},
+  archivePrefix = {arXiv},
+  howpublished  = {arXiv preprint arXiv:2506.04265 (v1 titled ``CORA: Coalitional Rational Advantage Decomposition for Multi-Agent Policy Gradients'')},
+  url           = {https://arxiv.org/abs/2506.04265}
+}
+
+@inproceedings{kim2026gpae,
+  author    = {Seongmin Kim and Giseung Park and Woojun Kim and Jiwon Jeon and Seungyul Han and Youngchul Sung},
+  title     = {Generalized Per-Agent Advantage Estimation for Multi-Agent Policy Optimization},
+  booktitle = {Proc. 25th Int. Conf. Autonomous Agents and Multiagent Systems (AAMAS)},
+  pages     = {2895--2903},
+  year      = {2026},
+  publisher = {IFAAMAS},
+  doi       = {10.65109/OBIA4073},
+  url       = {https://arxiv.org/abs/2603.02654}
+}
+
+@misc{sinha2025stacca,
+  author        = {Vidur Sinha and Muhammed Ustaomeroglu and Guannan Qu},
+  title         = {Transformer-Based Multi-Agent Reinforcement Learning for Networked Systems with Long-Range Interactions},
+  year          = {2025},
+  eprint        = {2511.13103},
+  archivePrefix = {arXiv},
+  howpublished  = {arXiv preprint arXiv:2511.13103},
+  url           = {https://arxiv.org/abs/2511.13103}
+}
+
+@inproceedings{li2022dae,
+  author    = {Yueheng Li and Guangming Xie and Zongqing Lu},
+  title     = {Difference Advantage Estimation for Multi-Agent Policy Gradients},
+  booktitle = {Proc. 39th Int. Conf. Machine Learning (ICML)},
+  series    = {PMLR},
+  volume    = {162},
+  pages     = {13066--13085},
+  year      = {2022},
+  url       = {https://proceedings.mlr.press/v162/li22w.html}
+}
+
+@article{castellini2022drreinforce,
+  author  = {Jacopo Castellini and Sam Devlin and Frans A. Oliehoek and Rahul Savani},
+  title   = {Difference Rewards Policy Gradients},
+  journal = {Neural Computing and Applications},
+  volume  = {37},
+  number  = {19},
+  pages   = {13163--13186},
+  year    = {2025},
+  note    = {Published online Nov. 2022},
+  doi     = {10.1007/s00521-022-07960-5}
+}
+
+@inproceedings{wang2022irat,
+  author    = {Li Wang and Yupeng Zhang and Yujing Hu and Weixun Wang and Chongjie Zhang and Yang Gao and Jianye Hao and Tangjie Lv and Changjie Fan},
+  title     = {Individual Reward Assisted Multi-Agent Reinforcement Learning},
+  booktitle = {Proc. 39th Int. Conf. Machine Learning (ICML)},
+  series    = {PMLR},
+  volume    = {162},
+  pages     = {23417--23432},
+  year      = {2022},
+  url       = {https://proceedings.mlr.press/v162/wang22ao.html}
+}
+
+@inproceedings{kapoor2024prd,
+  author    = {Aditya Kapoor and Benjamin Freed and Howie Choset and Jeff Schneider},
+  title     = {Assigning Credit with Partial Reward Decoupling in Multi-Agent Proximal Policy Optimization},
+  booktitle = {Reinforcement Learning Conference (RLC)},
+  year      = {2024},
+  eprint    = {2408.04295},
+  archivePrefix = {arXiv},
+  url       = {https://arxiv.org/abs/2408.04295}
+}
+
+@misc{mahjoub2023agentimportance,
+  author        = {Omayma Mahjoub and Ruan de Kock and Siddarth Singh and Wiem Khlifi and Abidine Vall and Kale-ab Tessera and Arnu Pretorius},
+  title         = {Efficiently Quantifying Individual Agent Importance in Cooperative {MARL}},
+  year          = {2023},
+  eprint        = {2312.08466},
+  archivePrefix = {arXiv},
+  howpublished  = {AAAI Workshop on Explainable AI for Deep RL (XAI4DRL); arXiv:2312.08466},
+  url           = {https://arxiv.org/abs/2312.08466}
+}
+
+@misc{li2026csca,
+  author        = {Mingxuan Li and Kai-Zhan Lee and Elias Bareinboim},
+  title         = {Counterfactual {Shapley} Credit Assignment},
+  year          = {2026},
+  eprint        = {2607.16999},
+  archivePrefix = {arXiv},
+  howpublished  = {arXiv preprint arXiv:2607.16999 (listed by the authors as Reinforcement Learning Journal / RLC 2026)},
+  url           = {https://arxiv.org/abs/2607.16999}
+}
+
+% ------------------------------- variance reduction, discounts, stopping times
+@inproceedings{tennenholtz2022terminator,
+  author    = {Guy Tennenholtz and Nadav Merlis and Lior Shani and Shie Mannor and Uri Shalit and Gal Chechik and Assaf Hallak and Gal Dalal},
+  title     = {Reinforcement Learning with a Terminator},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  volume    = {35},
+  pages     = {35696--35709},
+  year      = {2022},
+  url       = {https://proceedings.neurips.cc/paper_files/paper/2022/hash/e83b86156555ab9692743f9f8f67adf1-Abstract.html}
+}
+
+@inproceedings{che2023discount,
+  author    = {Fengdi Che and Gautham Vasan and A. Rupam Mahmood},
+  title     = {Correcting Discount-Factor Mismatch in On-Policy Policy Gradient Methods},
+  booktitle = {Proc. 40th Int. Conf. Machine Learning (ICML)},
+  series    = {PMLR},
+  volume    = {202},
+  pages     = {4218--4240},
+  year      = {2023},
+  url       = {https://proceedings.mlr.press/v202/che23a.html}
+}
+
+@inproceedings{riberaborrell2025random,
+  author    = {Enric Ribera Borrell and Lorenz Richter and Christof Sch{\"u}tte},
+  title     = {Reinforcement Learning with Random Time Horizons},
+  booktitle = {Proc. 42nd Int. Conf. Machine Learning (ICML)},
+  series    = {PMLR},
+  volume    = {267},
+  pages     = {5101--5123},
+  year      = {2025},
+  url       = {https://proceedings.mlr.press/v267/borrell25a.html}
+}
+
+@misc{jafferjee2022perla,
+  author        = {Taher Jafferjee and Juliusz Ziomek and Tianpei Yang and Zipeng Dai and Jianhong Wang and Matthew Taylor and Kun Shao and Jun Wang and David Mguni},
+  title         = {Taming Multi-Agent Reinforcement Learning with Estimator Variance Reduction},
+  year          = {2022},
+  eprint        = {2209.01054},
+  archivePrefix = {arXiv},
+  howpublished  = {arXiv preprint arXiv:2209.01054},
+  url           = {https://arxiv.org/abs/2209.01054}
+}
+
+@article{casella1996rao,
+  author  = {George Casella and Christian P. Robert},
+  title   = {Rao-{Blackwellisation} of Sampling Schemes},
+  journal = {Biometrika},
+  volume  = {83},
+  number  = {1},
+  pages   = {81--94},
+  year    = {1996},
+  doi     = {10.1093/biomet/83.1.81}
+}
+
+% ----------------------------------------------------- reward shaping (2022+)
+@inproceedings{forbes2025adops,
+  author    = {Grant C. Forbes and Jianxun Wang and Leonardo Villalobos-Arias and Arnav Jhala and David L. Roberts},
+  title     = {Action-Dependent Optimality-Preserving Reward Shaping},
+  booktitle = {Proc. 42nd Int. Conf. Machine Learning (ICML)},
+  series    = {PMLR},
+  volume    = {267},
+  pages     = {17437--17451},
+  year      = {2025},
+  url       = {https://proceedings.mlr.press/v267/forbes25a.html}
+}
+
+@misc{kapoor2025tar2,
+  author        = {Aditya Kapoor and Kale-ab Tessera and Mayank Baranwal and Harshad Khadilkar and Jan Peters and Stefano Albrecht and Mingfei Sun},
+  title         = {Redistributing Rewards Across Time and Agents for Multi-Agent Reinforcement Learning},
+  year          = {2025},
+  eprint        = {2502.04864},
+  archivePrefix = {arXiv},
+  howpublished  = {arXiv preprint arXiv:2502.04864 (v1 titled ``TAR$^2$: Temporal-Agent Reward Redistribution for Optimal Policy Preservation in Multi-Agent Reinforcement Learning'')},
+  url           = {https://arxiv.org/abs/2502.04864}
+}
+
+% ------------------------------------------------------------ POMDP / search
+@article{kaelbling1998pomdp,
+  author  = {Leslie Pack Kaelbling and Michael L. Littman and Anthony R. Cassandra},
+  title   = {Planning and Acting in Partially Observable Stochastic Domains},
+  journal = {Artificial Intelligence},
+  volume  = {101},
+  number  = {1--2},
+  pages   = {99--134},
+  year    = {1998},
+  doi     = {10.1016/S0004-3702(98)00023-X}
+}
+
+@book{oliehoek2016decpomdp,
+  author    = {Frans A. Oliehoek and Christopher Amato},
+  title     = {A Concise Introduction to Decentralized {POMDPs}},
+  series    = {SpringerBriefs in Intelligent Systems},
+  publisher = {Springer},
+  address   = {Cham, Switzerland},
+  year      = {2016},
+  doi       = {10.1007/978-3-319-28929-8}
+}
+
+@book{stone1975search,
+  author    = {Lawrence D. Stone},
+  title     = {Theory of Optimal Search},
+  series    = {Mathematics in Science and Engineering},
+  volume    = {118},
+  publisher = {Academic Press},
+  address   = {New York},
+  year      = {1975},
+  isbn      = {0-12-672450-4},
+  url       = {https://shop.elsevier.com/books/theory-of-optimal-search/stone/978-0-12-672450-9}
+}
+
+@article{deboer2005cem,
+  author  = {Pieter-Tjerk de Boer and Dirk P. Kroese and Shie Mannor and Reuven Y. Rubinstein},
+  title   = {A Tutorial on the Cross-Entropy Method},
+  journal = {Annals of Operations Research},
+  volume  = {134},
+  number  = {1},
+  pages   = {19--67},
+  year    = {2005},
+  doi     = {10.1007/s10479-005-5724-z}
+}
+
+@book{thrun2005probabilistic,
+  author    = {Sebastian Thrun and Wolfram Burgard and Dieter Fox},
+  title     = {Probabilistic Robotics},
+  series    = {Intelligent Robotics and Autonomous Agents},
+  publisher = {MIT Press},
+  address   = {Cambridge, MA, USA},
+  year      = {2005},
+  isbn      = {978-0-262-20162-9},
+  url       = {https://libcat.library.tamu.edu/Record/in00002091694/Description}
+}

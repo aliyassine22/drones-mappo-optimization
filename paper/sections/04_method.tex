@@ -1,0 +1,78 @@
+\section{Method}\label{sec:method}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/g1_reward.pdf}
+\caption{Sampled versus expected reward in one illustrative mission (schematic values, not a recorded run). Top: B4's reward is zero until a lucky detection gives $+1$ and ends the episode. Bottom: G1's reward is the probability $q_t$ that the step's scans detect the target under the global belief. The rollout continues; stopping is carried by the discount $\gamma(1-q_t)$ and the survival $s_t$, which also weights the PPO terms. Both give the same expected discounted return under the belief; whether gradient variance falls has not yet been measured.}
+\label{fig:g1}
+\end{figure}
+
+
+All learned methods share one MAPPO implementation. G1 changes the reward, the discount and the weighting of the PPO terms; G2 adds a per-drone credit term on top of G1 (Fig.~\ref{fig:overview}).
+
+\subsection{MAPPO Background}\label{sec:method:mappo}
+
+One actor $\pi_\theta$ is shared by the three drones; it receives drone $i$'s local observation $o_{i,t}$ and a one-hot drone ID. A centralised critic $V_\phi(o^{\mathrm{c}}_t)$, used only in training, sees the critic state $o^{\mathrm{c}}_t$ of Section~\ref{sec:problem}, which contains the global belief but never the true target~\cite{yu2022mappo}. With $\rho_{i,t}=\pi_\theta(a_{i,t}\mid o_{i,t})/\pi_{\theta_{\mathrm{old}}}(a_{i,t}\mid o_{i,t})$, PPO~\cite{schulman2017ppo} minimises
+\begin{equation}
+  L^{\mathrm{clip}} = -\,\mathbb{E}\big[\min\big(\rho_{i,t}\hat A_{i,t},\,
+  \mathrm{clip}(\rho_{i,t},1\!-\!\epsilon,1\!+\!\epsilon)\hat A_{i,t}\big)\big],
+  \label{eq:clip}
+\end{equation}
+plus $c_v$ times the squared value error, minus $c_e$ times the policy entropy (Table~\ref{tab:hyper}). Advantages come from GAE~\cite{schulman2016gae}, written with a per-step discount $\gamma_t$ and an end flag $d_t$:
+\begin{equation}
+\begin{split}
+  \delta_t &= r_t + \gamma_t (1-d_t)\, V_\phi(o^{\mathrm{c}}_{t+1}) - V_\phi(o^{\mathrm{c}}_t),\\
+  \hat A_t &= \delta_t + \gamma_t \lambda (1-d_t)\, \hat A_{t+1},\qquad \hat R_t = \hat A_t + V_\phi(o^{\mathrm{c}}_t).
+\end{split}
+  \label{eq:gae}
+\end{equation}
+In B4, $\gamma_t\equiv\gamma$ and $d_t=1$ on detection, crash or $t=T$, and every drone receives the team advantage, $\hat A_{i,t}=\hat A_t$.
+
+\subsection{G1: Expected-Detection Reward and Survival Discount}\label{sec:method:g1}
+
+B4's reward contains a coin flip: a scan that covers the target detects it with probability $P_d$. G1 replaces the flip by its probability under the global belief. With $S_t$, $z_i$, $x_p(t)$ and $R$ as in Section~\ref{sec:problem}, let $\chi_{ip}=\mathbf{1}[\lVert x_p(t)-z_i\rVert\le R]$ and let $w^*_p$ be the global weights \emph{before} step $t$'s miss update. The team detection probability is
+\begin{equation}
+  q_t = \sum_p w^*_p \Big[\,1-\prod_{i\in S_t}\big(1-P_d\,\chi_{ip}\big)\Big].
+  \label{eq:q}
+\end{equation}
+The product treats overlapping footprints exactly: two scans of one particle detect it with probability $1-(1-P_d)^2$, not $2P_d$. The environment cancels detection on a crash step, so there we set $q_t=0$. With $\kappa_t$ the crash indicator, G1 uses
+\begin{align}
+  \tilde r_t &= q_t - c - \kappa_t, \label{eq:g1reward}\\
+  \tilde\gamma_t &= \gamma\,(1-q_t), \label{eq:g1discount}\\
+  s_t &= \textstyle\prod_{k=1}^{t-1}(1-q_k), \qquad s_1=1. \label{eq:survival}
+\end{align}
+A crash step thus gives $\tilde r_t=-c-1$. \emph{Training rollouts do not stop on a real detection}: every scan is treated as a miss in the beliefs, and the mission runs until a crash or $t=T$. In~\eqref{eq:gae} we set $r_t=\tilde r_t$, $\gamma_t=\tilde\gamma_t$ and $d_t=1$ only on a crash or at $t=T$, so the realised detection never enters a learning signal. Evaluation uses real detection and termination.
+
+\emph{Same objective under the belief.} Since there are no false positives, a real episode follows the all-miss trajectory until its first detection, and the actions depend only on beliefs and radio, not on the target. If the target is distributed according to the belief, then given an all-miss history $h_t$ the probability of no detection before $t$ is $s_t$ (chain rule), and the expected real reward at $t$ is $q_t(1-c)+(1-q_t)(-c)-\kappa_t=\tilde r_t$. Hence
+\begin{equation}
+  \mathbb{E}\Big[\sum_{t=1}^{T} \gamma^{t-1} r_t\Big]
+  = \mathbb{E}\Big[\sum_{t=1}^{T} \gamma^{t-1} s_t\,\tilde r_t\Big]
+  = \mathbb{E}\Big[\sum_{t=1}^{T} \tilde\Gamma_t\,\tilde r_t\Big],
+  \label{eq:identity}
+\end{equation}
+since $\tilde\Gamma_t=\prod_{k=1}^{t-1}\tilde\gamma_k=\gamma^{t-1}s_t$. The detection and termination indicators are replaced by their conditional expectations given $h_t$: a Rao--Blackwellization of the detection coin flip~\cite{casella1996rao} that folds a stochastic termination into the discount~\cite{tennenholtz2022terminator}; Manjanna et al.~\cite{manjanna2018adaptive} made the same argument for a single searcher with perfect detection and a static target. The identity holds in expectation under the belief; for the true target it holds up to the particle filter's approximation error. Within that scope the objective, and hence the optimal policy, is unchanged. That the policy gradient has lower variance is a hypothesis we have not yet measured. Fig.~\ref{fig:g1} illustrates~\eqref{eq:g1reward}--\eqref{eq:survival}.
+
+\emph{Survival-weighted PPO terms.} The identity fixes the return, not the distribution of training states: under real termination, $h_t$ is reached with probability $s_t$, whereas the all-miss rollout always reaches it. We therefore weight each step's policy, value and entropy terms, and the advantage-normalisation statistics, by $\hat w_t=s_t/\bar s$, where $\bar s$ is the mean over the steps of the rollout. The weights have mean~1, so the loss scale matches B4; with all $s_t=1$ the weighting is the identity.
+
+\emph{Step budget.} Since G1 rollouts never stop early, the budget counts each simulated step with weight $s_t$, the expected step count under real termination; raw steps are logged too. G1 still received more updates than B4, so Section~\ref{sec:results} adds a compute-matched check.
+
+\subsection{G2: Individual Difference Credit}\label{sec:method:g2}
+
+Let $q_t^{-i}$ be~\eqref{eq:q} with $S_t\setminus\{i\}$ and the same weights $w^*$. G2 credits drone $i$ with
+\begin{equation}
+  D_{i,t} = q_t - q_t^{-i}
+  = P_d\sum_p w^*_p\,\chi_{ip}\!\!\prod_{j\in S_t\setminus\{i\}}\!\!(1-P_d\,\chi_{jp})
+  \label{eq:d}
+\end{equation}
+for $i\in S_t$, since the two products in $q_t$ and $q_t^{-i}$ differ only by the factor $1-P_d\chi_{ip}$. $D_{i,t}=0$ if $i\notin S_t$ and on crash steps. Each drone receives its own reward
+\begin{equation}
+  r_{i,t} = w_T\,\tilde r_t + w_I\,D_{i,t}, \qquad w_T=1,\; w_I\in\{0.5,1\},
+  \label{eq:g2reward}
+\end{equation}
+and $w_I=0$ recovers G1. By~\eqref{eq:d}, $\sum_i D_{i,t}$ is the belief probability that \emph{exactly one} drone detects, while $q_t$ is that of at least one. Hence $\sum_i D_{i,t}\le q_t$, strictly if and only if some particle with $w^*_p>0$ lies in the footprints of two or more scanning drones. On a particle covered by two scans, each drone receives $P_d(1-P_d)$ instead of $P_d$. A scan of an already-searched area, where little weight is left, gives $D_{i,t}\approx0$, and teammates affect $D_{i,t}$ only through overlap. The credit is a difference reward~\cite{wolpert2001difference,agogino2008difference} whose counterfactual removes drone $i$'s scan; both terms are exact belief expectations, so no extra simulation or learned counterfactual (cf.\ B7) is needed. Unlike G1, G2 with $w_I>0$ changes the optimised objective.
+
+Per-drone rewards give per-drone returns, which a shared $V(o^{\mathrm{c}}_t)$ cannot fit, so the critic becomes $V_\phi(o^{\mathrm{c}}_t,i)$: a one-hot drone ID is appended to the flattened output of the convolutional trunk, before the 128-unit layer, with one head shared by all drones. GAE~\eqref{eq:gae} runs per drone on $r_{i,t}$ and $V_\phi(\cdot,i)$, with the shared $\tilde\gamma_t$, end flags and survival weights.
+
+\subsection{Implementation Safeguards}\label{sec:method:safeguards}
+
+Each increment sits behind its own configuration flag; G2 requires G1, which builds on B4. With the new flag off, a short CPU training run reproduces its parents bit for bit (B4 for G1; G1 and B4 for G2), checked by a regression test against weight hashes and training statistics recorded from the parent code. All methods therefore share one environment, belief, network and PPO code path.

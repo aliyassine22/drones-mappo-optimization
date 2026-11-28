@@ -1,0 +1,40 @@
+\section{Problem Formulation}\label{sec:problem}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/overview.pdf}
+\caption{System overview. Three drones search a $42\times42$\,m area for one drifting target, starting from a noisy reported position, and share scan records over a lossy radio (reliable, scattered, burst5, burst25 or off). A particle filter (2048 particles) maintains a global belief $b^*$ and one local belief $b_i$ per drone. The shared actor sees only its local belief; the centralised critic sees the global belief, never the true target. G1 replaces the sampled detection reward with the expected detection probability $q_t$ under $b^*$, with discount $\gamma(1-q_t)$ and survival-weighted PPO terms. G2 (results pending) adds the per-drone credit $D_i=q_t-q_t^{-i}$ and a critic conditioned on a one-hot drone ID.}
+\label{fig:overview}
+\end{figure}
+
+
+We model the search as a finite-horizon decentralised partially observable Markov decision process (Dec-POMDP)~\cite{oliehoek2016decpomdp}: the agents share one reward, but each acts on its own observation history. Fig.~\ref{fig:overview} gives an overview.
+
+\subsection{Search task}
+\textbf{Agents.} Three quadrotors $i \in \mathcal{I} = \{1,2,3\}$ fly at 4~m altitude over a $42 \times 42$~m area in steps of 0.5~s, $t = 1,\dots,T$, with horizon $T = 100$ (50~s). Each drone chooses one of nine actions: a move at 3.4~m/s in one of eight compass directions, or a scan, which holds position. A shared geofence cancels outward motion within 2~m of the boundary; a drone crashes if it leaves the area by more than 1~m, drops below 0.3~m, or (in the physics simulator) touches an object.
+
+\textbf{Target.} The target starts at $x_0$ and drifts with a constant velocity $d$ per step, $x(t) = \mathrm{clip}(x_0 + d\,t,\,1,\,41)$, with $d \sim \mathcal{U}(-0.095, 0.095)^2$. The team receives a reported position $\hat{x}$, with $x_0 = \mathrm{clip}(\hat{x} + \epsilon,\,2,\,40)$ and $\epsilon \sim \mathcal{N}(0, \sigma^2 I)$, $\sigma = 6.8$~m, and a drift estimate $\hat{d} = d + \mathcal{N}(0, 0.04^2 I)$.
+
+\textbf{Scans.} Let $S_t \subseteq \mathcal{I}$ be the drones that scan at step $t$ and $z_i$ the horizontal position of drone $i$. A scan by $i \in S_t$ detects the target with probability $P_d = 0.75$ if $\|x(t) - z_i\| \le R$, with $R = 3.4$~m, and never otherwise (no false positives). A scan that does not detect is a \emph{miss}, which is still informative.
+
+\textbf{Reward.} The team reward is
+\begin{equation}
+  r_t = \mathbf{1}[\text{detection}] - c - \mathbf{1}[\text{crash}],
+  \label{eq:reward}
+\end{equation}
+with step cost $c = 0.001$; a detection on a crash step does not count. The episode ends at the first detection, at a crash, or at $t = T$. Policies maximise the expected return; performance is measured by the \emph{capped time to first detection}, with misses scored as 50~s (Section~\ref{sec:setup}).
+
+\subsection{Radio}
+Drones share \emph{scan records} over six directed links. A record holds the scanned cell of a $14 \times 14$ grid of $3 \times 3$~m cells and the scan's time stamp $t_s$, but not the exact position. Each drone keeps its last eight records, and at every step each link that is up delivers the sender's whole list; records already held are ignored. Per-mission loss traces define five radio conditions: \emph{reliable} (no loss); \emph{scattered}, \emph{burst5} and \emph{burst25}, which block exactly 25 of the 100 steps on every link, at random steps, in five outages of 5 steps, or in one outage of 25 steps, respectively; and \emph{off} (nothing is delivered). The lossy conditions thus share one loss rate and differ only in its timing.
+
+\subsection{Belief and observations}
+Since detections end the episode, information arrives only as misses. We track it with a particle filter~\cite{thrun2005probabilistic} over the static unknowns $(x_0, d)$, with $N = 2048$ particles $(x_{0,p}, d_p)$ drawn from the public posterior at $t = 0$: $x_{0,p}$ as $x_0$ given $\hat{x}$, and $d_p$ from $\mathcal{N}(\hat{d}, 0.04^2 I)$ truncated to the drift prior's support. A particle's trajectory $x_p(t) = \mathrm{clip}(x_{0,p} + d_p t,\, 1,\, 41)$ is deterministic, so a miss at position $z$ with stamp $t_s$ can be applied to a viewer's weights $w_p$ at any later step,
+\begin{equation}
+  w_p \leftarrow w_p \bigl(1 - P_d\, \mathbf{1}[\|x_p(t_s) - z\| \le R]\bigr),
+  \label{eq:miss}
+\end{equation}
+followed by normalisation. Delayed records are thus incorporated exactly. When a viewer's effective sample size falls below $N/4$, its particles are resampled systematically with small roughening noise.
+
+All viewers start from the same particle draw and keep separate weights; each resamples its own copy, so a drone's belief never depends on scans it has not received. The \emph{global} weights $w^*_p$ (belief $b^*$) apply every drone's scans at their exact positions. The \emph{local} weights $w^i_p$ (belief $b_i$) apply drone $i$'s own scans at exact positions and each delivered record once, at the cell centre and the record's stamp. Under loss, $b_i$ lags behind $b^*$.
+
+Beliefs are rendered as $14 \times 14$ histograms of the weights at $x_p(t)$. The actor of drone $i$ sees $b_i$, its own position, a decaying map of its own scans, and $t/T$. The centralised critic, used only in training, sees $b^*$, the three local beliefs, the three positions and $t/T$. Since $b^*$ depends only on the public data and the scan history, no network ever sees the true target $x(t)$ or drift $d$.

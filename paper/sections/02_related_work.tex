@@ -1,0 +1,90 @@
+% 02_related_work.tex -- Related work
+\section{Related Work}\label{sec:related}
+
+\paragraph{Multi-UAV search with deep MARL}
+Recent multi-UAV search methods train MAPPO-style or value-decomposition
+learners on probabilistic maps. ETS-MAPPO~\cite{etsmappo2024} keeps a
+Bayesian per-cell map and rewards threshold discoveries and uncertainty
+reduction; AM-MAPPO~\cite{liu2024ammappo}, the interference-aware MAPPO
+search of Wang et al.~\cite{wang2025interference} and the QMIX-based
+AEQMIX~\cite{chen2026aeqmix} use similar threshold, uncertainty or entropy
+terms. MPRS-MAPPO~\cite{hong2025mprs} adds a bonus proportional to the prior
+probability of the visited cell and fuses potential fields by potential-based
+shaping. BSR-MAPPO~\cite{bsrmappo2026} feeds a Dempster--Shafer map and IMM
+Kalman-filter target beliefs into a structured-token MAPPO policy.
+SAREnv~\cite{sarenv2025} provides a wilderness search-and-rescue benchmark with
+scripted baselines and metrics. ETS-MAPPO, for example, is compared only with
+other MARL methods; we also compare the learned methods with strong scripted
+policies that act on the same belief, the CEM-tuned scripted
+policies~\cite{deboer2005cem} of our B3.
+
+\paragraph{Expected-detection rewards and discounts}
+Replacing a sparse detection reward by the searched probability mass goes back
+at least to Manjanna et al.~\cite{manjanna2018adaptive}. They trained a single
+searcher with a policy gradient on the probability mass of the visited cell and
+argued that the expected objective is unchanged and that the gradient estimator
+has no higher variance, for a static target and perfect detection. This is the
+direct prior of G1's reward and of its unbiasedness argument. Ewers et
+al.~\cite{ewers2025sar,ewers2025rae} reward a single drone with the newly seen
+probability mass of a static map, normalised and thresholded. More generally,
+the reward of a belief in a POMDP is the expected reward under that
+belief~\cite{kaelbling1998pomdp}, replacing a sampled quantity by its
+conditional expectation is the Rao--Blackwell idea~\cite{casella1996rao}, and
+expected target detections are a common planning objective in belief-based
+active search~\cite{banerjee2024decster}. Reinforcement learning with a
+Terminator~\cite{tennenholtz2022terminator} uses a state-dependent discount
+$1-p$ for externally terminated episodes, which is the form of G1's discount
+$\gamma(1-q_t)$. Potential-based shaping~\cite{ng1999shaping} preserves optimal
+policies; our B6 uses the potential $\Phi=-H(b^\ast)$.
+
+\paragraph{Cooperative MARL with PPO}
+MAPPO~\cite{yu2022mappo} trains a shared actor with PPO~\cite{schulman2017ppo}
+and a centralised value function, with GAE~\cite{schulman2016gae} advantages.
+IPPO~\cite{dewitt2020ippo} uses local critics and is often competitive. Our B4
+and B5 follow these two designs, on a Dec-POMDP~\cite{oliehoek2016decpomdp}.
+Successors such as MAT~\cite{wen2022mat} and HAPPO~\cite{zhong2024harl} are
+not run here.
+
+\paragraph{Multi-agent credit assignment}
+COMA~\cite{foerster2018coma} gives each agent a counterfactual baseline that
+marginalises its action under a learned centralised $Q$; our B7 adapts it to
+MAPPO. SHAQ~\cite{wang2022shaq} uses Shapley values and CORA~\cite{cora2025}
+allocates coalition-marginal advantages from the cooperative-game core; both
+learn the values they allocate. GPAE~\cite{kim2026gpae} argues that MAPPO's
+shared advantage gives poor credit and learns per-agent values, and
+STACCA~\cite{sinha2025stacca} builds a counterfactual advantage on a learned
+state-value critic. Difference rewards~\cite{wolpert2001difference,agogino2008difference}
+credit agent~$i$ with the global utility minus the utility without $i$, and were
+used for multi-rover coordination~\cite{agogino2008difference};
+Dr.Reinforce~\cite{castellini2022drreinforce} trains policy gradients on
+difference rewards computed from the reward function instead of a $Q$ critic.
+G2's term $D_i = q_t - q_t^{-i}$ is such a difference reward, with the
+counterfactual ``without drone $i$'s scan'' evaluated exactly on the shared
+particle posterior.
+
+\paragraph{Learning under lossy communication}
+Value-Aware MARO~\cite{kafadar2026valueaware} weights a communication-loss
+predictor by actor-critic advantages under i.i.d.\ message dropout, and
+AgentComm-Bench~\cite{bansal2026agentcomm} stress-tests cooperative agents,
+including a search task, under latency, packet loss and bandwidth collapse.
+DACOM~\cite{yuan2023dacom} learns when to wait for delayed messages,
+MUTE~\cite{mute2026} learns the counterfactual value of a message to prune
+sends, and DG-MAPPO~\cite{dgmappo2026} infers the global state from multi-hop
+messages without a centralised critic; see~\cite{zhu2024commsurvey} for a
+survey. In our task the radio only carries scan records into an exact belief
+filter; learning what to send, and credit for communication, are left to future
+work (Section~\ref{sec:discussion}).
+
+\paragraph{Positioning}
+Neither of our ideas is new as a concept: the expected-detection reward and its
+unbiasedness argument follow Manjanna et al.~\cite{manjanna2018adaptive},
+state-dependent discounts appear in~\cite{tennenholtz2022terminator}, and
+difference rewards go back to~\cite{wolpert2001difference,agogino2008difference}.
+To our knowledge, the MARL search methods above use discovery, entropy or
+prior-probability rewards, and none combines these quantities as we do. What we
+add is (i)~exact, posterior-based versions (G1's expected-detection reward and
+survival discount, G2's difference credit) inside MAPPO for several drones with
+imperfect detection, a drifting target and a lossy radio; (ii)~a controlled,
+pre-registered comparison in which every method shares the same code and
+training setting; and (iii)~a comparison of the learned methods with strong
+scripted policies on the same belief.

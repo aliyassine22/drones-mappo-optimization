@@ -1,0 +1,19 @@
+\section{Conclusion}\label{sec:conclusion}
+We studied credit assignment for MAPPO in multi-drone search under lossy
+communication, where the environment reward is a sparse and partly random
+detection event. Learned MAPPO-family baselines, including IPPO, entropy
+shaping and a COMA-style counterfactual baseline, reached only greedy level
+at $2\times10^6$ joint steps (B4: 22.37\,s capped time, detection 0.749),
+far behind the CEM policies. Replacing the sampled detection with its
+expected value under the exact particle-filter posterior, with a matching
+survival discount and survival-weighted PPO terms (G1,
+Section~\ref{sec:method}), leaves the objective unchanged in expectation, yet
+at the same $2\times10^6$ joint-step budget (counted in survival-weighted
+steps) it reduced capped time to 13.05\,s and raised detection to 0.957, a
+difference of $-9.33$\,s $[-10.52,-7.93]$ with all four seeds agreeing, on
+the validation split (Section~\ref{sec:results}). The learned policy reaches
+the level of the CEM policies (exploratory). Whether the gain comes from
+lower gradient variance, and whether vanilla MAPPO eventually catches up,
+remain open. Per-drone difference credit (G2, \pending{results}),
+communication credit, network-aware critics and the harder task variant are
+the next steps.
