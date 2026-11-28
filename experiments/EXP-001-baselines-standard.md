@@ -70,7 +70,7 @@ No gain claim on either action rule. Detection differences vs B4 also have inter
 
 **Per radio (exploratory, sampled):** the radio barely matters for the learned methods. Under "off", B4 loses 0.4–0.6 s compared with the other radios, B5 about 1 s, B6 about 1.5 s and B7 about 0.3 s.
 
-**Supplementary: B4 vs B5 on 5 seeds (0–4)** (`results/exp001/table_b4b5_5seeds_*.md`, commit b3bd823, clean tree). Sampled: B4 22.92 ± 1.66 s, B5 22.59 ± 0.37 s, B5 − B4 = −0.33 [−1.73, 1.19], 4/5 seeds, no claim. Mode: B4 25.60 ± 2.66, B5 24.56 ± 1.35, B5 − B4 = −1.04 [−3.31, 1.50], 4/5, no claim. Seed 4 of B4 is the weakest B4 seed (sampled 25.1 s), which raises the 5-seed B4 mean by 0.55 s over the 4-seed figure.
+**Supplementary: B4 vs B5 on 5 seeds (0–4)** (`results/exp001/table_b4b5_5seeds_*.md`, commit b3bd823, clean tree). Sampled: B4 22.92 ± 1.66 s, B5 22.59 ± 0.37 s, B5 − B4 = −0.33 [−1.73, 1.19], 4/5 seeds, no claim. Mode: B4 25.60 ± 2.66, B5 24.56 ± 1.35, B5 − B4 = −1.04 [−3.31, 1.50], 4/5, no claim. In the 5-seed table's scripted section (mission-level intervals), B2 greedy shows as faster than B4 (−1.20 [−2.12, −0.24]); QA's two-level interval −1.20 [−2.81, 0.51] includes zero, so "about greedy level" holds. Seed 4 of B4 is the weakest B4 seed (sampled 25.1 s), which raises the 5-seed B4 mean by 0.55 s over the 4-seed figure.
 
 **Learning curves** (`results/exp001/learning_curves.md`, training rollouts, from `experiments/learning_curves.py`): B4's training capped time (10-update moving average) falls from 25.8–26.8 s at update 50 to 21.6–23.5 s at the end (2.3–5.2 s lower), and the slope over the last 50 updates is negative in all four B4 seeds (−2.3 to −3.5 s per 100 updates). B5–B7 show the same in 10 of 12 runs. **B4 is not converged at 2e6 joint steps.**
 
@@ -110,4 +110,4 @@ Made after runs started (2026-11-28), before any affected result existed:
 - QA pre-run review: docs/qa/QA-phase4-exp001-prerun-2026-11-27.md (FAIL on Colab launch path only: token on disk, no commit pin; fixed before launch).
 
 ## QA
-(awaiting Gate 4 review)
+Gate 4 (standard task): attempt 1 FAIL (docs/qa/QA-phase4-gate4-standard-2026-11-28.md), attempt 2 **PASS WITH NOTES** (docs/qa/QA-phase4-gate4-standard-2026-11-28-r2.md).
