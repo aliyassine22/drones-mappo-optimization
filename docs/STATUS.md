@@ -1,6 +1,6 @@
 # Status
 
-**Current (2026-11-28):** EXP-001 finished on seeds 0–3 (D-008: Colab quota ran out during B6 seed 4; the user chose 4 seeds). B4–B7 cannot be told apart (no gain claim vs B4); all are about greedy level (≈ 22 s capped time), far behind CEM (≈ 14 s). Gate 4 diagnostics pass for all 16 runs. **Gate 4 (standard task) awaiting QA.** Next: G1 on the standard task (D-009). Owed: hard-task baselines, 5e6 check, B6/B7 seed 4.
+**Current (2026-11-28):** EXP-001 finished on seeds 0–3 (D-008: Colab quota ran out during B6 seed 4; the user chose 4 seeds). No difference was detected between B4–B7 (no gain claim vs B4); on capped time all are at about greedy level (≈ 22 s), far behind CEM (≈ 14 s). B4 is still improving at 2e6 steps. Gate 4 (standard task) QA attempt 1 FAILED on the record (blockers 1–4); fixes applied, **re-review pending**. Next: G1 on the standard task (D-009); its seed count is OQ-18. Owed: hard-task baselines, 5e6 check, B6/B7 seed 4.
 
 | Phase / increment | State | Gate | QA verdict | Date | Record |
 |---|---|---|---|---|---|

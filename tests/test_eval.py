@@ -148,3 +148,13 @@ def test_seed_agreement_and_claim_rule():
     assert claim_supported(good, 4, 5, better="lower")
     assert not claim_supported(good, 3, 5, better="lower")
     assert not claim_supported(Interval(-0.1, -0.5, 0.3), 5, 5, better="lower")
+
+
+def test_claim_rule_with_four_seeds_needs_all_four():
+    """D-008: with 4 seeds the 80% rule means 4 of 4 (3 of 4 = 75% must not pass)."""
+    lower = Interval(-1.5, -2.0, -1.0)
+    assert claim_supported(lower, 4, 4, better="lower")
+    assert not claim_supported(lower, 3, 4, better="lower")
+    higher = Interval(0.03, 0.01, 0.05)
+    assert claim_supported(higher, 4, 4, better="higher")
+    assert not claim_supported(higher, 3, 4, better="higher")

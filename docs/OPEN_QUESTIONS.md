@@ -12,6 +12,7 @@
 | OQ-16 | §7 (B7) | "Learned counterfactual baseline per agent (marginalize own action with the critic's Q)" leaves the Q targets open. | Q(s, a) is regressed on the lambda-return of the shared reward; advantage = Q(s, a) minus the policy-weighted Q over the own action | Phase 4 |
 | OQ-17 | §6.3 | The guide's belief channel is a normalized histogram (about 0.005 per cell), far below the other channels (up to 1). The first B4 pilot ignored its belief (action-distribution change 0.002 total variation when the belief was replaced). | The grids stay as defined; the networks apply log1p(196 p) to belief channels. One fixed choice, not tuned, for every method | Phase 4, needs the user's view |
 | OQ-8 | §7 (B6) | (Gate 0 note 4) Should the potential be zero at termination? | Yes, masked by default (`shaping_mask_terminal: true`); the unmasked version stays available | Phase 4, needs the user's view |
+| OQ-18 | §8 (G1), D-008 | Seeds for G1 and later increments: the guide asks for 5; EXP-001 analysed 0–3. B4 has 5 finished seeds (0–4), so G1 can be compared on either. | Seeds 0–3 (matches the main EXP-001 table and saves about 20% compute); 0–4 if the user wants the guide's 5 | G1 full run, needs the user's view |
 
 ## Follow-ups from Gate 1 QA (non-blocking)
 - The guide still contains claims contradicted by D1 (4.3 and 13.10: old actors receive `w.team`) and D2 (4.1: bursts cannot coincide). The guide owner should decide whether to amend it.
@@ -39,3 +40,7 @@ OQ-8 (B6 potential is zero at termination), OQ-10 (per-viewer resampling), OQ-11
 - No mode-action comparison table is produced by compare (mode evaluations are saved per run).
 - Policies receive the whole env object; add a restricted view and a scripted-policy leakage test.
 - If the old notebook-01 token-URL cells were run on Colab, the token may sit in that (ephemeral) VM's reflog; rotating it is the safe option.
+
+## Follow-ups from Gate 4 (standard task) QA, attempt 1 (non-blocking notes)
+- Notes 1, 2, 4, 5, 6, 7 applied in EXP-001 (wording, B7 seed comparison, scripted interval caveat, detection vs scripted, B6 seed-4 update count, ledger and raw-file hashes). Note 8 (paired-by-seed B6 mode interval) left as QA reported it; the pre-registered interval is the one reported. Note 9 (B4 seed SD) recorded under Limitations.
+- Deferred-item safety (QA): the hard task is needed before G3/G5 are judged; B6/B7 seed 4 before any G2 claim against B7; the 5e6 check because B4 is not converged at 2e6.
