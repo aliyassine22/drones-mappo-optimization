@@ -8,7 +8,7 @@
 | Phase 1 audit of old repo | PASS | Gate 1 | PASS WITH NOTES (docs/qa/QA-phase1-2026-11-24-r3.md; earlier FAIL: docs/qa/QA-phase1-2026-11-24.md, docs/qa/QA-phase1-2026-11-24-r2.md) | 2026-11-24 | docs/AUDIT.md |
 | Phase 2 environment | PASS | Gate 2 | PASS WITH NOTES (docs/qa/QA-phase2-2026-11-24-r2.md; earlier FAIL: docs/qa/QA-phase2-2026-11-24.md) | 2026-11-24 | sim/, baselines/scripted.py, tests/ |
 | Phase 3 beliefs | PASS | Gate 3 | PASS WITH NOTES (docs/qa/QA-phase3-2026-11-24.md) | 2026-11-24 | belief/, tests/test_belief.py, tests/test_observation_content.py |
-| Phase 4 baselines, standard task (EXP-001) | awaiting QA | Gate 4 | — | 2026-11-28 | experiments/EXP-001-baselines-standard.md, results/exp001/ |
+| Phase 4 baselines, standard task (EXP-001) | awaiting QA | Gate 4 | FAIL, attempt 1 of 3 (docs/qa/QA-phase4-gate4-standard-2026-11-28.md) | 2026-11-28 | experiments/EXP-001-baselines-standard.md, results/exp001/ |
 | Phase 4 baselines, hard task | not started (owed, D-009) | Gate 4 part 2 | — | — | — |
 | Phase 4 EXP-001 pre-run readiness | PASS | pre-run check | PASS WITH NOTES (docs/qa/QA-phase4-exp001-prerun-2026-11-27-r2.md; earlier FAIL: docs/qa/QA-phase4-exp001-prerun-2026-11-27.md) | 2026-11-27 | experiments/EXP-001-baselines-standard.md, runs/smoke_e2e |
 
