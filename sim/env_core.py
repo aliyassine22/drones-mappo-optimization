@@ -20,7 +20,8 @@ class VecSearch:
     """
 
     def __init__(self, ids, radios, physics: str = "fast", event_radio: bool = False,
-                 comm_action: bool = False, difficulty: str = "standard") -> None:
+                 comm_action: bool = False, difficulty: str = "standard",
+                 terminate_on_detection: bool = True) -> None:
         if comm_action:
             raise NotImplementedError("comm_action is added by increment G3")
         if physics not in ("fast", "bullet"):
@@ -32,6 +33,9 @@ class VecSearch:
         self.n = len(ids)
         self.physics = physics
         self.event_radio = event_radio
+        # G1 training rollouts (guide 8): keep running after a real detection, as if every scan
+        # missed. Evaluation always uses the default (real termination).
+        self.terminate_on_detection = terminate_on_detection
         self.difficulty = DIFFICULTIES[difficulty]
         self.flight = None
         self.reset()
@@ -157,10 +161,13 @@ class VecSearch:
         detected &= ~crash
         reward = -COST * running + detected - crash.astype(float)
         self.returns += reward
-        self.time[detected] = t
+        self.time[detected & ~self.found] = t        # first detection (same as `detected` by default)
         self.found |= detected
         self.crashed |= crash
-        self.active &= ~(detected | crash | (t == HORIZON))
+        ended = crash | (t == HORIZON)
+        if self.terminate_on_detection:
+            ended = ended | detected
+        self.active &= ~ended
         info = {
             "running": running,
             "target": target,

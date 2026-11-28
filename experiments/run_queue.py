@@ -20,7 +20,8 @@ from pathlib import Path
 from eval.scripted_eval import DEFAULT as SCRIPTED
 
 CONFIGS = {"b4": "configs/b4_mappo.yaml", "b5": "configs/b5_ippo.yaml",
-           "b6": "configs/b6_shaping.yaml", "b7": "configs/b7_coma.yaml"}
+           "b6": "configs/b6_shaping.yaml", "b7": "configs/b7_coma.yaml",
+           "g1": "configs/g1_expected_detection.yaml"}
 ACTIONS = ("sampled", "mode")
 REPO = Path(__file__).resolve().parents[1]
 

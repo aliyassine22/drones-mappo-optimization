@@ -42,8 +42,10 @@ RL_MATCH = MATCH + ("actions", "batch", "device")   # sampled numbers depend on 
 #             is recorded in the manifests
 # shaping_coef / shaping_mask_terminal are NOT allowed to differ: they are identical for all four
 # methods and only read by B6, so a difference would mean a run was configured differently.
-ALLOWED_CONFIG_DIFFERENCES = ("method", "seed", "device")
-CONFIG_METHOD = {"b4": "mappo", "b5": "ippo", "b6": "shaping", "b7": "coma"}
+#   flags   - the research flag of a Phase 5 increment (G1: reward.expected_detection); an
+#             increment and its parent differ only in its flag (guide rule 2)
+ALLOWED_CONFIG_DIFFERENCES = ("method", "seed", "device", "flags")
+CONFIG_METHOD = {"b4": "mappo", "b5": "ippo", "b6": "shaping", "b7": "coma", "g1": "mappo"}
 KL_MAX, CLIP_BAND, ENTROPY_FLOOR = 0.03, (0.05, 0.3), 0.1
 
 
@@ -144,13 +146,26 @@ def check_same(items: list, keys) -> None:
             raise CompareError(f"{name} was evaluated on other missions or radios than {name0}")
 
 
-def check_commits(sources: dict) -> list:
+def check_commits(sources: dict, parent_commit: str | None = None,
+                  parent_labels: tuple = ()) -> list:
     """Refuse when the runs and evaluations were produced by different git commits.
 
     `sources` maps a label to the list of commits recorded in its manifests; a missing commit
     (no manifest, or not a git checkout) is refused too, since it cannot be verified.
+    `parent_commit` (opt-in, Phase 5) lets the labels starting with one of `parent_labels`
+    (the baseline method and the scripted references) come from that earlier commit; every
+    other label must still share one commit. This is allowed only because the increment's
+    flag-off regression test proves the new code reproduces the parent bit for bit.
     Returns the sorted distinct commits (one element when the check passes).
     """
+    if parent_commit:
+        rest = {k: v for k, v in sources.items() if not k.startswith(parent_labels)}
+        parent = {k: v for k, v in sources.items() if k.startswith(parent_labels)}
+        bad = sorted(k for k, v in parent.items() if any(c != parent_commit for c in v))
+        if bad:
+            raise CompareError(f"--parent-commit {parent_commit}: these parent runs or scripted "
+                               "references come from another commit: " + ", ".join(bad))
+        return sorted(set(check_commits(rest)) | {parent_commit})
     unknown = sorted(k for k, v in sources.items() if not v or any(not c for c in v))
     if unknown:
         raise CompareError("no git commit recorded in the manifests of: " + ", ".join(unknown)
@@ -219,7 +234,8 @@ def load(args) -> tuple:
     check_same(items, RL_MATCH)
     check_configs(configs)
     check_same(items[:1] + [(f"scripted/{p}", h, a) for p, (h, a) in sc.items()], MATCH)
-    git_commits = check_commits(commits)
+    git_commits = check_commits(commits, getattr(args, "parent_commit", None),
+                                (f"{args.baseline}/", "scripted/"))
     return rl, sc, logs, files, git_commits
 
 
@@ -362,6 +378,9 @@ def main(argv=None) -> None:
     parser.add_argument("--policies", nargs="+", default=SCRIPTED)
     parser.add_argument("--resamples", type=int, default=10_000)
     parser.add_argument("--bootstrap-seed", type=int, default=0)
+    parser.add_argument("--parent-commit", default=None,
+                        help="Phase 5 only: the baseline runs and scripted references may come "
+                             "from this earlier commit (needs the flag-off regression test)")
     args = parser.parse_args(argv)
     if args.baseline not in args.methods:
         raise CompareError(f"baseline {args.baseline} is not among --methods")

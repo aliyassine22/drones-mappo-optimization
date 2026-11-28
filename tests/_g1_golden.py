@@ -1,0 +1,27 @@
+"""Fingerprint of a short B4 training run on CPU (flag off). Used by the G1 regression test."""
+import hashlib
+
+import torch
+
+from algos.mappo import Config, Trainer
+
+
+def fingerprint() -> dict:
+    torch.set_num_threads(1)
+    cfg = Config(method="mappo", device="cpu", missions=6, particles=128, budget=1000,
+                 minibatches=2, epochs=2, lr=1e-3, chunk=256)
+    t = Trainer(cfg)
+    rows = t.train()
+    h = hashlib.sha256()
+    for module in (t.actor, t.critic):
+        for k, v in sorted(module.state_dict().items()):
+            h.update(k.encode()); h.update(v.detach().cpu().numpy().tobytes())
+    keys = ("update", "steps", "found", "crash", "time_s", "return", "kl", "clipfrac", "entropy",
+            "v_loss", "explained_variance")
+    return {"weights_sha256": h.hexdigest(), "updates": len(rows),
+            "rows": [[repr(float(r[k])) for k in keys] for r in rows]}
+
+
+if __name__ == "__main__":
+    import json
+    print(json.dumps(fingerprint(), indent=1))

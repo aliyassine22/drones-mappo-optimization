@@ -556,7 +556,7 @@ def test_compare_refuses_runs_without_a_recorded_commit(tmp_path):
 def test_compare_refuses_configs_that_differ_beyond_method_seed_device(tmp_path):
     import json
     from eval.compare import ALLOWED_CONFIG_DIFFERENCES, main
-    assert ALLOWED_CONFIG_DIFFERENCES == ("method", "seed", "device")
+    assert ALLOWED_CONFIG_DIFFERENCES == ("method", "seed", "device", "flags")
     root, scripted = _fake_root(tmp_path)
     cfg_path = root / "b5" / "seed3" / "config.json"
     cfg = json.loads(cfg_path.read_text())
@@ -571,3 +571,43 @@ def test_compare_refuses_configs_that_differ_beyond_method_seed_device(tmp_path)
     cfg_path.write_text(json.dumps({k: v for k, v in cfg.items() if k != "lr"}))   # key missing
     with pytest.raises(SystemExit, match="lr"):
         main(_compare_args(root, scripted, tmp_path / "out"))
+
+
+def test_compare_allows_only_the_flags_to_differ_for_an_increment(tmp_path):
+    import json
+    from eval.compare import main
+    root, scripted = _fake_root(tmp_path)
+    cfg_path = root / "b5" / "seed3" / "config.json"
+    cfg = json.loads(cfg_path.read_text())
+    flags = {**cfg.get("flags", {}), "reward.expected_detection": True}
+    cfg_path.write_text(json.dumps({**cfg, "flags": flags}))
+    main(_compare_args(root, scripted, tmp_path / "out"))
+    cfg_path.write_text(json.dumps({**cfg, "flags": flags, "gamma": 0.99}))
+    with pytest.raises(SystemExit, match="gamma"):
+        main(_compare_args(root, scripted, tmp_path / "out"))
+
+
+def test_parent_commit_admits_only_baseline_and_scripted_runs(tmp_path):
+    import json
+    from eval.compare import main
+    root, scripted = _fake_root(tmp_path)
+    new = "feedface" * 5
+    # Every non-baseline run moves to a new commit; the baseline (b4) and scripted stay on COMMIT.
+    for m in ("b5", "b6"):
+        for d in (root / m).iterdir():
+            (d / "manifest_train.json").write_text(json.dumps({"git_commit": new}))
+            _rewrite_eval(root, m, int(d.name[4:]), {"provenance": {"git_commit": new}})
+    with pytest.raises(SystemExit, match="different git commits"):
+        main(_compare_args(root, scripted, tmp_path / "out"))      # opt-in is required
+    main(_compare_args(root, scripted, tmp_path / "out") + ["--parent-commit", COMMIT])
+    summary = json.loads((tmp_path / "out" / "summary.json").read_text())
+    assert sorted(summary["git_commits"]) == sorted([COMMIT, new])
+    # The new-commit methods must still share one commit among themselves.
+    (root / "b6" / "seed0" / "manifest_train_2.json").write_text(json.dumps({"git_commit": "ab" * 20}))
+    with pytest.raises(SystemExit, match="different git commits"):
+        main(_compare_args(root, scripted, tmp_path / "out") + ["--parent-commit", COMMIT])
+    (root / "b6" / "seed0" / "manifest_train_2.json").unlink()
+    # A baseline run from a third commit is refused even with the opt-in.
+    (root / "b4" / "seed0" / "manifest_train_1.json").write_text(json.dumps({"git_commit": "cd" * 20}))
+    with pytest.raises(SystemExit, match="parent runs"):
+        main(_compare_args(root, scripted, tmp_path / "out") + ["--parent-commit", COMMIT])

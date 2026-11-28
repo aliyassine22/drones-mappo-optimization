@@ -1,0 +1,137 @@
+"""Run training + validation evaluation of (method, seed) pairs on Modal, one container per run.
+
+The container checks out COMMIT from a copy of the local .git (not the working tree), so the runs
+use exactly the committed code. Library versions match the EXP-001 Colab manifests (Python 3.13,
+numpy 2.4.6, scipy 1.16.3, torch 2.14.1, T4). Each run gets its own root on the volume, holding a
+queue_config.json pinned to COMMIT, so experiments.run_queue enforces the commit and refuses mixed
+settings. No two containers write the same file.
+
+    modal run cloud/modal_runs.py --exp exp002 --runs g1:0,g1:1,g1:2,g1:3
+    modal run cloud/modal_runs.py --exp exp002_pilot --runs g1:900 --stop-after 10 --no-eval
+    modal run cloud/modal_runs.py --exp exp002 --status-only
+    modal volume get drone-marl-runs <exp> <local dir>
+
+COMMIT must be committed locally (it need not be pushed). Cost rules: docs/COMPUTE.md.
+"""
+from __future__ import annotations
+
+import json
+import subprocess
+import threading
+import time
+from pathlib import Path
+
+import modal
+
+ROOT = Path(__file__).resolve().parents[1]
+REPO = "/root/repo"
+
+
+def _local_commit() -> str:
+    return subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True,
+                          text=True, check=True).stdout.strip()
+
+
+COMMIT = _local_commit() if modal.is_local() else ""
+
+image = (
+    modal.Image.debian_slim(python_version="3.13")
+    .apt_install("git", "build-essential")
+    .pip_install("numpy==2.4.6", "scipy==1.16.3", "torch==2.14.1", "gymnasium==1.4.0",
+                 "pettingzoo==1.27.0", "pybullet==3.2.7", "PyYAML")
+    .add_local_dir(str(ROOT / ".git"), f"{REPO}/.git", copy=True)
+    .run_commands(
+        f"cd {REPO} && git checkout -f {COMMIT} && git reset --hard {COMMIT}",
+        f"cd {REPO} && test \"$(git rev-parse HEAD)\" = {COMMIT}",
+        f"cd {REPO} && test -z \"$(git status --porcelain --untracked-files=no)\"",
+        f"pip install -e {REPO} --no-deps",
+    )
+    .env({"DRONE_COMMIT": COMMIT})
+)
+
+app = modal.App("drone-marl-runs", image=image)
+volume = modal.Volume.from_name("drone-marl-runs", create_if_missing=True)
+
+CORES, GIB = 4.0, 8
+PRICE_PER_S = 0.000164 + CORES * 0.0000131 + GIB * 0.00000222   # T4, docs/COMPUTE.md
+
+
+def _commit_loop(stop: threading.Event) -> None:
+    while not stop.wait(120):
+        try:
+            volume.commit()
+        except Exception as e:  # noqa: BLE001
+            print("volume commit failed (will retry):", e, flush=True)
+
+
+@app.function(gpu="T4", cpu=CORES, memory=GIB * 1024, timeout=4 * 3600,
+              volumes={"/vol": volume}, retries=modal.Retries(max_retries=2, initial_delay=10.0))
+def run_one(exp: str, method: str, seed: int, stop_after: int, do_eval: bool) -> dict:
+    import os
+    import torch
+    commit = os.environ["DRONE_COMMIT"]
+    root = Path("/vol") / exp / f"{method}_seed{seed}"
+    root.mkdir(parents=True, exist_ok=True)
+    qc = root / "queue_config.json"
+    if not qc.exists():
+        qc.write_text(json.dumps({"budget": None, "missions": None, "eval_limit": None,
+                                  "commit": commit}, indent=1), encoding="utf-8")
+    stop = threading.Event()
+    threading.Thread(target=_commit_loop, args=(stop,), daemon=True).start()
+    t0 = time.time()
+    rcs = {}
+    try:
+        if stop_after:
+            # Pilot: train only, stop after a few updates (not part of any result).
+            out = root / method / f"seed{seed}"
+            cfg = {"g1": "configs/g1_expected_detection.yaml", "b4": "configs/b4_mappo.yaml"}[method]
+            cmd = ["python", "-u", "-m", "algos.train", "--config", cfg, "--seed", str(seed),
+                   "--out", str(out), "--device", "cuda", "--stop-after-updates", str(stop_after)]
+            print("$", " ".join(cmd), flush=True)
+            rcs["train"] = subprocess.run(cmd, cwd=REPO).returncode
+        else:
+            for only in ("train",) + (("eval",) if do_eval else ()):
+                cmd = ["python", "-u", "-m", "experiments.run_queue", "--root", str(root),
+                       "--methods", method, "--seeds", str(seed), "--device", "cuda", "--only", only]
+                print("$", " ".join(cmd), flush=True)
+                rcs[only] = subprocess.run(cmd, cwd=REPO).returncode
+    finally:
+        stop.set()
+        volume.commit()
+    d = root / method / f"seed{seed}"
+    return {"exp": exp, "method": method, "seed": seed, "commit": commit,
+            "gpu": torch.cuda.get_device_name(0), "rc": rcs,
+            "minutes": round((time.time() - t0) / 60, 1), "done": (d / "done.json").exists(),
+            "evals": sorted(p.name for p in d.glob("eval_validation_*.json"))}
+
+
+@app.function(volumes={"/vol": volume}, timeout=300)
+def status(exp: str) -> str:
+    volume.reload()
+    out = []
+    for d in sorted((Path("/vol") / exp).glob("*/*/seed*")):
+        last = None
+        if (d / "log.jsonl").exists():
+            lines = [x for x in (d / "log.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()]
+            last = json.loads(lines[-1]) if lines else None
+        out.append(f"{d.relative_to(Path('/vol') / exp)}: update {last['update'] if last else 0}, "
+                   f"steps {round(last['steps']) if last else 0}, done {(d / 'done.json').exists()}, "
+                   f"evals {sorted(p.name for p in d.glob('eval_validation_*.json'))}")
+    return "\n".join(out) or "nothing yet"
+
+
+@app.local_entrypoint()
+def main(exp: str, runs: str = "", stop_after: int = 0, no_eval: bool = False,
+         status_only: bool = False):
+    if status_only:
+        print(status.remote(exp))
+        return
+    pairs = [(m, int(s)) for m, s in (x.split(":") for x in runs.split(",") if x)]
+    print(f"commit {COMMIT}; exp {exp}; runs {pairs}; stop_after {stop_after}; eval {not no_eval}")
+    start = time.time()
+    results = list(run_one.starmap([(exp, m, s, stop_after, not no_eval) for m, s in pairs]))
+    for r in results:
+        print(json.dumps(r))
+    billed = sum(r["minutes"] for r in results) * 60
+    print(f"wall {(time.time() - start) / 60:.1f} min; estimated cost about ${billed * PRICE_PER_S:.2f} "
+          "(container minutes x T4 rate, excludes image build)")

@@ -1,0 +1,4 @@
+# G1 (EXP-002): B4 plus the expected-detection reward and survival discount (guide 8).
+method: mappo
+flags:
+  reward.expected_detection: true

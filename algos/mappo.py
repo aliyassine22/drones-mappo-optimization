@@ -13,11 +13,11 @@ from torch import nn
 from algos.atomic import atomic_save
 from algos.critics import ACTIONS, Actor, CentralCritic, CounterfactualQ, LocalCritic
 from algos.gae import gae
-from algos.rewards import entropy_potential, shaping
+from algos.rewards import entropy_potential, expected_detection_terms, shaping
 from belief.particles import GLOBAL, ParticleBelief
 from belief.render import actor_obs, critic_obs, grids
 from eval.splits import assert_train_ids, sample_train_ids
-from sim.constants import DRONES, RADIOS
+from sim.constants import COST, DRONES, RADIOS
 from sim.env_core import VecSearch
 
 
@@ -62,10 +62,14 @@ class Config:
             raise ValueError(f"method must be one of {METHODS}, got {self.method!r}")
         if self.difficulty not in DIFFICULTIES:
             raise ValueError(f"difficulty must be one of {DIFFICULTIES}, got {self.difficulty!r}")
-        known = set(self.__dataclass_fields__["flags"].default_factory())
-        unknown = set(self.flags) - known
+        defaults = self.__dataclass_fields__["flags"].default_factory()
+        unknown = set(self.flags) - set(defaults)
         if unknown:
-            raise ValueError(f"unknown flags {sorted(unknown)}; known flags: {sorted(known)}")
+            raise ValueError(f"unknown flags {sorted(unknown)}; known flags: {sorted(defaults)}")
+        # A config file may set only the flags it changes; the others keep their defaults.
+        self.flags = {**defaults, **self.flags}
+        if self.flags["reward.expected_detection"] and self.method != "mappo":
+            raise ValueError("G1 (reward.expected_detection) is built on B4 (method mappo) only")
 
 
 class ValueNorm:
@@ -113,9 +117,11 @@ class Trainer:
     """One training run."""
 
     def __init__(self, cfg: Config) -> None:
-        if any(cfg.flags.values()):
-            raise NotImplementedError("increment flags are implemented from G1 on")
+        later = [k for k, v in cfg.flags.items() if v and k != "reward.expected_detection"]
+        if later:
+            raise NotImplementedError(f"flags {later} belong to increments after G1")
         self.cfg = cfg
+        self.g1 = bool(cfg.flags["reward.expected_detection"])
         self.device = torch.device(cfg.device)
         torch.manual_seed(cfg.seed)
         self.rng = np.random.default_rng(np.random.SeedSequence([cfg.seed, 31]))
@@ -126,7 +132,8 @@ class Trainer:
         self.params = params
         self.opt = torch.optim.Adam(params, lr=cfg.lr, eps=1e-5)
         self.norm = ValueNorm()
-        self.steps = 0
+        self.steps = 0            # budget steps: actual joint steps (B4) or survival-weighted (G1, D-012)
+        self.steps_simulated = 0  # joint steps actually simulated
         self.updates = 0
         self.progress = 0.0   # budget fraction used before the current rollout
 
@@ -150,11 +157,14 @@ class Trainer:
         ids = sample_train_ids(self.rng, cfg.missions)
         assert_train_ids(ids)
         radios = [cfg.radios[k] for k in self.rng.integers(0, len(cfg.radios), cfg.missions)]
-        env = VecSearch(ids, radios, difficulty=cfg.difficulty)
+        env = VecSearch(ids, radios, difficulty=cfg.difficulty,
+                        terminate_on_detection=not self.g1)
         belief = ParticleBelief(env.report, env.estimated_drift, ids, n=cfg.particles,
                                 device=self.device, difficulty=cfg.difficulty)
         data = {k: [] for k in ("obs", "state", "actions", "logp", "logits", "reward", "done",
                                 "mask", "phi")}
+        if self.g1:
+            data.update(q=[], crash=[])
         obs = env.observe()
         info_stats = {"found": 0.0, "crash": 0.0}
         while env.active.any():
@@ -165,6 +175,12 @@ class Trainer:
             action, logp, logits = self.act(a_obs)
             running = env.active.copy()
             obs, reward, done, info = env.step(action.cpu().numpy())
+            if self.g1:
+                # q_t from the global weights before this step's miss update (guide 8, G1).
+                q = belief.detection_probability(info["scans"], info["positions"], env.t)
+                crash = torch.as_tensor(info["crash"], device=self.device)
+                data["q"].append(torch.where(crash, torch.zeros_like(q), q).to(torch.float32))
+                data["crash"].append(crash.float())
             belief.update(info, env.t)
             data["obs"].append(a_obs)
             data["state"].append(c_obs)
@@ -178,6 +194,14 @@ class Trainer:
         info_stats["crash"] = float(env.crashed.mean())
         info_stats["time_s"] = float(env.time.mean() * 0.5)
         info_stats["return"] = float(env.returns.mean())
+        if self.g1:
+            q, crash = torch.stack(data["q"]), torch.stack(data["crash"])
+            mask = torch.stack(data["mask"])
+            terms = expected_detection_terms(q, crash, mask, cfg.gamma, COST)
+            # Expected (survival-weighted) return of the G1 reward; env.returns would count
+            # repeated detections because the rollout does not stop on detection.
+            info_stats["return"] = float((terms["survival"] * terms["reward"]).sum(0).mean())
+            info_stats["q_mean"] = float((q * mask).sum() / mask.sum())
         info_stats["resamples"] = len(belief.resample_log)
         phi_end = entropy_potential(grids(belief, env.t)[:, GLOBAL])
         stacked = {k: torch.stack(v) for k, v in data.items()}
@@ -191,11 +215,17 @@ class Trainer:
         T, M = r.mask.shape
         reward = r.reward
         done_after = r.done
+        discount = torch.full_like(reward, cfg.gamma)
+        r.weight = None
+        if self.g1:
+            # r~ = q - c (crash: -c - 1), discount gamma (1 - q); done = crash or timeout only.
+            terms = expected_detection_terms(r.q, r.crash, r.mask, cfg.gamma, COST)
+            reward, discount = terms["reward"], terms["discount"]
+            r.weight = terms["survival"]            # D-011: survival weight of each step
         if cfg.method == "shaping":
             phi_next = torch.cat([r.phi[1:], r.phi_end[None]])
             f = shaping(r.phi, phi_next, done_after, cfg.gamma, cfg.shaping_mask_terminal)
             reward = reward + cfg.shaping_coef * f * r.mask
-        discount = torch.full_like(reward, cfg.gamma)
         if cfg.method in ("mappo", "shaping"):
             v = self.norm.denorm(self._chunked(self.critic, r.state.flatten(0, 1)).view(T, M))
             adv, ret = gae(reward, torch.cat([v, torch.zeros_like(v[:1])]), discount, done_after,
@@ -243,8 +273,18 @@ class Trainer:
         idx_all = alive.nonzero().squeeze(-1)
         adv = r.adv.flatten(0, 1)[idx_all]                          # (N, D)
         adv_stats = (float(adv.mean()), float(adv.std(unbiased=False)))
-        # Advantage normalization over the whole rollout batch, once per rollout (OQ-2).
-        adv = (adv - adv.mean()) / (adv.std(unbiased=False) + 1e-8)
+        w = None
+        if getattr(r, "weight", None) is not None:
+            # D-011: survival weights, normalised to mean 1 over the steps taken; the advantage
+            # normalisation uses the same weights.
+            w = r.weight.flatten()[idx_all]
+            w = w / w.mean()
+            wm = (w[:, None] * adv).sum() / (w.sum() * adv.shape[1])
+            wv = (w[:, None] * (adv - wm) ** 2).sum() / (w.sum() * adv.shape[1])
+            adv = (adv - wm) / (wv.sqrt() + 1e-8)
+        else:
+            # Advantage normalization over the whole rollout batch, once per rollout (OQ-2).
+            adv = (adv - adv.mean()) / (adv.std(unbiased=False) + 1e-8)
         per_drone = r.ret.dim() == 3
         ret = r.ret.flatten(0, 1)[idx_all]
         self.norm.update(ret)
@@ -273,11 +313,18 @@ class Trainer:
                     entropy = dist.entropy()
                     # Sums over drones and steps, divided by the size of the whole minibatch.
                     denom = total * DRONES
-                    pi_loss = -surr.sum() / denom
-                    ent = entropy.sum() / denom
+                    if w is None:
+                        pi_loss = -surr.sum() / denom
+                        ent = entropy.sum() / denom
+                    else:
+                        pi_loss = -(w[part, None] * surr).sum() / denom
+                        ent = (w[part, None] * entropy).sum() / denom
                     if cfg.method in ("mappo", "shaping"):
                         v = self.critic(state[where])
-                        v_loss = ((v - ret_n[part]) ** 2).sum() / total
+                        if w is None:
+                            v_loss = ((v - ret_n[part]) ** 2).sum() / total
+                        else:
+                            v_loss = (w[part] * (v - ret_n[part]) ** 2).sum() / total
                     elif cfg.method == "ippo":
                         v = self.critic(obs[where])
                         v_loss = ((v - ret_n[part]) ** 2).sum() / denom
@@ -329,10 +376,19 @@ class Trainer:
             self.progress = self.steps / self.cfg.budget
             r = self.collect()
             t1 = time.perf_counter()
-            self.steps += int(r.mask.sum())
+            simulated = int(r.mask.sum())
+            self.steps_simulated += simulated
+            if self.g1:
+                # D-012: the budget counts survival-weighted steps (expected steps under real
+                # termination), kept as a float so no fraction is lost between rollouts.
+                self.steps += float((expected_detection_terms(
+                    r.q, r.crash, r.mask, self.cfg.gamma, COST)["survival"] * r.mask).sum())
+            else:
+                self.steps += simulated
             self.targets(r)
             d = self.update(r)
             row = {"update": self.updates, "steps": self.steps, **r.stats, **d,
+                   **({"steps_simulated": self.steps_simulated} if self.g1 else {}),
                    "t_rollout": t1 - t0, "t_update": time.perf_counter() - t1}
             rows.append(row)
             if callback is not None:
@@ -348,6 +404,7 @@ class Trainer:
         state = {"cfg": asdict(self.cfg), "actor": self.actor.state_dict(),
                  "critic": self.critic.state_dict(), "opt": self.opt.state_dict(),
                  "norm": self.norm.state(), "steps": self.steps, "updates": self.updates,
+                 "steps_simulated": self.steps_simulated,
                  "progress": self.progress,
                  "rng": self.rng.bit_generator.state, "torch_rng": torch.get_rng_state()}
         if self.device.type == "cuda":
@@ -361,6 +418,7 @@ class Trainer:
         self.opt.load_state_dict(s["opt"])
         self.norm.load(s["norm"])
         self.steps, self.updates = s["steps"], s["updates"]
+        self.steps_simulated = s.get("steps_simulated", self.steps)
         self.progress = s.get("progress", self.steps / self.cfg.budget)
         self.rng.bit_generator.state = s["rng"]
         torch.set_rng_state(s["torch_rng"].cpu())

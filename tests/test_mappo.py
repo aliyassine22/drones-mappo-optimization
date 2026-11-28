@@ -270,10 +270,10 @@ def test_resume_continues_the_same_run(tmp_path):
     assert all(torch.allclose(a, b, atol=1e-6) for a, b in zip(full.params, resumed.params))
 
 
-def test_increment_flags_are_off_by_default_and_not_yet_implemented():
+def test_increment_flags_are_off_by_default_and_later_ones_not_yet_implemented():
     assert not any(Config().flags.values())
     with pytest.raises(NotImplementedError):
-        Trainer(Config(flags={"reward.expected_detection": True}, device="cpu"))
+        Trainer(Config(flags={"credit.individual": True}, device="cpu"))
 
 
 # ---- evaluation policy -------------------------------------------------------------------
