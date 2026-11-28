@@ -1,6 +1,6 @@
 # Status
 
-**Current (2026-11-27):** the user lifted the hold for EXP-001 only (B4–B7, 5 seeds, standard task, on Colab; docs/DECISIONS.md D-001 to D-005; setting E). Pre-run check PASS WITH NOTES (docs/qa/QA-phase4-exp001-prerun-2026-11-27-r2.md). **Waiting for user:** launch notebooks/02_train_baselines.ipynb on Colab (SMOKE=True first, then full). Hard task, 5e6 check and test splits are not part of this round.
+**Current (2026-11-28):** EXP-001 finished on seeds 0–3 (D-008: Colab quota ran out during B6 seed 4; the user chose 4 seeds). B4–B7 cannot be told apart (no gain claim vs B4); all are about greedy level (≈ 22 s capped time), far behind CEM (≈ 14 s). Gate 4 diagnostics pass for all 16 runs. **Gate 4 (standard task) awaiting QA.** Next: G1 on the standard task (D-009). Owed: hard-task baselines, 5e6 check, B6/B7 seed 4.
 
 | Phase / increment | State | Gate | QA verdict | Date | Record |
 |---|---|---|---|---|---|
@@ -8,7 +8,8 @@
 | Phase 1 audit of old repo | PASS | Gate 1 | PASS WITH NOTES (docs/qa/QA-phase1-2026-11-24-r3.md; earlier FAIL: docs/qa/QA-phase1-2026-11-24.md, docs/qa/QA-phase1-2026-11-24-r2.md) | 2026-11-24 | docs/AUDIT.md |
 | Phase 2 environment | PASS | Gate 2 | PASS WITH NOTES (docs/qa/QA-phase2-2026-11-24-r2.md; earlier FAIL: docs/qa/QA-phase2-2026-11-24.md) | 2026-11-24 | sim/, baselines/scripted.py, tests/ |
 | Phase 3 beliefs | PASS | Gate 3 | PASS WITH NOTES (docs/qa/QA-phase3-2026-11-24.md) | 2026-11-24 | belief/, tests/test_belief.py, tests/test_observation_content.py |
-| Phase 4 baselines | in progress | Gate 4 | — | 2026-11-24 | baselines/, algos/, eval/ |
+| Phase 4 baselines, standard task (EXP-001) | awaiting QA | Gate 4 | — | 2026-11-28 | experiments/EXP-001-baselines-standard.md, results/exp001/ |
+| Phase 4 baselines, hard task | not started (owed, D-009) | Gate 4 part 2 | — | — | — |
 | Phase 4 EXP-001 pre-run readiness | PASS | pre-run check | PASS WITH NOTES (docs/qa/QA-phase4-exp001-prerun-2026-11-27-r2.md; earlier FAIL: docs/qa/QA-phase4-exp001-prerun-2026-11-27.md) | 2026-11-27 | experiments/EXP-001-baselines-standard.md, runs/smoke_e2e |
 
 ## Session log
@@ -115,3 +116,9 @@
 ### 2026-11-27 — Pre-run QA
 - **Result:** attempt 1 FAIL (token written to .git on Colab; no code pin), fixed in d53902e, 3b11ef0, b5b9b37, f4bf5c9; attempt 2 PASS WITH NOTES. 240 tests pass; QA caught 20/20 mutants.
 - **Next:** user runs notebook 02 on Colab, SMOKE=True first (live check of GitHub auth), then the full queue into the Drive root `exp001`. Any later code commit needs a new Drive root.
+
+### 2026-11-28 — EXP-001 results
+- **Run:** 18 Colab runs finished (B4/B5 seeds 0–4, B6/B7 seeds 0–3); Colab GPU quota ran out during B6 seed 4. Two Modal launches of the missing runs were stopped by the user (account switch, then the 4-seed decision); no result from them is used.
+- **Changed:** D-008 (seeds 0–3), D-009 (Gate 4 for the standard task first); EXP-001 Results, Interpretation, Decision; `results/exp001/` (comparison tables for sampled and mode actions); `cloud/modal_exp001.py` (Modal runner that checks out the pinned commit; not used for any result).
+- **Result:** B4 22.37 ± 1.31 s, B5 22.55, B6 23.10, B7 22.20; no difference vs B4 has an interval excluding zero. CEM 14.0–14.9 s. All Gate 4 diagnostics pass.
+- **Next:** Gate 4 QA; on PASS, G1 (expected-detection reward) on branch feat/g1-expected-detection with B4 as parent.
