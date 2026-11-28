@@ -52,10 +52,42 @@ Modal T4, commit f46f996, `w_I = 1.0`, seed 900, 10 updates (1.9 min, about $0.0
 - Training-rollout capped time at update 10: 23.9 s (G1's pilot on the same seed: 26.3 s). Descriptive only.
 
 ## Results
-(to be filled)
+G2 runs: Modal T4, commit 5f32837 (training and evaluation), seeds 0–3 for each `w_I`, 251–259 updates, 2.0e6 survival-weighted steps, about 59 min wall time for all 8 in parallel, about $5.68. Parent G1: EXP-002 runs (commit 515a5b0). Scripted references: EXP-001 (b3bd823). Compared with `--parent-commit 515a5b0 b3bd823`; both have golden fingerprints, and the compare tool checks each label's flags and `credit_w_individual`. Tables: `results/exp003/`. Evaluation ledger: 32 entries (start and finish records of the 16 evaluations), all validation.
+
+**Primary (sampled), mean ± SD over 4 seeds**
+
+| method | capped time (s) | detection | duplicate rate | coverage |
+|---|---|---|---|---|
+| G1 (parent) | 13.05 ± 0.11 | 0.957 ± 0.003 | 0.033 | 22.3 |
+| G2, w_I = 0.5 | 12.96 ± 0.18 | 0.958 ± 0.005 | 0.038 | 21.7 |
+| G2, w_I = 1.0 | 13.37 ± 0.28 | 0.954 ± 0.003 | 0.050 | 21.8 |
+
+**G2 − G1 (two-level bootstrap):**
+- w_I = 0.5: capped time −0.09 s [−0.63, 0.45], 3/4 seeds; detection +0.001 [−0.007, 0.009], 2/4.
+- w_I = 1.0: +0.32 s [−0.26, 0.91], 0/4; detection −0.003 [−0.010, 0.005], 1/4.
+- **No gain claim for either value.**
+
+**Mode (secondary):** G1 13.13 ± 0.12; w_I = 0.5 13.10 ± 0.11 (−0.04 [−0.56, 0.48], 3/4); w_I = 1.0 13.34 ± 0.09 (+0.21 [−0.36, 0.76], 0/4).
+
+**Duplicate-scan rate (the guide's G2 measure):** it rose rather than fell (G1 0.033; w_I = 0.5 0.038; w_I = 1.0 0.050), and coverage fell slightly (22.3 → 21.7/21.8). Crash 0 for all methods.
+
+**Learning speed (training rollouts):** G2 reaches B1's detection rate (0.811, 10-update moving average) after 21–25 updates (w_I = 0.5) and 23–27 (w_I = 1.0), against 25–29 for G1. Training capped time at update 25 is 18.4–19.7 s vs 20.3–21.5 s for G1. Final training levels are similar (13.4–14.6 vs 13.6–13.8 s). Learning curves: `results/exp003/learning_curves.md`.
+
+**PPO diagnostics:** mean KL 0.0042–0.0047, clip fraction 0.051–0.059, explained variance 0.98 at the end, entropy 2.19 → 0.35–0.39. Gate failures: none.
 
 ## Deviations
 (none yet)
 
-## Interpretation / Decision / QA
-(to be filled)
+## Interpretation
+1. **No measurable gain from individual difference credit on top of G1** at 2e6 survival-weighted joint steps. The intervals exclude effects larger than about 0.6 s in either direction for w_I = 0.5. G1 is already at 13.05 s with a duplicate rate of 0.033, so there is little blind-credit inefficiency left for G2 to remove on the standard task.
+2. **The hypothesised mechanism did not appear.** Duplicate scans increased slightly with w_I. A plausible reason (untested): `D_i` splits credit on overlapping scans but still rewards each overlapping scan. Also, the expected-detection team reward in G1 already penalises redundant scans, because a redundant scan adds little to `q_t`.
+3. G2 learns somewhat faster early in training (about 4 updates sooner to B1's detection level), which is consistent with sharper per-drone credit. The final policies are statistically indistinguishable. Exploratory.
+4. Limitations: 4 seeds; standard task only (the benefit of individual credit might appear on the hard task or with more drones); one critic design (V(s, i)).
+
+## Decision (pre-registered rule)
+- Neither w_I meets the primary claim.
+- w_I = 0.5 is better in mean with 3/4 seeds and no regression in detection or crash, so **G2 is inconclusive** by the rule. w_I = 1.0 points the wrong way (0/4).
+- By the rule, the inconclusive result is reported and **the user is asked before G3 is stacked on it**. Recommendation: **do not stack G2**. G3 builds on G1, since G2 adds complexity (per-drone critic) with no measured benefit. G2 stays recorded as a null result.
+
+## QA
+(pending)

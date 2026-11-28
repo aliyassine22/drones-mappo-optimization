@@ -1,6 +1,6 @@
 # Status
 
-**Current (2026-11-28):** G1 **PASS WITH NOTES** (attempt 2): 13.05 ± 0.11 s, detection 0.957 vs B4 22.37 s / 0.749. G1 is the parent for G2. Now: G2 (individual difference credit), sweep w_I = 0.5 and 1.0, critic with drone ID (D-014, D-015), budget $25 (D-013). Before the G2 comparison: compare.py label-to-flags map and golden-backed --parent-commit. Owed: gradient-variance proxy, hard-task baselines (before G3/G5), 5e6 check, B6/B7 seed 4 (before G2 vs B7), ledger merge before any test split.
+**Current (2026-11-28):** **Waiting for user: G2 (EXP-003) is inconclusive.** No gain vs G1 (w_I = 0.5: −0.09 s [−0.63, 0.45], 3/4; w_I = 1.0: +0.32 s, 0/4); the duplicate rate rose. By the pre-registered rule the user decides whether G3 stacks on G2 or on G1 (recommendation: on G1). G1 PASS: 13.05 s / 0.957 vs B4 22.37 s / 0.749. Paper draft in paper/ (IEEE, multi-agent). Owed: gradient-variance proxy, hard-task baselines (before G3/G5), 5e6 check, B6/B7 seed 4.
 
 | Phase / increment | State | Gate | QA verdict | Date | Record |
 |---|---|---|---|---|---|
@@ -11,6 +11,7 @@
 | Phase 4 baselines, standard task (EXP-001) | PASS | Gate 4 | PASS WITH NOTES, attempt 2 (docs/qa/QA-phase4-gate4-standard-2026-11-28-r2.md; earlier FAIL: docs/qa/QA-phase4-gate4-standard-2026-11-28.md) | 2026-11-28 | experiments/EXP-001-baselines-standard.md, results/exp001/ |
 | Phase 4 baselines, hard task | not started (owed, D-009) | Gate 4 part 2 | — | — | — |
 | Phase 5 G1 expected-detection reward (EXP-002) | PASS | G1 gate | PASS WITH NOTES, attempt 2 (docs/qa/QA-G1-2026-11-28-r2.md; earlier FAIL: docs/qa/QA-G1-2026-11-28.md) | 2026-11-28 | experiments/EXP-002-g1-expected-detection.md, results/exp002/ |
+| Phase 5 G2 individual difference credit (EXP-003) | inconclusive, waiting for user | G2 gate | — | 2026-11-28 | experiments/EXP-003-g2-individual-credit.md, results/exp003/ |
 | Phase 4 EXP-001 pre-run readiness | PASS | pre-run check | PASS WITH NOTES (docs/qa/QA-phase4-exp001-prerun-2026-11-27-r2.md; earlier FAIL: docs/qa/QA-phase4-exp001-prerun-2026-11-27.md) | 2026-11-27 | experiments/EXP-001-baselines-standard.md, runs/smoke_e2e |
 
 ## Session log
