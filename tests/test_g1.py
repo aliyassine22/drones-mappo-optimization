@@ -168,3 +168,20 @@ def test_g1_checkpoint_resume_keeps_both_step_counters(tmp_path):
     u = Trainer(small(flags=G1, budget=400))
     u.load(tmp_path / "c.pt")
     assert u.steps == t.steps and u.steps_simulated == t.steps_simulated
+
+
+def test_train_cli_runs_g1_config_end_to_end(tmp_path, capsys):
+    """The real G1 config through algos.train: float budget steps, resume, done.json."""
+    from algos import train
+    out = tmp_path / "g1"
+    args = ["--config", "configs/g1_expected_detection.yaml", "--seed", "1", "--out", str(out),
+            "--missions", "4", "--device", "cpu", "--budget", "500"]
+    train.main(args + ["--stop-after-updates", "1"])
+    train.main(args)
+    done = json.loads((out / "done.json").read_text())
+    assert done["steps"] >= 500
+    rows = [json.loads(x) for x in (out / "log.jsonl").read_text().splitlines()]
+    assert all("steps_simulated" in r and r["steps_simulated"] > r["steps"] for r in rows)
+    cfg = json.loads((out / "config.json").read_text())
+    assert cfg["flags"]["reward.expected_detection"] is True
+    assert "DONE" in capsys.readouterr().out

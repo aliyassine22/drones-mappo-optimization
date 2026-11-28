@@ -136,7 +136,7 @@ def main(argv=None) -> None:
     def callback(t, row):
         log.write(json.dumps(row) + "\n")
         log.flush()
-        print(f"u{row['update']:4d} steps {row['steps']:8d} found {row['found']:.3f} "
+        print(f"u{row['update']:4d} steps {round(row['steps']):8d} found {row['found']:.3f} "
               f"crash {row['crash']:.3f} time {row['time_s']:5.1f} ret {row['return']:+.3f} "
               f"kl {row['kl']:.4f} clip {row['clipfrac']:.3f} ent {row['entropy']:.3f} "
               f"ev {row['explained_variance']:+.2f} ({row['t_rollout']:.1f}+{row['t_update']:.1f} s)",
