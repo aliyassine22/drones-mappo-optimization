@@ -1,6 +1,6 @@
 # Status
 
-**Current (2026-11-28):** Gate 4 (standard task) **PASS WITH NOTES** (attempt 2). B4 is the parent for G1 at 2e6 joint steps, seeds 0–3 (D-010), with survival-weighted losses (D-011). Now: G1 (expected-detection reward) on branch feat/g1-expected-detection. Owed: hard-task baselines (before G3/G5), 5e6 check, B6/B7 seed 4 (before G2 vs B7).
+**Current (2026-11-28):** G1 (EXP-002) finished: **13.05 ± 0.11 s, detection 0.957 vs B4 22.37 s / 0.749** (−9.33 s [−10.52, −7.93], 4/4 seeds; compute-matched snapshot −8.1 s). Decision: keep. **G1 awaiting QA.** Next: G2 (individual difference credit) with G1 as parent. Owed: gradient-variance proxy (needs B4 final.pt from Drive), hard-task baselines (before G3/G5), 5e6 check, B6/B7 seed 4 (before G2 vs B7).
 
 | Phase / increment | State | Gate | QA verdict | Date | Record |
 |---|---|---|---|---|---|
@@ -10,6 +10,7 @@
 | Phase 3 beliefs | PASS | Gate 3 | PASS WITH NOTES (docs/qa/QA-phase3-2026-11-24.md) | 2026-11-24 | belief/, tests/test_belief.py, tests/test_observation_content.py |
 | Phase 4 baselines, standard task (EXP-001) | PASS | Gate 4 | PASS WITH NOTES, attempt 2 (docs/qa/QA-phase4-gate4-standard-2026-11-28-r2.md; earlier FAIL: docs/qa/QA-phase4-gate4-standard-2026-11-28.md) | 2026-11-28 | experiments/EXP-001-baselines-standard.md, results/exp001/ |
 | Phase 4 baselines, hard task | not started (owed, D-009) | Gate 4 part 2 | — | — | — |
+| Phase 5 G1 expected-detection reward (EXP-002) | awaiting QA | G1 gate | — | 2026-11-28 | experiments/EXP-002-g1-expected-detection.md, results/exp002/ |
 | Phase 4 EXP-001 pre-run readiness | PASS | pre-run check | PASS WITH NOTES (docs/qa/QA-phase4-exp001-prerun-2026-11-27-r2.md; earlier FAIL: docs/qa/QA-phase4-exp001-prerun-2026-11-27.md) | 2026-11-27 | experiments/EXP-001-baselines-standard.md, runs/smoke_e2e |
 
 ## Session log
@@ -122,3 +123,9 @@
 - **Changed:** D-008 (seeds 0–3), D-009 (Gate 4 for the standard task first); EXP-001 Results, Interpretation, Decision; `results/exp001/` (comparison tables for sampled and mode actions); `cloud/modal_exp001.py` (Modal runner that checks out the pinned commit; not used for any result).
 - **Result:** B4 22.37 ± 1.31 s, B5 22.55, B6 23.10, B7 22.20; no difference vs B4 has an interval excluding zero. CEM 14.0–14.9 s. All Gate 4 diagnostics pass.
 - **Next:** Gate 4 QA; on PASS, G1 (expected-detection reward) on branch feat/g1-expected-detection with B4 as parent.
+
+### 2026-11-28 — G1 (EXP-002)
+- **Changed:** branch feat/g1-expected-detection. Flag `reward.expected_detection` (env `terminate_on_detection`, `expected_detection_terms`, survival-weighted losses D-011, survival-weighted budget D-012). Compare allows `flags` to differ and `--parent-commit`. Tests: flag-off B4 bit-identity (golden from b3bd823), terms, 5-step GAE, env, calibration, weights, budget, CLI.
+- **Run:** pilot (seed 900, 10 updates); full seeds 0–3 on Modal T4 (about $2.49); compute-matched snapshot evaluation at update 70.
+- **Result:** G1 13.05 s / 0.957 vs B4 22.37 s / 0.749; claim holds; keep.
+- **Next:** G1 QA; then G2.

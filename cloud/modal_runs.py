@@ -32,7 +32,9 @@ def _local_commit() -> str:
                           text=True, check=True).stdout.strip()
 
 
-COMMIT = _local_commit() if modal.is_local() else ""
+# DRONE_COMMIT overrides HEAD (e.g. to evaluate snapshots of runs made at an earlier commit).
+import os as _os
+COMMIT = (_os.environ.get("DRONE_COMMIT") or _local_commit()) if modal.is_local() else ""
 
 image = (
     modal.Image.debian_slim(python_version="3.13")
@@ -105,6 +107,29 @@ def run_one(exp: str, method: str, seed: int, stop_after: int, do_eval: bool) ->
             "evals": sorted(p.name for p in d.glob("eval_validation_*.json"))}
 
 
+@app.function(gpu="T4", cpu=CORES, memory=GIB * 1024, timeout=3600, volumes={"/vol": volume})
+def eval_snapshot(exp: str, method: str, seed: int, snapshot: str, out_exp: str) -> dict:
+    """Validation evaluation (sampled) of a training snapshot, in a separate copy of the run
+    directory so the final evaluation files are never overwritten. Exploratory analysis."""
+    import os
+    import shutil
+    volume.reload()
+    src = Path("/vol") / exp / f"{method}_seed{seed}" / method / f"seed{seed}"
+    dst = Path("/vol") / out_exp / method / f"seed{seed}"
+    dst.mkdir(parents=True, exist_ok=True)
+    for name in ("config.json", "manifest_train.json", "log.jsonl"):
+        shutil.copyfile(src / name, dst / name)
+    shutil.copyfile(src / "snapshots" / f"{snapshot}.pt", dst / f"{snapshot}.pt")
+    env = {**os.environ, "DRONE_EVAL_LEDGER": str(Path("/vol") / out_exp / "eval_ledger.jsonl")}
+    cmd = ["python", "-u", "-m", "eval.rl_eval", str(dst), "--split", "validation", "--actions",
+           "sampled", "--checkpoint", str(dst / f"{snapshot}.pt"), "--device", "cuda"]
+    print("$", " ".join(cmd), flush=True)
+    rc = subprocess.run(cmd, cwd=REPO, env=env).returncode
+    volume.commit()
+    return {"method": method, "seed": seed, "snapshot": snapshot, "rc": rc,
+            "commit": os.environ["DRONE_COMMIT"]}
+
+
 @app.function(volumes={"/vol": volume}, timeout=300)
 def status(exp: str) -> str:
     volume.reload()
@@ -122,9 +147,15 @@ def status(exp: str) -> str:
 
 @app.local_entrypoint()
 def main(exp: str, runs: str = "", stop_after: int = 0, no_eval: bool = False,
-         status_only: bool = False):
+         status_only: bool = False, snapshot: str = "", out_exp: str = ""):
     if status_only:
         print(status.remote(exp))
+        return
+    if snapshot:
+        pairs = [(m, int(s)) for m, s in (x.split(":") for x in runs.split(",") if x)]
+        print(f"commit {COMMIT}; snapshot {snapshot} of {pairs} from {exp} -> {out_exp}")
+        for r in eval_snapshot.starmap([(exp, m, s, snapshot, out_exp) for m, s in pairs]):
+            print(json.dumps(r))
         return
     pairs = [(m, int(s)) for m, s in (x.split(":") for x in runs.split(",") if x)]
     print(f"commit {COMMIT}; exp {exp}; runs {pairs}; stop_after {stop_after}; eval {not no_eval}")

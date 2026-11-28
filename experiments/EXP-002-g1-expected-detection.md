@@ -50,10 +50,46 @@ Modal T4, commit f073a1e, seed 900, 10 updates (1.7 min, about $0.02). A first a
 - Training-rollout detection rose from 0.22 to 0.73 in 10 updates. Descriptive only, on a non-reporting seed.
 
 ## Results
-(to be filled)
+G1 runs: Modal T4, commit 515a5b0 (training and evaluation), seeds 0–3, 247–250 updates, 2.0e6 survival-weighted steps (6.32–6.39e6 simulated), 44 min per run, about $2.49 in total. Parent B4: the EXP-001 runs (commit b3bd823, Colab T4). Both are evaluated on the validation split (1000 missions × 5 radios), batch 100, CUDA, with the same evaluation code. The comparison is run with `--parent-commit b3bd823` (flag-off bit-identity test, `tests/test_g1.py`). Tables: `results/exp002/`. Evaluation ledger: 18 entries, all validation.
+
+**Primary (sampled actions), mean ± SD over 4 seeds**
+
+| method | capped time (s) | detection | crash | duplicate rate | coverage |
+|---|---|---|---|---|---|
+| B4 | 22.37 ± 1.31 | 0.749 ± 0.025 | 0.004 | 0.193 | 18.3 |
+| **G1** | **13.05 ± 0.11** | **0.957 ± 0.003** | 0.000 | 0.033 | 22.3 |
+| B3 CEM lookahead (scripted) | 14.01 | 0.949 | 0 | 0.016 | 22.0 |
+
+**G1 − B4 (two-level bootstrap, 10,000 resamples):** capped time −9.33 s [−10.52, −7.93], 4/4 seeds; detection +0.208 [0.180, 0.234], 4/4. **Gain claim on both** by the pre-registered rule.
+
+**Mode actions (secondary):** G1 13.13 ± 0.12 s vs B4 24.74 ± 2.12 s, −11.61 [−13.31, −9.47], 4/4. Detection 0.956 vs 0.672. Under G1, sampled and mode differ by only 0.08 s (B4: 2.4 s).
+
+**Compute-matched check (exploratory, added after the main result).** The G1 snapshot at update 70 (1.79e6 *simulated* steps, less than B4's 2.0e6, and 70 updates vs B4's 148–157) was evaluated the same way (sampled; `results/exp002/table_sampled_u0070_compute_matched.md`): 14.27 ± 0.38 s, detection 0.932 ± 0.007. Against B4: −8.10 [−9.33, −6.71], 4/4. The gain therefore does not come from G1's extra simulation or extra updates.
+
+**Learning speed (training rollouts, pre-registered measure):** G1 reaches B1's validation detection rate (0.811) as a 10-update moving average after 25–29 updates (0.34–0.39e6 survival-weighted, 0.64–0.74e6 simulated steps). B4 never reaches it in 2e6 steps (final 0.72–0.76). Learning curves: `results/exp002/learning_curves.md`. G1's last-50-update slope is −0.24 to +0.33 s per 100 updates, so it has plateaued. B4 is still falling at −2.3 to −3.5.
+
+**Per radio (exploratory, sampled):** G1 12.86–13.05 s on the four links, 13.53 s with the radio off (+0.6 s). B4 loses about +0.5 s with the radio off.
+
+**Exploratory, not pre-registered: G1 vs the CEM planners** (mission-level bootstrap, G1 averaged over seeds; ignores seed variance, which is small for G1, SD 0.11 s): vs B3 lookahead −0.96 s [−1.53, −0.40]; vs B3 transit −1.03 [−1.65, −0.41]; vs B3 miss-likelihood −1.88 [−2.55, −1.21].
+
+**PPO diagnostics (all 4 runs, from `eval.compare`):** mean approx-KL 0.0041–0.0046. Clip fraction 0.051–0.057 (55–63% of updates in band; out-of-band updates are below 0.05, mostly late, when the learning rate decays). Explained variance rises from 0.28–0.69 (first 10 updates) to 0.99 (last 10). Entropy 2.19 → 0.40–0.42, no collapse before half of training. No NaNs. Gate failures: none.
+
+**Gradient-variance proxy: not measured yet.** `experiments/grad_variance.py` needs B4's `final.pt` (19.8 MB per run). That is above the Drive connector's 10 MB limit, so the files are not available locally. It is descriptive only and no decision depends on it. Owed.
 
 ## Deviations
-(none yet)
+1. Gradient-variance measurement point changed to `final.pt` before any run (snapshots hold only the actor); then not yet measured, because B4's checkpoints are not available locally (see Results). Owed.
+2. The compute-matched snapshot evaluation (update 70) and the G1-vs-CEM bootstrap were added after the main result, as exploratory checks. They are labelled as such and change no pre-registered conclusion.
+3. `cloud/modal_runs.py` gained a snapshot-evaluation function (committed after 515a5b0). The evaluated code is still 515a5b0 (`DRONE_COMMIT` pin), and the evaluation code itself is unchanged.
 
-## Interpretation / Decision / QA
-(to be filled)
+## Interpretation
+1. **G1 is a large, robust gain at 2e6 joint steps:** 9.3 s faster than B4 (about 42%), and detection 0.957 vs 0.749. All four seeds agree, and G1's seed spread (SD 0.11 s) is about 12 times smaller than B4's (1.31 s). The gain survives matching the simulation budget (update 70: −8.1 s).
+2. **The mechanism is consistent with the hypothesis.** The critic fits the expected-detection return almost perfectly (explained variance 0.99 vs about 0.5 for B4), so advantages carry far less coin-flip noise. G1 learns much faster per update and plateaus within the budget, whereas B4 is still improving. The direct gradient-variance measurement is still owed, so "lower variance" is inferred, not measured.
+3. **"Same optimal policy, better learning" fits the data, but the run does not prove it.** B4 is not converged, so the claim is "G1 learns a much better policy within the same budget". Whether B4 would eventually match G1 is the 5e6-step question (owed).
+4. G1's learned policy matches or slightly beats the scripted CEM planners (exploratory). Communication still matters little on the standard task (+0.6 s with the radio off), so the hard task is needed before G3/G5.
+5. Limitations: 4 seeds. Different hardware and session for the parent (Colab T4) and G1 (Modal T4), with the same GPU model and the same evaluation code and settings. The parent runs come from an earlier commit, justified by the bit-identity test.
+
+## Decision
+**Keep G1.** The pre-registered primary claim holds (capped time and detection, sampled, 4/4 seeds, interval far from zero). G1 becomes the parent configuration for G2 (`reward.expected_detection: true`), with reference 13.05 ± 0.11 s and 0.957 detection (validation, sampled, seeds 0–3, at 2e6 survival-weighted joint steps). Owed before the final paper table: the gradient-variance proxy, and the 5e6-step B4 check (now also needed to say whether B4 eventually catches up).
+
+## QA
+(awaiting review)
