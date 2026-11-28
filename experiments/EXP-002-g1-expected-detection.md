@@ -42,6 +42,13 @@ Setting E, `configs/base.yaml`; standard task; training radios uniform; seeds 0,
 - KL ≥ 0.03, NaNs, entropy below 0.1 before half of training: investigate before reporting.
 - The flag-off regression test failing: no G1 result is reported.
 
+## Pilot (not part of the result)
+Modal T4, commit f073a1e, seed 900, 10 updates (1.7 min, about $0.02). A first attempt at ffe9a87 crashed at the first log line: `algos/train.py` printed the now-float step count with an integer format. Fixed in f073a1e, with a G1 train-CLI test.
+- PPO diagnostics: approx-KL 0.004–0.008, clip fraction 0.017–0.094 (in band from update 3), entropy 2.19 → 1.91 (smooth), explained variance 0.46 → 0.89.
+- Budget accounting: about 22,400 survival-weighted steps in update 1, falling to about 13,450 by update 10 as detections become likely, against about 25,000 simulated. The run will have a similar number of updates to B4 (D-012).
+- Time per update: 2.6 s rollout + 6.6 s update on T4.
+- Training-rollout detection rose from 0.22 to 0.73 in 10 updates. Descriptive only, on a non-reporting seed.
+
 ## Results
 (to be filled)
 
