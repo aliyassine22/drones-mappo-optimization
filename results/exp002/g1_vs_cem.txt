@@ -1,0 +1,3 @@
+b3_transit: G1 - CEM = -1.027 s [-1.652, -0.410] (missions 1000)
+b3_lookahead: G1 - CEM = -0.964 s [-1.526, -0.403] (missions 1000)
+b3_miss_likelihood: G1 - CEM = -1.882 s [-2.550, -1.210] (missions 1000)

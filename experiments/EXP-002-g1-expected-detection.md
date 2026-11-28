@@ -12,7 +12,7 @@ Replacing the sampled detection reward with its expectation under the exact glob
   - `q_t = Σ_p w*_p [1 − Π_{i∈S_t}(1 − P_d · 1[‖x_p(t) − z_i‖ ≤ R])]`, using global weights before the step's miss update (product formula).
 - Discount `γ̃_t = γ(1 − q_t)`. In GAE, `γ(1 − done_t)` becomes `γ̃_t (1 − crash_or_timeout_t)`.
 - Training rollouts do not end on a real detection: they run until crash or step 100, and the belief treats every scan as a miss. **Evaluation is unchanged** (real detection, real termination).
-- **D-011 (user):** the PPO policy, value and entropy terms of step t are weighted by the survival probability `s_t = Π_{k<t}(1 − q_k)`, normalised to mean 1 over the rollout. Advantage normalisation uses the same weights. This keeps B4's state distribution, so G1 tests only the reward-noise reduction.
+- **D-011 (user):** the return-normalisation (ValueNorm) statistics stay unweighted. The PPO policy, value and entropy terms of step t are weighted by the survival probability `s_t = Π_{k<t}(1 − q_k)`, normalised to mean 1 over the rollout. Advantage normalisation uses the same weights. This keeps B4's state distribution, so G1 tests only the reward-noise reduction.
 - **D-012 (user):** the 2e6-step budget counts survival-weighted steps `Σ s_t`. Actual simulated steps are logged.
 - Training-rollout statistics (log only): `found` and `time_s` from the first real detection; `return` = mean survival-weighted sum of `r̃`.
 
@@ -45,12 +45,12 @@ Setting E, `configs/base.yaml`; standard task; training radios uniform; seeds 0,
 ## Pilot (not part of the result)
 Modal T4, commit f073a1e, seed 900, 10 updates (1.7 min, about $0.02). A first attempt at ffe9a87 crashed at the first log line: `algos/train.py` printed the now-float step count with an integer format. Fixed in f073a1e, with a G1 train-CLI test.
 - PPO diagnostics: approx-KL 0.004–0.008, clip fraction 0.017–0.094 (in band from update 3), entropy 2.19 → 1.91 (smooth), explained variance 0.46 → 0.89.
-- Budget accounting: about 22,400 survival-weighted steps in update 1, falling to about 13,450 by update 10 as detections become likely, against about 25,000 simulated. The run will have a similar number of updates to B4 (D-012).
+- Budget accounting: about 22,400 survival-weighted steps in update 1, falling to about 13,450 by update 10 as detections become likely, against about 25,000 simulated. The pilot suggested a similar number of updates to B4 (D-012). That turned out wrong: the full runs had 247–250 updates (see the D-012 correction).
 - Time per update: 2.6 s rollout + 6.6 s update on T4.
 - Training-rollout detection rose from 0.22 to 0.73 in 10 updates. Descriptive only, on a non-reporting seed.
 
 ## Results
-G1 runs: Modal T4, commit 515a5b0 (training and evaluation), seeds 0–3, 247–250 updates, 2.0e6 survival-weighted steps (6.32–6.39e6 simulated), 44 min per run, about $2.49 in total. Parent B4: the EXP-001 runs (commit b3bd823, Colab T4). Both are evaluated on the validation split (1000 missions × 5 radios), batch 100, CUDA, with the same evaluation code. The comparison is run with `--parent-commit b3bd823` (flag-off bit-identity test, `tests/test_g1.py`). Tables: `results/exp002/`. Evaluation ledger: 18 entries, all validation.
+G1 runs: Modal T4, commit 515a5b0 (training and evaluation), seeds 0–3, 247–250 updates, 2.0e6 survival-weighted steps (6.32–6.39e6 simulated), 44 min per run, about $2.49 in total. Parent B4: the EXP-001 runs (commit b3bd823, Colab T4). Both are evaluated on the validation split (1000 missions × 5 radios), batch 100, CUDA, with the same evaluation code. The comparison is run with `--parent-commit b3bd823` (flag-off bit-identity test, `tests/test_g1.py`). Tables: `results/exp002/`. Evaluation ledger: 18 entries, all validation. They cover the 8 final evaluations and 1 of the 4 u0070 evaluations: three u0070 entries were lost when parallel Modal jobs appended to one file. The u0070 evaluation outputs themselves are complete.
 
 **Primary (sampled actions), mean ± SD over 4 seeds**
 
@@ -64,13 +64,13 @@ G1 runs: Modal T4, commit 515a5b0 (training and evaluation), seeds 0–3, 247–
 
 **Mode actions (secondary):** G1 13.13 ± 0.12 s vs B4 24.74 ± 2.12 s, −11.61 [−13.31, −9.47], 4/4. Detection 0.956 vs 0.672. Under G1, sampled and mode differ by only 0.08 s (B4: 2.4 s).
 
-**Compute-matched check (exploratory, added after the main result).** The G1 snapshot at update 70 (1.79e6 *simulated* steps, less than B4's 2.0e6, and 70 updates vs B4's 148–157) was evaluated the same way (sampled; `results/exp002/table_sampled_u0070_compute_matched.md`): 14.27 ± 0.38 s, detection 0.932 ± 0.007. Against B4: −8.10 [−9.33, −6.71], 4/4. The gain therefore does not come from G1's extra simulation or extra updates.
+**Compute-matched check (exploratory, added after the main result).** The G1 snapshot at update 70 (1.79e6 *simulated* steps, less than B4's 2.0e6, and 70 updates vs B4's 148–157) was evaluated the same way (sampled; `results/exp002/table_sampled_u0070_compute_matched.md`): 14.27 ± 0.38 s, detection 0.932 ± 0.007. Against B4: −8.10 [−9.33, −6.71], 4/4. Most of the gain remains at matched simulation (exploratory), so it is not explained by G1's extra simulation or extra updates.
 
 **Learning speed (training rollouts, pre-registered measure):** G1 reaches B1's validation detection rate (0.811) as a 10-update moving average after 25–29 updates (0.34–0.39e6 survival-weighted, 0.64–0.74e6 simulated steps). B4 never reaches it in 2e6 steps (final 0.72–0.76). Learning curves: `results/exp002/learning_curves.md`. G1's last-50-update slope is −0.24 to +0.33 s per 100 updates, so it has plateaued. B4 is still falling at −2.3 to −3.5.
 
 **Per radio (exploratory, sampled):** G1 12.86–13.05 s on the four links, 13.53 s with the radio off (+0.6 s). B4 loses about +0.5 s with the radio off.
 
-**Exploratory, not pre-registered: G1 vs the CEM planners** (mission-level bootstrap, G1 averaged over seeds; ignores seed variance, which is small for G1, SD 0.11 s): vs B3 lookahead −0.96 s [−1.53, −0.40]; vs B3 transit −1.03 [−1.65, −0.41]; vs B3 miss-likelihood −1.88 [−2.55, −1.21].
+**Exploratory, not pre-registered: G1 vs the CEM planners** (`experiments/g1_vs_cem.py`, output `results/exp002/g1_vs_cem.txt`; mission-level bootstrap, G1 averaged over seeds; ignores seed variance, which is small for G1, SD 0.11 s): vs B3 lookahead −0.96 s [−1.53, −0.40]; vs B3 transit −1.03 [−1.65, −0.41]; vs B3 miss-likelihood −1.88 [−2.55, −1.21].
 
 **PPO diagnostics (all 4 runs, from `eval.compare`):** mean approx-KL 0.0041–0.0046. Clip fraction 0.051–0.057 (55–63% of updates in band; out-of-band updates are below 0.05, mostly late, when the learning rate decays). Explained variance rises from 0.28–0.69 (first 10 updates) to 0.99 (last 10). Entropy 2.19 → 0.40–0.42, no collapse before half of training. No NaNs. Gate failures: none.
 
@@ -82,7 +82,7 @@ G1 runs: Modal T4, commit 515a5b0 (training and evaluation), seeds 0–3, 247–
 3. `cloud/modal_runs.py` gained a snapshot-evaluation function (committed after 515a5b0). The evaluated code is still 515a5b0 (`DRONE_COMMIT` pin), and the evaluation code itself is unchanged.
 4. QA G1 attempt 1 (FAIL, docs/qa/QA-G1-2026-11-28.md) found the G1 trainer path under-tested and a hash list that included truncated local checkpoint copies. Fixes, with no retraining or re-evaluation:
    - The G1 step `q` and the weighted terms are now named functions (`g1_step_q`, `normalise_weights`, `weighted_normalise`, `weighted_terms` in `algos/mappo.py`). A CPU fingerprint confirms that the B4 path (golden from b3bd823) and the G1 path are both bit-identical before and after.
-   - Five trainer-level tests: target recomputation, pre-update `q` by replay, a crash step with `q > 0`, the weighted terms by hand, and an update that ignores near-zero-weight steps. All 14 QA mutants are now caught (`runs/mutants_after.txt`).
+   - Five trainer-level tests: target recomputation, pre-update `q` by replay, a crash step with `q > 0`, the weighted terms by hand, and an update that ignores near-zero-weight steps. All 14 QA mutants are now caught (`results/exp002/g1_mutants_after.txt`).
    - The hash list no longer lists `.pt` files; evaluated checkpoints are identified by the hash recorded at evaluation time.
    - The update-70 evaluation ledger lost entries when four Modal jobs appended to one file at once. It now holds only seed 3's entry; the evaluation outputs themselves are complete. `cloud/modal_runs.py` now writes one ledger per run.
 
@@ -97,4 +97,4 @@ G1 runs: Modal T4, commit 515a5b0 (training and evaluation), seeds 0–3, 247–
 **Keep G1.** The pre-registered primary claim holds (capped time and detection, sampled, 4/4 seeds, interval far from zero). G1 becomes the parent configuration for G2 (`reward.expected_detection: true`), with reference 13.05 ± 0.11 s and 0.957 detection (validation, sampled, seeds 0–3, at 2e6 survival-weighted joint steps). Owed before the final paper table: the gradient-variance proxy, and the 5e6-step B4 check (now also needed to say whether B4 eventually catches up).
 
 ## QA
-(awaiting review)
+Attempt 1 FAIL (docs/qa/QA-G1-2026-11-28.md): the trainer path was under-tested, and the hash list included truncated checkpoints. Attempt 2 **PASS WITH NOTES** (docs/qa/QA-G1-2026-11-28-r2.md). No leakage found; the result was reproduced independently, including under the parent's own evaluation code.

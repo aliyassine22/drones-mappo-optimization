@@ -1,6 +1,6 @@
 # Compute plan
 
-**Agreed budget (user, 2026-11-24): $7 on Modal.** Any plan that would exceed it stops for the user (workflow rule). Modal sign-in is done by the user; no token is stored in this repository or handled by the agent.
+**Agreed budget: $25 on Modal (user, 2026-11-28, D-013; earlier recorded as $7).** Any plan that would exceed it stops for the user (workflow rule). Modal sign-in is done by the user; no token is stored in this repository or handled by the agent.
 
 ## Prices
 From modal.com/pricing, read by a reading agent on 2026-11-24 (per second; the page showed no separate hourly figures, so the hourly values are computed here). The page lists $30 per month of free credits for the Starter plan; whether they apply to this account, and whether a card is required, was not established. "Non-preemptible" sandboxes cost 3x.
@@ -47,3 +47,5 @@ The simulator is CPU-bound and the network is small, so a large GPU would sit mo
 - Projection on T4: 40 baseline runs (4 methods x 5 seeds x 2 variants) at $0.29 = about $11.6, plus the 5e6-step run (about $0.7). That exceeds the $7 budget. B7 (COMA) updates cost about 50% more than B4 (9.9 s against 6.5 s on the laptop), and a setting with 10 epochs would roughly double the update part.
 - The laptop is free: about 11 to 14 hours for the same 40 runs, sequential.
 - Not measured: several runs sharing one GPU, other GPU types, the $30 monthly free credits.
+| 2026-11-28 | Old-account EXP-001 relaunch, stopped (3 updates) | - | about 0.03 | - |
+| 2026-11-28 | G1 pilot (2 attempts) + full G1 seeds 0-3 + u0070 snapshot evals (new account) | 2.2 | about 2.55 | about 22.45 of 25 |

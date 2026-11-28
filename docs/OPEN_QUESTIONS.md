@@ -48,3 +48,8 @@ OQ-8 (B6 potential is zero at termination), OQ-10 (per-viewer resampling), OQ-11
 ## Follow-ups from Gate 4 (standard task) QA, attempt 2 (non-blocking)
 - `experiments/learning_curves.py` has no test.
 - Learning curves still come from training rollouts; evaluating snapshots on fixed validation missions is still a follow-up.
+
+## Follow-ups from G1 QA, attempt 2 (non-blocking)
+- Before the G2 comparison: compare.py maps each method label to its expected flags (checked in `load()`), and `--parent-commit` accepts only commits that have a recorded golden fingerprint; both with tests.
+- Before any test-split evaluation on Modal: merge the per-run evaluation ledgers and check them.
+- Gradient-variance proxy (EXP-002) still owed: run on Modal with B4's final.pt uploaded.

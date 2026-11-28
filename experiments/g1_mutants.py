@@ -1,3 +1,4 @@
+"""Mutation check for the G1 tests (QA G1). EDITS SOURCE FILES IN PLACE (restoring each one afterwards): run it only on a copy of the repository. Usage: python g1_mutants.py ROOT PYTHON"""
 import subprocess, sys, pathlib
 root = pathlib.Path(sys.argv[1]); py = sys.argv[2]
 M = [
