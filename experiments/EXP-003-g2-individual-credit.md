@@ -45,6 +45,12 @@ Setting E, standard task, uniform training radios, seeds 0–3 (D-010), budget 2
 - KL ≥ 0.03, NaNs, entropy below 0.1 before half of training: investigate first.
 - Any flag-off fingerprint mismatch: no G2 result is reported.
 
+## Pilot (not part of the result)
+Modal T4, commit f46f996, `w_I = 1.0`, seed 900, 10 updates (1.9 min, about $0.03).
+- KL 0.0057–0.0094; clip fraction 0.038–0.141; entropy 2.19 → 1.82; explained variance 0.10 → 0.90.
+- Time per update: 2.8 s rollout + 7.0 s update.
+- Training-rollout capped time at update 10: 23.9 s (G1's pilot on the same seed: 26.3 s). Descriptive only.
+
 ## Results
 (to be filled)
 
