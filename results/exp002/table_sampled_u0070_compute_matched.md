@@ -1,3 +1,5 @@
+> **Exploratory, added after the main EXP-002 result.** G1 snapshot u0070 (1.79e6 simulated steps, at or below B4's 2.0e6 for every seed) vs the EXP-001 B4 final runs. Not a pre-registered comparison.
+
 # Comparison (validation 20000000-20000999, 1000 missions x 5 radios, fast, standard, actions sampled)
 
 Code: git commit 515a5b06ab52eed91adf3a842e845ab3da8a724d, b3bd823b34054321ca622371f9248bc6cd37bf5a

@@ -113,6 +113,40 @@ def policy_probs(logits):
     return torch.softmax(logits, -1)
 
 
+def g1_step_q(belief, info, t, device):
+    """G1 (guide 8): q_t of one step from the global weights *before* this step's miss update
+    (call it before `belief.update`), with the product formula; 0 on crash steps, because the
+    environment cancels detection when a crash happens on the same step. Returns (q, crash)."""
+    q = belief.detection_probability(info["scans"], info["positions"], t)
+    crash = torch.as_tensor(info["crash"], device=device)
+    return torch.where(crash, torch.zeros_like(q), q).to(torch.float32), crash.float()
+
+
+def normalise_weights(w):
+    """D-011: survival weights scaled to mean 1 over the steps taken."""
+    return w / w.mean()
+
+
+def weighted_normalise(adv, w):
+    """Advantage normalisation with per-step weights `w` (N,), shared by the drones of a step."""
+    wm = (w[:, None] * adv).sum() / (w.sum() * adv.shape[1])
+    wv = (w[:, None] * (adv - wm) ** 2).sum() / (w.sum() * adv.shape[1])
+    return (adv - wm) / (wv.sqrt() + 1e-8)
+
+
+def weighted_terms(surr, entropy, v_err2, w, total):
+    """D-011: survival-weighted PPO terms for one chunk (mappo critic).
+
+    surr, entropy: (n, DRONES); v_err2: (n,) squared value error; w: (n,) step weights;
+    total: minibatch size. Same normalisers as the unweighted B4 terms.
+    """
+    denom = total * DRONES
+    pi_loss = -(w[:, None] * surr).sum() / denom
+    ent = (w[:, None] * entropy).sum() / denom
+    v_loss = (w * v_err2).sum() / total
+    return pi_loss, ent, v_loss
+
+
 class Trainer:
     """One training run."""
 
@@ -176,11 +210,9 @@ class Trainer:
             running = env.active.copy()
             obs, reward, done, info = env.step(action.cpu().numpy())
             if self.g1:
-                # q_t from the global weights before this step's miss update (guide 8, G1).
-                q = belief.detection_probability(info["scans"], info["positions"], env.t)
-                crash = torch.as_tensor(info["crash"], device=self.device)
-                data["q"].append(torch.where(crash, torch.zeros_like(q), q).to(torch.float32))
-                data["crash"].append(crash.float())
+                q, crash = g1_step_q(belief, info, env.t, self.device)
+                data["q"].append(q)
+                data["crash"].append(crash)
             belief.update(info, env.t)
             data["obs"].append(a_obs)
             data["state"].append(c_obs)
@@ -277,11 +309,8 @@ class Trainer:
         if getattr(r, "weight", None) is not None:
             # D-011: survival weights, normalised to mean 1 over the steps taken; the advantage
             # normalisation uses the same weights.
-            w = r.weight.flatten()[idx_all]
-            w = w / w.mean()
-            wm = (w[:, None] * adv).sum() / (w.sum() * adv.shape[1])
-            wv = (w[:, None] * (adv - wm) ** 2).sum() / (w.sum() * adv.shape[1])
-            adv = (adv - wm) / (wv.sqrt() + 1e-8)
+            w = normalise_weights(r.weight.flatten()[idx_all])
+            adv = weighted_normalise(adv, w)
         else:
             # Advantage normalization over the whole rollout batch, once per rollout (OQ-2).
             adv = (adv - adv.mean()) / (adv.std(unbiased=False) + 1e-8)
@@ -316,15 +345,13 @@ class Trainer:
                     if w is None:
                         pi_loss = -surr.sum() / denom
                         ent = entropy.sum() / denom
-                    else:
-                        pi_loss = -(w[part, None] * surr).sum() / denom
-                        ent = (w[part, None] * entropy).sum() / denom
                     if cfg.method in ("mappo", "shaping"):
                         v = self.critic(state[where])
                         if w is None:
                             v_loss = ((v - ret_n[part]) ** 2).sum() / total
                         else:
-                            v_loss = (w[part] * (v - ret_n[part]) ** 2).sum() / total
+                            pi_loss, ent, v_loss = weighted_terms(
+                                surr, entropy, (v - ret_n[part]) ** 2, w[part], total)
                     elif cfg.method == "ippo":
                         v = self.critic(obs[where])
                         v_loss = ((v - ret_n[part]) ** 2).sum() / denom

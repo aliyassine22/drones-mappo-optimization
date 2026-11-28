@@ -1,6 +1,6 @@
 # Status
 
-**Current (2026-11-28):** G1 (EXP-002) finished: **13.05 ± 0.11 s, detection 0.957 vs B4 22.37 s / 0.749** (−9.33 s [−10.52, −7.93], 4/4 seeds; compute-matched snapshot −8.1 s). Decision: keep. **G1 awaiting QA.** Next: G2 (individual difference credit) with G1 as parent. Owed: gradient-variance proxy (needs B4 final.pt from Drive), hard-task baselines (before G3/G5), 5e6 check, B6/B7 seed 4 (before G2 vs B7).
+**Current (2026-11-28):** G1 (EXP-002) finished: **13.05 ± 0.11 s, detection 0.957 vs B4 22.37 s / 0.749** (−9.33 s [−10.52, −7.93], 4/4 seeds; exploratory compute-matched snapshot −8.1 s). Decision: keep. **G1 awaiting QA.** Next: G2 (individual difference credit) with G1 as parent. Owed: gradient-variance proxy (needs B4 final.pt from Drive), hard-task baselines (before G3/G5), 5e6 check, B6/B7 seed 4 (before G2 vs B7).
 
 | Phase / increment | State | Gate | QA verdict | Date | Record |
 |---|---|---|---|---|---|
@@ -10,7 +10,7 @@
 | Phase 3 beliefs | PASS | Gate 3 | PASS WITH NOTES (docs/qa/QA-phase3-2026-11-24.md) | 2026-11-24 | belief/, tests/test_belief.py, tests/test_observation_content.py |
 | Phase 4 baselines, standard task (EXP-001) | PASS | Gate 4 | PASS WITH NOTES, attempt 2 (docs/qa/QA-phase4-gate4-standard-2026-11-28-r2.md; earlier FAIL: docs/qa/QA-phase4-gate4-standard-2026-11-28.md) | 2026-11-28 | experiments/EXP-001-baselines-standard.md, results/exp001/ |
 | Phase 4 baselines, hard task | not started (owed, D-009) | Gate 4 part 2 | — | — | — |
-| Phase 5 G1 expected-detection reward (EXP-002) | awaiting QA | G1 gate | — | 2026-11-28 | experiments/EXP-002-g1-expected-detection.md, results/exp002/ |
+| Phase 5 G1 expected-detection reward (EXP-002) | awaiting QA | G1 gate | FAIL, attempt 1 (docs/qa/QA-G1-2026-11-28.md) | 2026-11-28 | experiments/EXP-002-g1-expected-detection.md, results/exp002/ |
 | Phase 4 EXP-001 pre-run readiness | PASS | pre-run check | PASS WITH NOTES (docs/qa/QA-phase4-exp001-prerun-2026-11-27-r2.md; earlier FAIL: docs/qa/QA-phase4-exp001-prerun-2026-11-27.md) | 2026-11-27 | experiments/EXP-001-baselines-standard.md, runs/smoke_e2e |
 
 ## Session log

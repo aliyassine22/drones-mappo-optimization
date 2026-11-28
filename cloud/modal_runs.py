@@ -120,7 +120,7 @@ def eval_snapshot(exp: str, method: str, seed: int, snapshot: str, out_exp: str)
     for name in ("config.json", "manifest_train.json", "log.jsonl"):
         shutil.copyfile(src / name, dst / name)
     shutil.copyfile(src / "snapshots" / f"{snapshot}.pt", dst / f"{snapshot}.pt")
-    env = {**os.environ, "DRONE_EVAL_LEDGER": str(Path("/vol") / out_exp / "eval_ledger.jsonl")}
+    env = {**os.environ, "DRONE_EVAL_LEDGER": str(dst / "eval_ledger.jsonl")}
     cmd = ["python", "-u", "-m", "eval.rl_eval", str(dst), "--split", "validation", "--actions",
            "sampled", "--checkpoint", str(dst / f"{snapshot}.pt"), "--device", "cuda"]
     print("$", " ".join(cmd), flush=True)

@@ -185,3 +185,132 @@ def test_train_cli_runs_g1_config_end_to_end(tmp_path, capsys):
     cfg = json.loads((out / "config.json").read_text())
     assert cfg["flags"]["reward.expected_detection"] is True
     assert "DONE" in capsys.readouterr().out
+
+
+# ---- QA G1 attempt 1, blocking issue 1: the G1 path inside the trainer -----------------------
+import copy  # noqa: E402
+
+from algos.mappo import (g1_step_q, normalise_weights, weighted_normalise,  # noqa: E402
+                         weighted_terms)
+from belief.particles import ParticleBelief as _PB  # noqa: E402
+from eval.splits import sample_train_ids  # noqa: E402
+
+
+def _g1_trainer(**kw):
+    return Trainer(small(**{"flags": G1, "missions": 8, **kw}))
+
+
+def test_targets_are_gae_of_the_g1_terms_with_the_critic():
+    """(a) adv/ret/weight equal an independent recomputation from r.q, r.crash and the critic."""
+    t = _g1_trainer()
+    r = t.collect()
+    t.targets(r)
+    T, M = r.mask.shape
+    terms = expected_detection_terms(r.q, r.crash, r.mask, t.cfg.gamma, COST)
+    with torch.no_grad():
+        v = t.norm.denorm(t.critic(r.state.flatten(0, 1)).view(T, M))
+    adv, ret = gae(terms["reward"], torch.cat([v, torch.zeros_like(v[:1])]), terms["discount"],
+                   r.done, t.cfg.lam, r.mask)
+    assert torch.allclose(r.adv[..., 0], adv, atol=1e-6)
+    assert torch.allclose(r.ret, ret, atol=1e-6)
+    assert torch.equal(r.weight, terms["survival"])
+    # The environment reward is not what G1 learns from.
+    env_adv, _ = gae(r.reward, torch.cat([v, torch.zeros_like(v[:1])]),
+                     torch.full_like(r.reward, t.cfg.gamma), r.done, t.cfg.lam, r.mask)
+    assert not torch.allclose(r.adv[..., 0], env_adv, atol=1e-4)
+
+
+def test_rollout_q_is_the_pre_update_q_when_replayed():
+    """(b) Replaying the rollout's actions through a fresh env and belief: r.q equals q computed
+    before each step's miss update (and differs from q computed after it)."""
+    t = _g1_trainer()
+    state = copy.deepcopy(t.rng.bit_generator.state)
+    r = t.collect()
+    rng = np.random.default_rng()
+    rng.bit_generator.state = state
+    ids = sample_train_ids(rng, t.cfg.missions)
+    radios = [t.cfg.radios[k] for k in rng.integers(0, len(t.cfg.radios), t.cfg.missions)]
+    env = VecSearch(ids, radios, terminate_on_detection=False)
+    belief = _PB(env.report, env.estimated_drift, ids, n=t.cfg.particles)
+    after_differs = False
+    for k in range(r.mask.shape[0]):
+        _, _, _, info = env.step(r.actions[k].numpy())
+        # Independent of g1_step_q: q straight from the belief before its miss update.
+        q = belief.detection_probability(info["scans"], info["positions"], env.t).float()
+        crash = torch.as_tensor(info["crash"]).float()
+        q = torch.where(crash > 0, torch.zeros_like(q), q)
+        m = r.mask[k] > 0
+        assert torch.allclose(r.q[k][m], q[m], atol=1e-6)
+        assert torch.equal(r.crash[k][m], crash[m])
+        belief.update(info, env.t)
+        q_after = belief.detection_probability(info["scans"], info["positions"], env.t)
+        after_differs |= bool((~torch.isclose(q_after.float()[m], q[m], atol=1e-6)).any())
+    assert after_differs and float(r.q.sum()) > 0
+
+
+def test_crash_step_with_positive_q_is_zeroed():
+    """(c) A scanning drone over likely target mass crashes: q is 0 on that step only."""
+    ids = np.array([10_000, 10_001])
+    env = VecSearch(ids, ["reliable", "reliable"])
+    belief = _PB(env.report, env.estimated_drift, ids, n=512)
+    pos = np.zeros((2, DRONES, 3))
+    pos[:, :, :2] = env.report[:, None]
+    pos[:, :, 2] = 4.0
+    info = {"scans": np.ones((2, DRONES), bool), "positions": pos,
+            "crash": np.array([True, False])}
+    raw = belief.detection_probability(info["scans"], pos, 1)
+    assert float(raw.min()) > 0.05
+    q, crash = g1_step_q(belief, info, 1, "cpu")
+    assert float(q[0]) == 0.0 and float(q[1]) == pytest.approx(float(raw[1]), rel=1e-6)
+    assert crash.tolist() == [1.0, 0.0]
+    terms = expected_detection_terms(q[None], crash[None], torch.ones(1, 2), 0.995, COST)
+    assert torch.allclose(terms["reward"][0], torch.tensor([-COST - 1.0, float(q[1]) - COST]))
+
+
+def test_weight_normalisation_and_weighted_terms_by_hand():
+    """(d) Non-uniform weights: mean-1 normalisation, weighted advantage normalisation and the
+    weighted policy, entropy and value terms against explicit formulas."""
+    g = torch.Generator().manual_seed(0)
+    w_raw = torch.tensor([1.0, 0.5, 0.25, 0.125, 0.9])
+    w = normalise_weights(w_raw)
+    assert float(w.mean()) == pytest.approx(1.0) and torch.allclose(w, w_raw * 5 / w_raw.sum())
+    adv = torch.randn(5, DRONES, generator=g)
+    n = weighted_normalise(adv, w)
+    wd = w[:, None].expand_as(adv)
+    mean = (wd * adv).sum() / wd.sum()
+    std = ((wd * (adv - mean) ** 2).sum() / wd.sum()).sqrt()
+    assert torch.allclose(n, (adv - mean) / (std + 1e-8))
+    assert abs(float((wd * n).sum() / wd.sum())) < 1e-6          # weighted mean 0
+    assert not torch.allclose(n, (adv - adv.mean()) / adv.std(unbiased=False))
+    surr, ent, err = torch.randn(5, DRONES, generator=g), torch.rand(5, DRONES, generator=g), torch.rand(5, generator=g)
+    pi, e, vl = weighted_terms(surr, ent, err, w, total=10)
+    assert float(pi) == pytest.approx(-float((w[:, None] * surr).sum()) / (10 * DRONES))
+    assert float(e) == pytest.approx(float((w[:, None] * ent).sum()) / (10 * DRONES))
+    assert float(vl) == pytest.approx(float((w * err).sum()) / 10)
+    # Scale invariance of the normalised weights: 2x raw weights give the same terms.
+    assert torch.allclose(normalise_weights(2 * w_raw), w)
+
+
+def test_update_ignores_steps_with_negligible_weight():
+    """(d, integration) Steps of mission B with weight ~0 must not influence the update: the
+    result equals the update on mission A alone. Unweighted policy, entropy, value or advantage
+    terms would let B in."""
+    torch.manual_seed(0)
+    cfg = dict(minibatches=1, epochs=1, missions=2)
+    a, b = _g1_trainer(**cfg), _g1_trainer(**cfg)
+    b.actor.load_state_dict(a.actor.state_dict())
+    b.critic.load_state_dict(a.critic.state_dict())
+    r = a.collect()
+    a.targets(r)
+    r.weight = torch.ones_like(r.mask)
+    r.weight[:, 1] = 1e-12                                       # mission B: negligible weight
+    only_a = copy.copy(r)
+    for k in ("obs", "state", "actions", "logp", "logits", "mask", "adv", "ret", "old_value"):
+        setattr(only_a, k, getattr(r, k)[:, :1])
+    only_a.weight = torch.ones_like(only_a.mask)
+    for tr in (a, b):                                           # ValueNorm statistics are unweighted
+        tr.norm.update = lambda x: None
+    a.update(r)
+    b.update(only_a)
+    for x, y in zip(a.params, b.params):
+        assert torch.allclose(x, y, atol=1e-5)
