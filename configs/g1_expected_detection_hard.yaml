@@ -1,0 +1,5 @@
+# Hard task variant (guide 7.2): scan radius 2.4 m, report sigma 9.0. Same method as g1_expected_detection.yaml.
+method: mappo
+flags:
+  reward.expected_detection: true
+difficulty: hard

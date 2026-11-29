@@ -68,7 +68,8 @@ def _commit_loop(stop: threading.Event) -> None:
 
 @app.function(gpu="T4", cpu=CORES, memory=GIB * 1024, timeout=4 * 3600,
               volumes={"/vol": volume}, retries=modal.Retries(max_retries=2, initial_delay=10.0))
-def run_one(exp: str, method: str, seed: int, stop_after: int, do_eval: bool) -> dict:
+def run_one(exp: str, method: str, seed: int, stop_after: int, do_eval: bool,
+            budget: int = 0) -> dict:
     import os
     import torch
     commit = os.environ["DRONE_COMMIT"]
@@ -76,7 +77,7 @@ def run_one(exp: str, method: str, seed: int, stop_after: int, do_eval: bool) ->
     root.mkdir(parents=True, exist_ok=True)
     qc = root / "queue_config.json"
     if not qc.exists():
-        qc.write_text(json.dumps({"budget": None, "missions": None, "eval_limit": None,
+        qc.write_text(json.dumps({"budget": budget or None, "missions": None, "eval_limit": None,
                                   "commit": commit}, indent=1), encoding="utf-8")
     stop = threading.Event()
     threading.Thread(target=_commit_loop, args=(stop,), daemon=True).start()
@@ -97,6 +98,8 @@ def run_one(exp: str, method: str, seed: int, stop_after: int, do_eval: bool) ->
             for only in ("train",) + (("eval",) if do_eval else ()):
                 cmd = ["python", "-u", "-m", "experiments.run_queue", "--root", str(root),
                        "--methods", method, "--seeds", str(seed), "--device", "cuda", "--only", only]
+                if budget:
+                    cmd += ["--budget", str(budget)]
                 print("$", " ".join(cmd), flush=True)
                 rcs[only] = subprocess.run(cmd, cwd=REPO).returncode
     finally:
@@ -132,6 +135,22 @@ def eval_snapshot(exp: str, method: str, seed: int, snapshot: str, out_exp: str)
             "commit": os.environ["DRONE_COMMIT"]}
 
 
+@app.function(cpu=CORES, memory=GIB * 1024, timeout=4 * 3600, volumes={"/vol": volume},
+              retries=modal.Retries(max_retries=1, initial_delay=10.0))
+def scripted(exp: str, difficulty: str) -> dict:
+    """Scripted references (B1-B3) on the validation split for one task variant (CPU only)."""
+    import os
+    out = Path("/vol") / exp / "scripted"
+    out.mkdir(parents=True, exist_ok=True)
+    env = {**os.environ, "DRONE_EVAL_LEDGER": str(out / "eval_ledger.jsonl")}
+    cmd = ["python", "-u", "-m", "eval.scripted_eval", "--split", "validation", "--out", str(out),
+           "--difficulty", difficulty]
+    print("$", " ".join(cmd), flush=True)
+    rc = subprocess.run(cmd, cwd=REPO, env=env).returncode
+    volume.commit()
+    return {"scripted": difficulty, "rc": rc, "files": sorted(p.name for p in out.glob("*.npz"))}
+
+
 @app.function(volumes={"/vol": volume}, timeout=300)
 def status(exp: str) -> str:
     volume.reload()
@@ -149,7 +168,8 @@ def status(exp: str) -> str:
 
 @app.local_entrypoint()
 def main(exp: str, runs: str = "", stop_after: int = 0, no_eval: bool = False,
-         status_only: bool = False, snapshot: str = "", out_exp: str = ""):
+         status_only: bool = False, snapshot: str = "", out_exp: str = "", budget: int = 0,
+         scripted_difficulty: str = ""):
     if status_only:
         print(status.remote(exp))
         return
@@ -160,9 +180,13 @@ def main(exp: str, runs: str = "", stop_after: int = 0, no_eval: bool = False,
             print(json.dumps(r))
         return
     pairs = [(m, int(s)) for m, s in (x.split(":") for x in runs.split(",") if x)]
-    print(f"commit {COMMIT}; exp {exp}; runs {pairs}; stop_after {stop_after}; eval {not no_eval}")
+    print(f"commit {COMMIT}; exp {exp}; runs {pairs}; stop_after {stop_after}; eval {not no_eval}; "
+          f"budget {budget or 'default'}; scripted {scripted_difficulty or '-'}")
     start = time.time()
-    results = list(run_one.starmap([(exp, m, s, stop_after, not no_eval) for m, s in pairs]))
+    sc = scripted.spawn(exp, scripted_difficulty) if scripted_difficulty else None
+    results = list(run_one.starmap([(exp, m, s, stop_after, not no_eval, budget) for m, s in pairs]))
+    if sc is not None:
+        results.append({**sc.get(), "minutes": 0.0})
     for r in results:
         print(json.dumps(r))
     billed = sum(r["minutes"] for r in results) * 60

@@ -1,0 +1,3 @@
+# Hard task variant (guide 7.2): scan radius 2.4 m, report sigma 9.0. Same method as b5_ippo.yaml.
+method: ippo
+difficulty: hard

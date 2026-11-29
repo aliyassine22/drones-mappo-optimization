@@ -1,6 +1,6 @@
 # Status
 
-**Current (2026-11-28): PAUSED by the user.** **Waiting for user: G2 (EXP-003) is inconclusive.** No gain vs G1 (w_I = 0.5: −0.09 s [−0.63, 0.45], 3/4; w_I = 1.0: +0.32 s, 0/4); the duplicate rate rose. By the pre-registered rule the user decides whether G3 stacks on G2 or on G1 (recommendation: on G1). G1 PASS: 13.05 s / 0.957 vs B4 22.37 s / 0.749. Paper draft in paper/ (IEEE; main.pdf compiled; G2 section still shows pending placeholders, G2 numbers are in paper/FACTS.md). Owed: gradient-variance proxy, hard-task baselines (before G3/G5), 5e6 check, B6/B7 seed 4.
+**Current (2026-11-29):** Runs launched on Modal with QA deferred (D-016): EXP-004 hard task (B4-B7, G1 seeds 0-3, scripted B1-B3) in volume folder exp004_hard; EXP-005 B4 5e6 seed 0 (exp005_b4_5e6) and B6/B7 seed 4 (exp005_seed4). Next session: download results, run QA, then fill EXP-004/005. **Still waiting for user:** G3 builds on G1 or G2 (G2 inconclusive). Paper paused (paper/PAPER_STATUS.md).
 
 | Phase / increment | State | Gate | QA verdict | Date | Record |
 |---|---|---|---|---|---|
