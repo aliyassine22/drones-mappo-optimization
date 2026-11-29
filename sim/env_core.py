@@ -4,7 +4,8 @@ from __future__ import annotations
 import numpy as np
 
 from sim.constants import (COST, DETECTION_PROBABILITY, DIFFICULTIES, DIRECTIONS, DRONES, GRID,
-                           HORIZON, SCAN, SIZE, SPEED, STARTS, cell_index)
+                           HORIZON, REPORT_HIGH, REPORT_LOW, SCAN, SIZE, SPEED, STARTS,
+                           cell_index)
 from sim.physics.flight import Flight
 from sim.radio import Channel
 from sim.scenario import make_scenario
@@ -50,8 +51,9 @@ class VecSearch:
     def reset(self):
         """Restart all missions and return the initial observations."""
         self.close()
-        self.scenario = make_scenario(self.ids, self.difficulty.report_sigma)
-        self.channel = Channel(self.ids, self.radios)
+        self.private = self.difficulty.private
+        self.scenario = make_scenario(self.ids, self.difficulty.report_sigma, self.private)
+        self.channel = Channel(self.ids, self.radios, private=self.private)
         self.flight = self._make_flight()
         n, cells = self.n, GRID * GRID
         self.own = np.zeros((n, DRONES, cells), dtype=np.int16)
@@ -80,6 +82,9 @@ class VecSearch:
 
     @property
     def report(self) -> np.ndarray:
+        """Public report (N, 2). The private variant has none: use `report_view`."""
+        if self.private:
+            raise AttributeError("difficulty 'private' has no public report; use report_view()")
         return self.scenario.report
 
     @property
@@ -88,7 +93,32 @@ class VecSearch:
 
     def forecast(self) -> np.ndarray:
         """Public forecast of the target position at the current step."""
+        if self.private:
+            raise AttributeError("difficulty 'private' has no public forecast; use forecast_view()")
         return self.scenario.forecast(self.t)
+
+    def report_view(self, received: bool = True) -> np.ndarray:
+        """(N, DRONES, 2): the report each drone's scripted policy acts on.
+
+        Standard and hard: the public report, the same for every drone. Private (EXP-007): the
+        mean of drone i's own report and, with `received`, the reports delivered to it, clipped
+        to the box of the public report draw (the input domain the scripted policies were
+        tuned on). Row i uses only what drone i holds.
+        """
+        if not self.private:
+            return np.broadcast_to(self.report[:, None], (self.n, DRONES, 2))
+        held = (self.channel.report_known if received
+                else np.broadcast_to(np.eye(DRONES, dtype=bool), (self.n, DRONES, DRONES)))
+        reports = self.scenario.private_reports[:, None]                  # [m, -, src]
+        mean = (held[..., None] * reports).sum(2) / held.sum(2)[..., None]
+        return np.clip(mean, REPORT_LOW, REPORT_HIGH)
+
+    def forecast_view(self, received: bool = True) -> np.ndarray:
+        """(N, DRONES, 2): `report_view` advanced by the drift estimate, like `forecast`."""
+        if not self.private:
+            return np.broadcast_to(self.forecast()[:, None], (self.n, DRONES, 2))
+        drift = self.estimated_drift[:, None] * self.t
+        return np.clip(self.report_view(received) + drift, 0, SIZE)
 
     def target(self) -> np.ndarray:
         """True target position (privileged)."""
@@ -105,18 +135,29 @@ class VecSearch:
         all drones. It is not indexed by drone: the actor of drone i must use only the rows
         with `drone == i`. The full list would reveal records that other drones received
         and drone i did not.
+
+        Private variant: `report` [m, i] is drone i's own report; `reports` [m, i, j] is the
+        report of drone j if drone i holds it (own or delivered), else NaN.
         """
         n = self.n
+        if self.private:
+            own_report = self.scenario.private_reports.copy()
+        else:
+            own_report = np.broadcast_to(self.report[:, None], (n, DRONES, 2)).copy()
         obs = {
             "pos": self.flight.pos[..., :2].copy(),
             "vel": self.flight.vel[..., :2].copy(),
             "own": self.own.copy(),
             "remote": self.remote.copy(),
-            "report": np.broadcast_to(self.report[:, None], (n, DRONES, 2)).copy(),
+            "report": own_report,
             "estimated_drift": np.broadcast_to(
                 self.estimated_drift[:, None], (n, DRONES, 2)).copy(),
             "t": np.full((n, DRONES), self.t),
         }
+        if self.private:
+            held = self.channel.report_known[..., None]
+            reports = self.scenario.private_reports[:, None]
+            obs["reports"] = np.where(held, reports, np.nan)
         if self.event_radio:
             d = self.channel.delivered
             obs["received"] = {"mission": d.mission, "drone": d.dst, "source": d.src,
@@ -178,4 +219,6 @@ class VecSearch:
             "crash": crash,
             "delivered": delivered,
         }
+        if self.private:
+            info["delivered_reports"] = self.channel.delivered_reports
         return self.observe(), reward.astype(np.float32), ~self.active, info

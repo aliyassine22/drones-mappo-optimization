@@ -34,15 +34,27 @@ LINKS = [(a, b) for a in range(DRONES) for b in range(DRONES) if a != b]
 REPORT_SIGMA = 6.8
 
 
-class Difficulty:
-    """Task variant: scan radius and report noise. `standard` is the original task."""
+# Box of the public report draw (scenario.make_scenario): report ~ U(REPORT_LOW, REPORT_HIGH).
+REPORT_LOW = np.array([11.0, 14.0])
+REPORT_HIGH = np.array([31.0, 30.0])
 
-    def __init__(self, name: str, radius: float, report_sigma: float) -> None:
+
+class Difficulty:
+    """Task variant: scan radius and report noise. `standard` is the original task.
+
+    `private` (EXP-007): no public report; each drone gets its own noisy report, shareable only
+    over the radio. Everything else is the standard task.
+    """
+
+    def __init__(self, name: str, radius: float, report_sigma: float,
+                 private: bool = False) -> None:
         self.name, self.radius, self.report_sigma = name, radius, report_sigma
+        self.private = private
 
 
 DIFFICULTIES = {"standard": Difficulty("standard", RADIUS, REPORT_SIGMA),
-                "hard": Difficulty("hard", 2.4, 9.0)}
+                "hard": Difficulty("hard", 2.4, 9.0),
+                "private": Difficulty("private", RADIUS, REPORT_SIGMA, private=True)}
 
 RADIOS = ("reliable", "scattered", "burst5", "burst25", "off")
 

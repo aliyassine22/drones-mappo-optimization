@@ -51,15 +51,33 @@ class Delivered:
         return Delivered(*(np.empty(0, dtype=int) for _ in range(5)))
 
 
+@dataclass
+class DeliveredReports:
+    """Private reports (EXP-007) first delivered this step: the report of `src` reached `dst`."""
+
+    mission: np.ndarray
+    dst: np.ndarray
+    src: np.ndarray
+
+    @staticmethod
+    def empty() -> "DeliveredReports":
+        return DeliveredReports(*(np.empty(0, dtype=int) for _ in range(3)))
+
+
 class Channel:
     """Scan-record rings and delivery over lossy directed links.
 
     Every step each unblocked link delivers the sender's whole ring; `remote` keeps the max
     stamp per cell. `delivered` reports each record once per receiver (provisional OQ-9:
     tracked regardless of the `event_radio` API flag, for the belief code).
+
+    `private=True` (EXP-007): each drone also holds one report record, its own private
+    report, which is in every packet it sends (one more record of RECORD_BYTES). It travels on
+    the same links and slots as the scan records; `report_known[m, dst, src]` says whether
+    dst holds src's report, and `delivered_reports` lists first deliveries only.
     """
 
-    def __init__(self, ids, radios) -> None:
+    def __init__(self, ids, radios, private: bool = False) -> None:
         n = len(ids)
         self.n = n
         self.trace = np.stack([radio_trace(s, k) for s, k in zip(ids, radios)], axis=1)
@@ -72,6 +90,11 @@ class Channel:
         self.sent = np.zeros(n, int)
         self.received = np.zeros(n, int)
         self.delivered = Delivered.empty()
+        self.private = private
+        if private:
+            eye = np.eye(DRONES, dtype=bool)
+            self.report_known = np.broadcast_to(eye, (n, DRONES, DRONES)).copy()
+            self.delivered_reports = DeliveredReports.empty()
 
     def record(self, missions, drones, cells, t: int) -> None:
         """Append one scan record per (mission, drone) to the sender rings."""
@@ -89,10 +112,12 @@ class Channel:
 
     def deliver(self, running: np.ndarray, t: int) -> Delivered:
         """Transmit all rings for step t, updating `remote`, byte counts and `delivered`."""
-        new = []
+        new, reports = [], []
         for link, (src, dst) in enumerate(LINKS):
             stamps = self.ring_stamps[:, src]
             count = np.count_nonzero(stamps, axis=-1)
+            if self.private:
+                count = count + 1  # the sender's own report record
             packet_bytes = HEADER_BYTES + RECORD_BYTES * count
             self.sent += np.where(running & self.transmit & (count > 0), packet_bytes, 0)
             up = running & ~self.trace[t - 1, :, link]
@@ -108,6 +133,12 @@ class Channel:
                 new.append((r, np.full_like(r, dst), np.full_like(r, src),
                             self.ring_cells[r, src, k], ticks))
                 np.maximum.at(mark, r, ticks)
+            if self.private:
+                first = np.nonzero(up & ~self.report_known[:, dst, src])[0]
+                self.report_known[first, dst, src] = True
+                reports.append((first, np.full_like(first, dst), np.full_like(first, src)))
+        if self.private:
+            self.delivered_reports = DeliveredReports(*(np.concatenate(c) for c in zip(*reports)))
         self.delivered = (Delivered(*(np.concatenate(c) for c in zip(*new)))
                           if new else Delivered.empty())
         return self.delivered

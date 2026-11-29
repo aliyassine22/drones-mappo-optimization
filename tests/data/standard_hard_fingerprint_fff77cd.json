@@ -1,0 +1,16 @@
+{
+ "standard/b1_sweep": "74e6cd966c4a600e31deeb2683a6093d9eab45b04c0d8b4e4bdc195de01146d4",
+ "standard/b2_greedy": "deb3d94466932ceae9d242fbd8aa3d1abff9533c5120f88d0a45fc026f547c05",
+ "standard/b2_radio_greedy": "ffdef45edbe5a095bbd411ade5d4556b1e8d04ffa34e4e880fbf8c854b25d84c",
+ "standard/b3_transit": "e7df0c47da42dbb445172435a96889eafcc12e5d0d6e8617a99f89a80e8005e5",
+ "standard/b3_lookahead": "eb341c1442a459aac076f2ed9319490b9e480d648604355896458ae5d5612c3c",
+ "standard/b3_miss_likelihood": "7e3ed3780a689a2ca6ee162fc8e419e6d9ac83f6901c582718ee562249881324",
+ "standard/belief": "24818a9072a5a79826735fcb67a405cfcb8bc3863818b4b47dc220bf5e3885d9",
+ "hard/b1_sweep": "82c00b82eb069ae47d672b3b39d33f550c35200030a430249d6b774786dd64da",
+ "hard/b2_greedy": "aa3f74c55673a021cad678edf0d9a0e46062d282670fc01dff0f29a178a91a1d",
+ "hard/b2_radio_greedy": "cac1737ad5f291147d824a274645d277b8a17570102556095b10cc05fdce856c",
+ "hard/b3_transit": "dd37ae45a8d34a93d03da1ad6321c95d9cd9849fb6b48a46e7c6e17dab8da6a3",
+ "hard/b3_lookahead": "00bbd62fe4c4c1e7dc181d849c9d67e984c1bbee725c46d9b6812b5a19cfc951",
+ "hard/b3_miss_likelihood": "a2739804a283e3b5e0332b28edb22addb06639ec2a0b20a00b4e3fea887541b9",
+ "hard/belief": "b74e537bd14125564a473eeec13269da34906a76320e1d43e3591a5873380fd8"
+}

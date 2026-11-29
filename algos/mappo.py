@@ -22,7 +22,7 @@ from sim.env_core import VecSearch
 
 
 METHODS = ("mappo", "ippo", "shaping", "coma")
-DIFFICULTIES = ("standard", "hard")
+DIFFICULTIES = ("standard", "hard", "private")
 
 
 @dataclass
@@ -49,7 +49,7 @@ class Config:
     credit_w_team: float = 1.0         # G2 (guide 8): r_i = w_T r~ + w_I D_i; read only with
     credit_w_individual: float = 1.0   # the flag credit.individual (EXP-003 sweeps w_I)
     radios: tuple = RADIOS
-    difficulty: str = "standard"       # standard | hard (guide 7.2)
+    difficulty: str = "standard"       # standard | hard (guide 7.2) | private (EXP-007)
     device: str = "cuda"
     chunk: int = 1024                  # memory-bounded chunks; gradients equal a full batch
     log_every: int = 1
@@ -221,8 +221,7 @@ class Trainer:
         radios = [cfg.radios[k] for k in self.rng.integers(0, len(cfg.radios), cfg.missions)]
         env = VecSearch(ids, radios, difficulty=cfg.difficulty,
                         terminate_on_detection=not self.g1)
-        belief = ParticleBelief(env.report, env.estimated_drift, ids, n=cfg.particles,
-                                device=self.device, difficulty=cfg.difficulty)
+        belief = ParticleBelief.from_env(env, ids, n=cfg.particles, device=self.device)
         data = {k: [] for k in ("obs", "state", "actions", "logp", "logits", "reward", "done",
                                 "mask", "phi")}
         if self.g1:
@@ -517,9 +516,7 @@ class ActorPolicy:
     @torch.no_grad()
     def __call__(self, env):
         if self.belief is None:
-            self.belief = ParticleBelief(env.report, env.estimated_drift, env.ids,
-                                         n=self.particles, device=self.device,
-                                         difficulty=env.difficulty.name)
+            self.belief = ParticleBelief.from_env(env, n=self.particles, device=self.device)
         logits = self.actor(actor_obs(env.observe(), self.belief))
         if self.greedy:
             return logits.argmax(-1).cpu().numpy()
