@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import hashlib
+from sim.constants import DIFFICULTIES
 from pathlib import Path
 
 import numpy as np
@@ -101,7 +102,7 @@ def main(argv=None) -> None:
     parser.add_argument("--policies", nargs="+", default=DEFAULT, choices=list(POLICIES))
     parser.add_argument("--limit", type=int)
     parser.add_argument("--batch", type=int, default=100)
-    parser.add_argument("--difficulty", default="standard", choices=["standard", "hard"])
+    parser.add_argument("--difficulty", default="standard", choices=list(DIFFICULTIES))
     parser.add_argument("--i-know-this-reuses-test", dest="reuse_test", action="store_true")
     args = parser.parse_args(argv)
     for name in args.policies:
