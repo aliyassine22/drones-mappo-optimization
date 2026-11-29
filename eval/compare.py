@@ -46,12 +46,16 @@ RL_MATCH = MATCH + ("actions", "batch", "device")   # sampled numbers depend on 
 #             increment and its parent differ only in its flag (guide rule 2)
 ALLOWED_CONFIG_DIFFERENCES = ("method", "seed", "device", "flags")
 CONFIG_METHOD = {"b4": "mappo", "b5": "ippo", "b6": "shaping", "b7": "coma", "g1": "mappo",
-                 "g2_wi05": "mappo", "g2_wi10": "mappo"}
+                 "g2_wi05": "mappo", "g2_wi10": "mappo",
+                 "b4_hard": "mappo", "b5_hard": "ippo", "b6_hard": "shaping", "b7_hard": "coma",
+                 "g1_hard": "mappo"}
 # Research flags that must be on for each label (all other flags off). QA G1 r2: a label cannot
 # silently hold a run with other flags.
 LABEL_FLAGS = {"b4": (), "b5": (), "b6": (), "b7": (), "g1": ("reward.expected_detection",),
                "g2_wi05": ("reward.expected_detection", "credit.individual"),
-               "g2_wi10": ("reward.expected_detection", "credit.individual")}
+               "g2_wi10": ("reward.expected_detection", "credit.individual"),
+               "b4_hard": (), "b5_hard": (), "b6_hard": (), "b7_hard": (),
+               "g1_hard": ("reward.expected_detection",)}
 LABEL_SETTINGS = {"g2_wi05": {"credit_w_individual": 0.5}, "g2_wi10": {"credit_w_individual": 1.0}}
 # Config fields added after EXP-001; a config.json without one predates it and used this default.
 LATER_FIELDS = {"credit_w_team": 1.0, "credit_w_individual": 1.0}

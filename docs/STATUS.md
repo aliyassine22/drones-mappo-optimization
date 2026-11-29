@@ -1,6 +1,6 @@
 # Status
 
-**Current (2026-11-29):** Runs launched on Modal with QA deferred (D-016): EXP-004 hard task (B4-B7, G1 seeds 0-3, scripted B1-B3) in volume folder exp004_hard; EXP-005 B4 5e6 seed 0 (exp005_b4_5e6) and B6/B7 seed 4 (exp005_seed4). Next session: download results, run QA, then fill EXP-004/005. **Still waiting for user:** G3 builds on G1 or G2 (G2 inconclusive). Paper paused (paper/PAPER_STATUS.md).
+**Current (2026-11-30):** All scheduled runs finished (pre-QA, D-016). EXP-004 hard task: G1 26.33 s / 0.730 vs B4 36.37 s / 0.422 (−10.05 s, 4/4), G1 matches CEM-tuned scripted; B4 does not beat Sweep (undertrained, noise-limited; investigate at QA); **communication cannot be shown to matter on the hard task** (radio off changes CEM by ±0.15 s). EXP-005: B4 at 5e6 plateaus at 20.2 s (one seed), still ~7 s behind G1. **Waiting for user:** what to do about the communication increments (G3/G5). Owed: deferred QA on EXP-003/004/005; G1 test-split evaluation; gradient-variance proxy. Paper: 8 pages, G1/G2 in; hard-task and 5e6 results not yet in the paper.
 
 | Phase / increment | State | Gate | QA verdict | Date | Record |
 |---|---|---|---|---|---|
