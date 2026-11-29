@@ -1,12 +1,12 @@
 \section{Results}\label{sec:results}
 
-All numbers are on the validation split (1000 missions, each replayed under all five radio conditions), at \texttt{final.pt}, with sampled actions unless stated otherwise. Learned methods are reported as mean$\,\pm\,$SD over seeds 0--3; scripted references are single deterministic runs. Intervals are 95\% two-level bootstrap intervals, and a gain claim requires the interval on the improving side and 4/4 seeds agreeing (Section~\ref{sec:setup}). Results were independently re-computed from the raw evaluation files.
+All numbers are on the validation split at the final checkpoint, with sampled actions unless stated otherwise; learned methods are mean$\,\pm\,$SD over seeds 0--3, and intervals are 95\% bootstrap intervals (Section~\ref{sec:setup}).
 
 \subsection{Baselines}\label{sec:results-baselines}
 
 \begin{table}[t]
 \centering
-\caption{Baselines on the standard task (validation, 1000 missions $\times$ 5 radios, 2e6 joint steps). Capped time: misses count as 50\,s (lower is better). Learned methods: mean$\,\pm\,$SD over seeds 0--3. Scripted methods are deterministic (mode = sampled). G1 is shown for reference.}
+\caption{Baselines on the standard task (validation, $2\times10^6$ joint steps). Capped time in s (lower is better). Scripted methods are deterministic. G1 is shown for reference.}
 \label{tab:baselines}
 \footnotesize
 \setlength{\tabcolsep}{2pt}
@@ -16,34 +16,32 @@ All numbers are on the validation split (1000 missions, each replayed under all 
 \cmidrule(lr){2-3}\cmidrule(lr){4-4}
 Method & time (s) & detection & time (s) \\
 \midrule
-B1 sector sweep            & 27.59 & 0.811 & -- \\
-B2 greedy                  & 21.72 & 0.780 & -- \\
-B2 radio-aware greedy      & 21.81 & 0.772 & -- \\
+B1 Sweep                   & 27.59 & 0.811 & -- \\
+B2 Greedy                  & 21.72 & 0.780 & -- \\
+B2r Radio-aware Greedy     & 21.81 & 0.772 & -- \\
 B3 CEM transit             & 14.07 & 0.953 & -- \\
 B3 CEM lookahead           & 14.01 & 0.949 & -- \\
 B3 CEM miss-likelihood     & 14.93 & 0.950 & -- \\
 \midrule
 B4 MAPPO                   & 22.37$\,\pm\,$1.31 & 0.749$\,\pm\,$0.025 & 24.74$\,\pm\,$2.12 \\
 B5 IPPO                    & 22.55$\,\pm\,$0.42 & 0.734$\,\pm\,$0.015 & 24.87$\,\pm\,$1.34 \\
-B6 shaping                 & 23.10$\,\pm\,$0.78 & 0.735$\,\pm\,$0.013 & 26.19$\,\pm\,$1.31 \\
-B7 COMA-style              & 22.20$\,\pm\,$0.84 & 0.748$\,\pm\,$0.023 & 23.31$\,\pm\,$0.79 \\
+B6 Entropy shaping         & 23.10$\,\pm\,$0.78 & 0.735$\,\pm\,$0.013 & 26.19$\,\pm\,$1.31 \\
+B7 COMA baseline           & 22.20$\,\pm\,$0.84 & 0.748$\,\pm\,$0.023 & 23.31$\,\pm\,$0.79 \\
 \midrule
-G1 (ours)                  & 13.05$\,\pm\,$0.11 & 0.957$\,\pm\,$0.003 & 13.13$\,\pm\,$0.12 \\
+G1 Exp.-detection (ours)   & 13.05$\,\pm\,$0.11 & 0.957$\,\pm\,$0.003 & 13.13$\,\pm\,$0.12 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\emph{No difference vs B4 is detected for B5--B7} (Table~\ref{tab:baselines}). The capped-time differences (method $-$ B4) are $+0.18$\,s $[-1.07, 1.60]$ for B5 (2/4 seeds), $+0.73$\,s $[-0.65, 2.25]$ for B6 (1/4) and $-0.18$\,s $[-1.57, 1.38]$ for B7 (3/4); the detection intervals also include zero. This is a null result, not evidence of equality: the intervals allow differences of up to about 1.6\,s (B5), 2.3\,s (B6) and 1.6\,s (B7). A supplementary B4-vs-B5 comparison on seeds 0--4 agrees ($-0.33$\,s $[-1.73, 1.19]$, 4/5 seeds, no claim).
+\emph{No difference vs B4 is detected for B5--B7} (Table~\ref{tab:baselines}). The capped-time differences (method $-$ B4) are $+0.18$\,s $[-1.07, 1.60]$ for B5 (2/4 seeds), $+0.73$\,s $[-0.65, 2.25]$ for B6 (1/4) and $-0.18$\,s $[-1.57, 1.38]$ for B7 (3/4); the detection intervals also include zero. The intervals still allow differences of up to about 1.6\,s (B5), 2.3\,s (B6) and 1.6\,s (B7). A supplementary B4-vs-B5 comparison on seeds 0--4 agrees ($-0.33$\,s $[-1.73, 1.19]$, 4/5 seeds).
 
-The learned baselines sit at greedy level: B2 greedy is 0.65\,s faster than B4, with an interval that includes zero ($[-1.59, 0.31]$), and has a higher detection rate ($+0.031$ $[0.007, 0.053]$). The three CEM policies are 7.4--8.4\,s faster than B4, with about $+0.20$ detection, and every interval excludes zero (mission-level bootstrap, B4 averaged over seeds). B4 beats the sweep B1 by 5.22\,s $[4.20, 6.28]$, the pre-registered training sanity check.
-
-B4 is \emph{not converged}: its training capped time is still falling at $-2.3$ to $-3.5$\,s per 100 updates over the last 50 updates in all four seeds (Fig.~\ref{fig:curves}), so its numbers mean ``B4 at 2e6 joint steps''. Mode actions are 1--3\,s worse than sampled ones for every learned baseline, which suggests that spreading the drones out still relies on action noise (untested). Exploratory: switching the radio off costs B4 about 0.5\,s (22.81\,s vs 22.18--22.32\,s on the four links), and the scripted references change by $-0.3$ to $+1.0$\,s, so communication matters little on the standard task.
+The learned baselines sit at greedy level: B2 is 0.65\,s faster than B4 ($[-1.59, 0.31]$) with a higher detection rate ($+0.031$ $[0.007, 0.053]$). The CEM-tuned scripted policies are 7.4--8.4\,s faster than B4, with about $+0.20$ detection, every interval excluding zero (mission-level bootstrap). B4 beats B1 by 5.22\,s $[4.20, 6.28]$, the pre-registered sanity check. B4 is \emph{not converged}: its training capped time is still falling at $-2.3$ to $-3.5$\,s per 100 updates over the last 50 updates in all seeds (Fig.~\ref{fig:curves}). Mode actions are 1--3\,s worse than sampled ones for every learned baseline, which suggests that spreading out still relies on action noise (untested). Exploratory: switching the radio off costs B4 about 0.5\,s (22.81\,s vs 22.18--22.32\,s on the four links), and the scripted baselines change by $-0.3$ to $+1.0$\,s, so communication matters little on the standard task.
 
 \subsection{G1 vs B4}\label{sec:results-g1}
 
 \begin{table}[t]
 \centering
-\caption{G1 vs its parent B4 (validation, seeds 0--3). $\Delta$ = G1 $-$ B4 with 95\% two-level bootstrap interval; ``seeds'' = G1 seeds better than B4. Last block: G1 snapshot at update 70 vs final B4 (exploratory).}
+\caption{G1 vs its parent B4. $\Delta$ = G1 $-$ B4 [95\% CI]; ``seeds'' = G1 seeds better than B4. Last block: G1 at update 70 vs final B4 (exploratory).}
 \label{tab:g1}
 \footnotesize
 \setlength{\tabcolsep}{1.5pt}
@@ -70,53 +68,59 @@ Detection  & 0.749$\,\pm\,$0.025 & 0.932$\,\pm\,$0.007 & $+0.183\,[0.156,0.208]$
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=\columnwidth]{figures/results_bar.pdf}
-\caption{Capped time to first detection (misses count as 50\,s; lower is better) and detection rate on the validation split, sampled actions. Learned methods (B4--B7, G1): mean over seeds 0--3, error bars $\pm$1 SD over seeds. Scripted references: single values, no training seeds, no error bars. B4--B7 sit at about the level of greedy B2; G1 reaches the level of the CEM policies (B3).}
+\includegraphics[width=0.9\columnwidth]{figures/results_bar.pdf}
+\caption{Capped time and detection rate (validation, sampled actions). Learned methods (B4--B7, G1, G2 with both weights): mean over seeds 0--3, error bars $\pm$1 SD; scripted baselines: single values.}
 \label{fig:results}
 \end{figure}
 
-G1 gives a large gain over its parent B4 (Table~\ref{tab:g1}, Fig.~\ref{fig:results}): $-9.33$\,s $[-10.52, -7.93]$ in capped time and $+0.208$ $[0.180, 0.234]$ in detection, 4/4 seeds on both, so the pre-registered gain claim holds on both metrics. G1's seed SD (0.11\,s) is more than ten times smaller than B4's (1.31\,s). With mode actions the gain is $-11.61$\,s $[-13.31, -9.47]$ (4/4): G1 is almost unaffected by the action rule, whereas B4 degrades. G1 never crashes (B4: 0.004) and its duplicate-scan rate is 0.033 against 0.193. Per radio (exploratory), G1 scores 12.86--13.05\,s on the four links and 13.53\,s with the radio off.
+G1 gives a large gain over its parent B4 (Table~\ref{tab:g1}, Fig.~\ref{fig:results}): $-9.33$\,s $[-10.52, -7.93]$ in capped time and $+0.208$ $[0.180, 0.234]$ in detection rate, 4/4 seeds on both, so the gain claim holds on both. G1's seed SD (0.11\,s) is more than ten times smaller than B4's (1.31\,s). With mode actions the gain is $-11.61$\,s $[-13.31, -9.47]$ (4/4); G1 is almost unaffected by the action rule. G1 never crashes (B4: 0.004), and its duplicate-scan rate is 0.033 against 0.193. Per radio (exploratory), G1 scores 12.86--13.05\,s on the four links and 13.53\,s with the radio off.
 
 \subsection{Is it extra compute?}\label{sec:results-compute}
 
-Because G1's budget counts survival-weighted steps, its runs used 247--250 updates and 6.3e6 simulated steps (2.0e6 survival-weighted; 44\,min per run on a T4), against B4's 148--157 updates and 2.0e6 steps. In an exploratory check added after the main result, the G1 snapshot at update 70 (1.79e6 simulated steps, fewer than B4's) scores 14.27$\,\pm\,$0.38\,s and 0.932 detection, still $-8.10$\,s $[-9.33, -6.71]$ better than final B4 with 4/4 seeds (Table~\ref{tab:g1}). Most of the gain therefore remains at matched simulation.
+G1's runs used 247--250 updates and $6.3\times10^6$ simulated steps ($2.0\times10^6$ survival-weighted; 44\,min per run on a T4), against B4's 148--157 updates and $2.0\times10^6$ steps. In an exploratory check added after the main result, the snapshot at update 70 ($1.79\times10^6$ simulated steps, fewer than B4's) is still $-8.10$\,s $[-9.33, -6.71]$ better than final B4 with 4/4 seeds (Table~\ref{tab:g1}), so most of the gain remains at matched simulation.
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=\columnwidth]{figures/learning_curves.pdf}
-\caption{Capped time in training rollouts (not evaluation) against PPO update for B4 and G1. Lines: mean over seeds 0--3 of a 10-update trailing moving average; bands: min--max over seeds. Curves stop at the last update every seed reached (B4: 148; G1: 247). A G1 update simulates more environment steps than a B4 update, because G1's training rollouts do not stop on detection, so the x-axis is not compute-matched. B4 is still improving when its budget ends; G1 has plateaued.}
+\includegraphics[width=0.9\columnwidth]{figures/learning_curves.pdf}
+\caption{Training-rollout capped time vs PPO update (10-update moving average; line: seed mean, band: min--max). Curves stop at the last update all seeds reached. A G1 update simulates more steps than a B4 update, so the x-axis is not compute-matched.}
 \label{fig:curves}
 \end{figure}
 
-G1 also learns much faster per update (Fig.~\ref{fig:curves}). On the pre-registered learning-speed measure, G1's training detection rate (10-update moving average) reaches B1's validation detection rate of 0.811 after 25--29 updates (0.64--0.74e6 simulated steps); B4 never reaches it (final training detection 0.72--0.76). G1's last-50-update slope is $-0.24$ to $+0.33$\,s per 100 updates. Because B4 has not converged, we cannot tell whether it would eventually catch up.
+G1 also learns much faster per update (Fig.~\ref{fig:curves}). On the pre-registered learning-speed measure, G1's training detection rate reaches B1's 0.811 after 25--29 updates ($0.64$--$0.74\times10^6$ simulated steps); B4 never reaches it (final training detection 0.72--0.76). G1 has plateaued (last-50-update slope $-0.24$ to $+0.33$\,s per 100 updates). Because B4 has not converged, we cannot tell whether it would catch up.
 
-\subsection{G1 vs CEM policies}\label{sec:results-cem}
+\subsection{G1 vs CEM-tuned scripted policies}\label{sec:results-cem}
 
-In an exploratory, not pre-registered comparison (mission-level bootstrap, G1 averaged over seeds), G1 is faster than all three CEM policies: $-0.96$\,s $[-1.53, -0.40]$ vs lookahead, $-1.03$\,s $[-1.65, -0.41]$ vs transit and $-1.88$\,s $[-2.55, -1.21]$ vs miss-likelihood, with detection at CEM level (0.957 vs 0.949--0.953). These intervals ignore seed variance, so we read them as ``G1 matches or slightly beats CEM'', not as a claim.
+In an exploratory comparison (mission-level bootstrap, G1 averaged over seeds), G1 is faster than all three CEM-tuned scripted policies: $-0.96$\,s $[-1.53, -0.40]$ vs lookahead, $-1.03$\,s $[-1.65, -0.41]$ vs transit and $-1.88$\,s $[-2.55, -1.21]$ vs miss-likelihood, with detection at their level (0.957 vs 0.949--0.953). These intervals ignore seed variance, so we read them as ``G1 matches or slightly beats B3'', not a claim.
 
 \subsection{Training diagnostics}\label{sec:results-diag}
 
-All runs pass the PPO health checks. Mean approximate KL is 0.0052--0.0064 and mean clip fraction 0.064--0.083 for B4--B7, and 0.0041--0.0046 and 0.051--0.057 for G1 (55--63\% of G1 updates inside the 0.05--0.3 band; the rest fall below, mostly late as the learning rate decays). Entropy falls from 2.19 to 0.43--0.67 for the baselines and 0.40--0.42 for G1, with no collapse. G1's critic explains 0.99 of the variance of its return over the last 10 updates, against 0.44--0.51 for B4. The targets differ (expected-detection vs sampled return), so this is not like-for-like; it shows only that G1's regression target is more predictable. We have not measured the gradient-variance proxy, so lower policy-gradient variance remains a hypothesis.
+All runs pass the PPO health checks: mean approximate KL 0.0052--0.0064 and clip fraction 0.064--0.083 for B4--B7, and 0.0041--0.0046 and 0.051--0.057 for G1 (55--63\% of G1 updates inside the 0.05--0.3 band, the rest below, mostly late as the learning rate decays). Entropy falls from 2.19 to 0.43--0.67 (baselines) and 0.40--0.42 (G1), with no collapse. G1's critic explains 0.99 of the variance of its return over the last 10 updates, against 0.44--0.51 for B4; the targets differ, so this shows only that G1's target is more predictable.
 
-\subsection{G2: per-drone difference rewards}\label{sec:results-g2}
-
-G2 is stacked on G1 and still running. The pre-registered sweep trains $w_I \in \{0.5, 1.0\}$ ($w_T = 1$), seeds 0--3 each, at 2e6 survival-weighted joint steps. The primary comparison is G2$(w_I)$ $-$ G1 in capped time (sampled), with the same claim rule; the duplicate-scan rate is the main secondary measure. If any $w_I$ meets the claim, the one with the lower validation capped time is kept; this selection biases the reported number, and the unbiased number will come from the test split. Results: \pending{G2 summary, Table~\ref{tab:g2}}.
+\subsection{G2: Per-Drone Credit}\label{sec:results-g2}
 
 \begin{table}[t]
 \centering
-\caption{G2 sweep vs its parent G1 (validation, sampled, seeds 0--3). $\Delta$ = G2 $-$ G1 capped time with 95\% two-level bootstrap interval; ``seeds'' = G2 seeds better than G1.}
+\caption{G2 vs its parent G1 (seeds 0--3, $2\times10^6$ survival-weighted steps). $\Delta$ = G2 $-$ G1 capped time [95\% CI]; ``seeds'' = G2 seeds better than G1. Det.\ = detection rate, Dup.\ = duplicate-scan rate, Cov.\ = coverage. Crash is 0 for all.}
 \label{tab:g2}
 \footnotesize
-\setlength{\tabcolsep}{2.5pt}
-\begin{tabular}{lccccc}
+\setlength{\tabcolsep}{1.5pt}
+\begin{tabular}{@{}lcccccc@{}}
 \toprule
-Method & time (s) & detection & dup. & $\Delta$ [95\% CI] & seeds \\
+Method & Time (s) & $\Delta$ [95\% CI] & seeds & Det. & Dup. & Cov. \\
 \midrule
-G1 (parent)     & 13.05$\,\pm\,$0.11 & 0.957$\,\pm\,$0.003 & 0.033 & -- & -- \\
-G2, $w_I = 0.5$ & \multicolumn{5}{c}{\pending{to be filled}} \\
-G2, $w_I = 1.0$ & \multicolumn{5}{c}{\pending{to be filled}} \\
+\multicolumn{7}{l}{\textit{Sampled actions (primary)}} \\
+G1                & 13.05$\,\pm\,$0.11 & -- & -- & 0.957 & 0.033 & 22.3 \\
+G2, $w_I{=}0.5$   & 12.96$\,\pm\,$0.18 & $-0.09\,[-0.63, 0.45]$ & 3/4 & 0.958 & 0.038 & 21.7 \\
+G2, $w_I{=}1.0$   & 13.37$\,\pm\,$0.28 & $+0.32\,[-0.26, 0.91]$ & 0/4 & 0.954 & 0.050 & 21.8 \\
+\midrule
+\multicolumn{7}{l}{\textit{Mode actions (secondary)}} \\
+G1                & 13.13$\,\pm\,$0.12 & -- & -- & & & \\
+G2, $w_I{=}0.5$   & 13.10$\,\pm\,$0.11 & $-0.04\,[-0.56, 0.48]$ & 3/4 & & & \\
+G2, $w_I{=}1.0$   & 13.34$\,\pm\,$0.09 & $+0.21\,[-0.36, 0.76]$ & 0/4 & & & \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\noindent\pending{G2 detection and crash differences, mode actions, learning speed, and the decision under the pre-registered rule (keep, inconclusive or drop).}
+G2 runs used 251--259 updates. \emph{Neither weight gives a measurable gain over G1} (Table~\ref{tab:g2}): $w_I = 1.0$ even points the wrong way (0/4 seeds). Detection ($0.958\,\pm\,0.005$ and $0.954\,\pm\,0.003$) differs by $+0.001$ $[-0.007, 0.009]$ (2/4 seeds) and $-0.003$ $[-0.010, 0.005]$ (1/4), and mode actions give the same picture. For $w_I = 0.5$ the interval excludes effects larger than about 0.6\,s either way. By the pre-registered rule the result is inconclusive ($w_I = 0.5$ is better in mean on 3/4 seeds with no regression in detection or crash), so G2 is not carried forward; later increments build on G1. The hypothesized mechanism did not appear: the duplicate-scan rate \emph{rose} with $w_I$ and coverage fell slightly. Exploratory: G2 learns somewhat faster early on, reaching B1's training detection of 0.811 after 21--25 ($w_I = 0.5$) and 23--27 ($w_I = 1.0$) updates vs 25--29 for G1, with training capped time at update 25 of 18.4--19.7\,s vs 20.3--21.5\,s; final training levels are similar. PPO diagnostics are healthy (mean KL 0.0042--0.0047, clip fraction 0.051--0.059).
+
+We read this as a finding about G1 rather than a failure of G2: a scan over mass a teammate has just covered adds little to $q_t$, so the expected-detection reward already prices the overlap and leaves little blind-credit inefficiency for $D_i$ to remove on the standard task. A plausible but untested reason for the higher duplicate rate is that $D_i$ splits the credit of overlapping scans but still rewards each of them.

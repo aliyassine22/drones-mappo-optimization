@@ -4,19 +4,19 @@ noisy, sparse reward: a drone is rewarded only when a scan happens to detect
 the target, so equally good scans receive different rewards by luck. We
 study this in a three-drone search task with a drifting target, partial
 observability and a lossy radio, where each drone acts on a local
-particle-filter belief and a centralised critic sees the global belief. We
+particle-filter belief and a centralized critic sees the global belief. We
 replace the sampled detection reward in MAPPO with the expected detection
 probability under the exact posterior, use a survival-dependent discount,
 and weight the PPO terms by the survival probability, which leaves the
 objective unchanged in expectation. In a controlled, pre-registered
 comparison at $2\times10^6$ joint steps on the validation split, vanilla
-MAPPO reaches 22.37\,s mean capped time to detection and a detection rate
-of 0.749, about greedy-heuristic level; IPPO, entropy shaping and a
+MAPPO reaches 22.37\,s mean capped time to first detection and a detection
+rate of 0.749, about greedy-heuristic level; IPPO, entropy shaping and a
 COMA-style counterfactual baseline show no detected difference from it. The
 expected-detection reward reaches 13.05\,s and 0.957, a difference of
 $-9.33$\,s (95\% CI $[-10.52,-7.93]$) with all four seeds agreeing,
 comparable to CEM-tuned scripted policies (exploratory). A per-drone
-difference-credit extension is under evaluation.
+credit extension gave no further gain.
 \end{abstract}
 
 \begin{IEEEkeywords}

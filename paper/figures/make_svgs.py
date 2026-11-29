@@ -242,7 +242,7 @@ def overview():
 
     # Row B: particle belief
     b.append(rect(8, 241, 472, 92, fill="#FAFAFA", stroke="#444444", rx=6))
-    b.append(T(16, 259, "**Particle belief: 2048 shared particles**"))
+    b.append(T(16, 259, "**Particle belief: 2048 particles per belief**"))
     b.append(rect(18, 267, 222, 58, fill=T_GREEN, stroke=GREEN, sw=1.3, rx=4))
     b.append(T(129, 288, "**local b_{i}, one per drone**", anchor="middle"))
     b.append(T(129, 311, "own + received records", anchor="middle"))

@@ -85,7 +85,7 @@ Every agent working on the paper must follow these rules:
 - No gain claim. The duplicate-scan rate rose with w_I, opposite to the hypothesis; crash 0 for all.
 - Learning speed (training rollouts): reaches B1's detection after 21–25 updates (w_I = 0.5) and 23–27 (w_I = 1.0) vs 25–29 for G1. Training capped time at update 25: 18.4–19.7 s vs 20.3–21.5 s. Final training levels are similar.
 - 251–259 updates; PPO diagnostics: KL 0.0042–0.0047, clip fraction 0.051–0.059, no gate failures.
-- Interpretation: G1's expected-detection reward already discourages redundant scans (a redundant scan adds little to q_t), so little blind-credit inefficiency is left on the standard task. Recommendation (awaiting the user): G2 is not stacked and stays recorded as a null result. Treat this as a finding, not a failure.
+- Interpretation: G1's expected-detection reward already discourages redundant scans (a redundant scan adds little to q_t), so little blind-credit inefficiency is left on the standard task. Decision (D-017): G2 is not stacked; it stays recorded as a null result. Next increments are prioritised by evidence (hard task first; communication credit only if the radio matters there). Treat this as a finding, not a failure.
 
 ## Prior work pointers
 docs/notes/literature-review-2022-2026.md (domain and per-gap related work), docs/PRIOR_RESULTS.md (older repository).

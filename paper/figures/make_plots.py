@@ -52,17 +52,19 @@ plt.rcParams.update({
 # Figure: results_bar.pdf (values copied from paper/FACTS.md)
 # (label, group, capped time mean, SD or None, detection mean, SD or None)
 METHODS = [
-    ("B1 sweep", "scripted", 27.59, None, 0.811, None),
-    ("B2 greedy", "scripted", 21.72, None, 0.780, None),
-    ("B2 radio-greedy", "scripted", 21.81, None, 0.772, None),
-    ("B3 CEM transit", "scripted", 14.07, None, 0.953, None),
-    ("B3 CEM lookahead", "scripted", 14.01, None, 0.949, None),
-    ("B3 CEM miss-lik.", "scripted", 14.93, None, 0.950, None),
+    ("B1 Sweep", "scripted", 27.59, None, 0.811, None),
+    ("B2 Greedy", "scripted", 21.72, None, 0.780, None),
+    ("B2r Radio-greedy", "scripted", 21.81, None, 0.772, None),
+    ("B3 CEM-t. transit", "scripted", 14.07, None, 0.953, None),
+    ("B3 CEM-t. lookahead", "scripted", 14.01, None, 0.949, None),
+    ("B3 CEM-t. miss-lik.", "scripted", 14.93, None, 0.950, None),
     ("B4 MAPPO", "learned", 22.37, 1.31, 0.749, 0.025),
     ("B5 IPPO", "learned", 22.55, 0.42, 0.734, 0.015),
-    ("B6 shaping", "learned", 23.10, 0.78, 0.735, 0.013),
-    ("B7 COMA-style", "learned", 22.20, 0.84, 0.748, 0.023),
-    ("G1 (ours)", "g1", 13.05, 0.11, 0.957, 0.003),
+    ("B6 Entropy shaping", "learned", 23.10, 0.78, 0.735, 0.013),
+    ("B7 COMA baseline", "learned", 22.20, 0.84, 0.748, 0.023),
+    ("G1 Exp.-detection", "g1", 13.05, 0.11, 0.957, 0.003),
+    ("G2 Per-drone .5", "g2", 12.96, 0.18, 0.958, 0.005),
+    ("G2 Per-drone 1.0", "g2", 13.37, 0.28, 0.954, 0.003),
 ]
 
 
@@ -71,13 +73,15 @@ def _style(group):
         return dict(color=C_SCRIPTED, edgecolor="black", hatch=None)
     if group == "learned":
         return dict(color=C_LEARNED, edgecolor="black", hatch=None)
+    if group == "g2":
+        return dict(color="#F5D58A", edgecolor="black", hatch="....")
     return dict(color=C_G1, edgecolor="black", hatch="////")
 
 
 def results_bar(out: Path) -> None:
     n = len(METHODS)
     y = np.arange(n)[::-1]  # first method on top
-    fig, axes = plt.subplots(1, 2, figsize=(3.5, 2.55), sharey=True,
+    fig, axes = plt.subplots(1, 2, figsize=(3.5, 2.85), sharey=True,
                              gridspec_kw=dict(wspace=0.08))
     panels = [
         (axes[0], 2, 3, "Capped time (s)\nlower is better", (0, 35), "{:.2f}"),
@@ -110,7 +114,7 @@ def results_bar(out: Path) -> None:
     axes[0].set_yticks(y)
     axes[0].set_yticklabels([m[0] for m in METHODS])
     for lbl, m in zip(axes[0].get_yticklabels(), METHODS):
-        if m[1] == "g1":
+        if m[1] in ("g1", "g2"):
             lbl.set_fontweight("bold")
     # legend for groups
     from matplotlib.patches import Patch
@@ -121,11 +125,13 @@ def results_bar(out: Path) -> None:
               label="learned baseline"),
         Patch(facecolor=C_G1, edgecolor="black", linewidth=0.5, hatch="////",
               label="G1 (ours)"),
+        Patch(facecolor="#F5D58A", edgecolor="black", linewidth=0.5, hatch="....",
+              label="G2 (ours)"),
     ]
-    fig.legend(handles=handles, loc="upper center", ncol=3, frameon=False,
-               bbox_to_anchor=(0.62, 1.01), handlelength=1.3,
-               columnspacing=0.9, handletextpad=0.4)
-    fig.subplots_adjust(left=0.30, right=0.985, top=0.91, bottom=0.19)
+    fig.legend(handles=handles, loc="upper center", ncol=2, frameon=False,
+               bbox_to_anchor=(0.62, 1.02), handlelength=1.0,
+               columnspacing=0.5, handletextpad=0.4)
+    fig.subplots_adjust(left=0.35, right=0.97, top=0.88, bottom=0.17)
     fig.savefig(out)
     plt.close(fig)
 

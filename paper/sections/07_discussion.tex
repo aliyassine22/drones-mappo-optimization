@@ -1,74 +1,10 @@
 \section{Discussion}\label{sec:discussion}
 
-\subsection{Why removing the detection coin flip matters here}
-The environment reward is a single, late and partly random event: a drone earns $+1$ only if it scans while the target is inside the
-scan radius \emph{and} the detector fires (probability $0.75$), and every
-other step costs only $c=0.001$. Two scans covering the same posterior mass
-can therefore receive $+1$ and $0$ by luck. Vanilla MAPPO (B4) must average
-this noise out through its critic, and at $2\times10^6$ joint steps it has
-not: its training capped time is still falling at $-2.3$ to $-3.5$\,s per
-100 updates, and it remains at greedy level (22.37\,s, detection 0.749;
-Section~\ref{sec:results}).
-
-G1 replaces the sampled outcome with its conditional expectation $q_t$ under
-the exact posterior and moves the remaining survival uncertainty into the
-discount $\gamma(1-q_t)$ and the survival weights
-(Section~\ref{sec:method}), so every scan is credited with the mass it covered.
-G1's critic explains 0.99 of the variance of its own target,
-against about 0.5 for B4 on the sampled return. The targets differ, so this is
-not a like-for-like comparison; it shows only that G1's target is far more
-predictable. Consistently, G1 reaches B1's
-detection rate after 25--29 updates, plateaus within the budget
-(last-50-update slope $-0.24$ to $+0.33$\,s per 100 updates), and has a seed
-spread about 12 times smaller than B4's (SD 0.11\,s vs 1.31\,s).
-
 \subsection{What is and is not shown}
-At $2\times10^6$ joint steps on the validation split, we observe that G1 is
-9.33\,s faster than B4 with all four seeds agreeing, and that most of the
-gain remains when G1 is stopped at fewer simulated steps than B4 used
-(update 70, $-8.10$\,s; exploratory). We do \emph{not} show the mechanism:
-lower policy-gradient variance is the natural explanation, but the
-gradient-variance proxy has not been measured, so it remains a hypothesis.
-Nor do we show a better final policy: G1 optimises the same objective in
-expectation and B4 is not converged, so the supported statement is that G1
-learns a much better policy \emph{within the same budget}; whether B4
-eventually catches up is open. The comparisons with the CEM policies are
-exploratory and use a mission-level bootstrap that ignores seed variance.
+Under the environment reward, two scans covering the same posterior mass can receive $+1$ and $0$ by luck, and B4 must average this noise out through its critic; within the budget it has not. G1 credits every scan with the mass it covered; its critic target is far more predictable, and it learns faster, plateaus within the budget and varies much less across seeds (Section~\ref{sec:results}). We thus observe a large gain of G1 over B4 on all seeds, most of which remains at fewer simulated steps than B4 used (exploratory). We do \emph{not} show the mechanism: lower policy-gradient variance is the natural explanation, but it has not been measured. Nor do we show a better final policy: B4 is not converged, so the supported statement is that G1 learns a much better policy \emph{within the same budget}. The comparisons with the CEM-tuned scripted policies are exploratory and ignore seed variance. Per-drone credit (G2) gave no gain and raised the duplicate-scan rate, which suggests that the expected-detection reward already prices redundant scans on the standard task.
 
 \subsection{Limitations and threats to validity}
-\emph{Split.} All selection and comparison used the validation split; the
-test splits are reserved and unevaluated.
-\emph{Seeds.} Every method uses 4 seeds, and the claim rule requires
-4/4 agreement; the bootstrap is coarse in the seed dimension. \emph{Task.}
-Only the standard task has been run; there the CEM policies already detect
-about 95\% of targets. The hard variant (scan radius 2.4\,m, report noise
-$\sigma=9.0$\,m) is defined but not yet run. \emph{Baselines.} B6's shaping
-coefficient and B7's counterfactual design were fixed in advance and not
-tuned, so their null results against B4 (intervals allowing differences of up
-to about 2.3\,s and 1.6\,s) say little about the best achievable shaping or
-counterfactual baseline. \emph{Optimisation.} Gradients are clipped jointly
-over actor and critic (max norm 10), which couples the two updates and may
-affect methods differently. \emph{Compute sessions.} The B4 parent and G1
-ran in different sessions on different hosting services, with the same GPU
-model (T4) and the same evaluation code and settings. The parent comes from
-an earlier commit, justified by a flag-off bit-identity test, and on a subset of validation missions (40 missions $\times$ 5 radios, one
-G1 checkpoint) the parent's own evaluation code reproduced G1's evaluation
-mission for mission. GPU training is not bit-reproducible, so residual
-session effects cannot be excluded. \emph{Budget accounting.} G1's budget
-counts survival-weighted steps, so it simulates more (about
-$6.3\times10^6$ steps); the compute-matched snapshot addresses this only in
-an exploratory way. \emph{Communication.} On the standard task the radio
-matters little (exploratory): turning it off costs B4 about 0.5\,s and G1
-about 0.6\,s, and the scripted policies change by $-0.3$ to $+1.0$\,s, so
-no conclusion about communication-aware credit can be drawn here.
+\emph{Evaluation.} All selection and comparison used the validation split; the test splits are unevaluated. With 4 seeds and a 4/4 rule, the bootstrap is coarse in the seed dimension, and null results do not show equality. \emph{Task.} Only the standard task has been run, where the CEM-tuned scripted policies already detect about 95\% of targets and the radio matters little (exploratory), so no conclusion about communication-aware credit can be drawn; the hard variant (scan radius 2.4\,m, report noise $\sigma=9.0$\,m) is defined but not yet run. \emph{Baselines and tuning.} One shared setting, chosen on B4, may disadvantage methods that need other settings; B6's coefficient and B7's design were fixed and untuned, so their null results say little about the best achievable shaping or counterfactual baseline; and joint gradient clipping couples the actor and critic updates. \emph{Compute.} G1 simulates about $6.3\times10^6$ steps, which the compute-matched snapshot addresses only in an exploratory way. B4 and G1 ran in different sessions and hosting services with the same GPU model (T4) and evaluation code; the parent comes from an earlier commit, justified by the flag-off bit-identity test, and on 40 missions $\times$ 5 radios the parent's own evaluation code reproduced one G1 checkpoint's evaluation mission for mission. GPU training is not bit-reproducible, so residual session effects cannot be excluded.
 
 \subsection{Future work}
-Per-drone difference credit (G2) is under evaluation
-(\pending{G2 results}). Planned next are G3, a send/silent action with
-counterfactual communication credit; G4, a multi-head critic with one value
-head and GAE stream per reward level; G5, a network-aware critic (link
-states, message ages and belief gaps, then graph attention); and G6,
-annealing the individual and communication weights to zero. G3 and G5 will be
-judged on the hard variant, after checking whether silencing the radio hurts the
-scripted policies there. Also owed: a $5\times10^6$-step B4 run, the
-gradient-variance measurement and a test-split evaluation.
+The next step is the hard variant; communication credit (G3, a send/silent action with counterfactual message credit) follows only if silencing the radio hurts the scripted policies there. Further options are a multi-head critic (G4), a network-aware critic with link states, message ages and belief gaps, then graph attention (G5), and annealing the communication weight to zero (G6). Also owed: a $5\times10^6$-step B4 run, the gradient-variance measurement and a test-split evaluation.
