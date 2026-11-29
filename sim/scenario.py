@@ -27,7 +27,7 @@ class Scenario:
         return np.clip(self.report + self.estimated_drift * t, 0, SIZE)
 
 
-def make_scenario(ids, report_sigma: float = REPORT_SIGMA) -> Scenario:
+def make_scenario(ids, report_sigma: float = REPORT_SIGMA, drift_scale: float = 1.0) -> Scenario:
     """Draw one mission per seed, preserving the old repository's call order."""
     n = len(ids)
     report, target0 = np.empty((n, 2)), np.empty((n, 2))
@@ -37,7 +37,8 @@ def make_scenario(ids, report_sigma: float = REPORT_SIGMA) -> Scenario:
         rng = np.random.default_rng(int(seed))
         report[i] = rng.uniform([11, 14], [31, 30])
         target0[i] = np.clip(report[i] + rng.normal(0, report_sigma, 2), 2, SIZE - 2)
-        drift[i] = rng.uniform(-0.095, 0.095, 2)
+        # drift_scale != 1 only in model-mismatch variants; same RNG calls either way.
+        drift[i] = rng.uniform(-0.095 * drift_scale, 0.095 * drift_scale, 2)
         estimated[i] = drift[i] + rng.normal(0, 0.04, 2)
         detectors[:, i] = rng.random((HORIZON, DRONES))
     return Scenario(report, target0, drift, estimated, detectors)

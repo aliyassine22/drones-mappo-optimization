@@ -148,6 +148,10 @@ def main(argv=None) -> None:
     parser.add_argument("--split", required=True, choices=[s for s in SPLITS if s != "train"])
     parser.add_argument("--actions", required=True, choices=ACTIONS)
     parser.add_argument("--checkpoint")
+    parser.add_argument("--env-variant", default=None,
+                        help="evaluate in this environment variant (e.g. a model-mismatch variant "
+                             "from sim.constants.MISMATCH); its belief model must equal the run's "
+                             "training difficulty")
     parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu",
                         choices=["cpu", "cuda"])
     parser.add_argument("--limit", type=int)
@@ -161,6 +165,15 @@ def main(argv=None) -> None:
     run = Path(args.run)
     checkpoint = resolve_checkpoint(run, args.checkpoint)
     settings = run_settings(run, checkpoint, args.device)
+    if args.env_variant:
+        from sim.constants import DIFFICULTIES
+        if args.env_variant not in DIFFICULTIES:
+            raise SystemExit(f"unknown --env-variant {args.env_variant}")
+        if DIFFICULTIES[args.env_variant].belief != settings["difficulty"]:
+            raise SystemExit(f"--env-variant {args.env_variant} assumes the "
+                             f"{DIFFICULTIES[args.env_variant].belief!r} model, but the run was "
+                             f"trained on {settings['difficulty']!r}")
+        settings = {**settings, "difficulty": args.env_variant}
     sha = file_sha256(checkpoint)
     ids = np.array(split_ids(args.split))[:args.limit]
     header = {"kind": "rl", "run_dir": str(run.resolve()), "checkpoint": str(checkpoint.resolve()),

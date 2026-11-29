@@ -151,6 +151,27 @@ def scripted(exp: str, difficulty: str) -> dict:
     return {"scripted": difficulty, "rc": rc, "files": sorted(p.name for p in out.glob("*.npz"))}
 
 
+@app.function(gpu="T4", cpu=CORES, memory=GIB * 1024, timeout=3600, volumes={"/vol": volume})
+def eval_variant(src: str, method: str, seed: int, variant: str, out_exp: str) -> dict:
+    """EXP-006: evaluate a finished run's final checkpoint in another environment variant
+    (model mismatch), in a separate copy of the run directory."""
+    import os
+    import shutil
+    volume.reload()
+    s = Path("/vol") / src
+    dst = Path("/vol") / out_exp / variant / method / f"seed{seed}"
+    dst.mkdir(parents=True, exist_ok=True)
+    for name in ("config.json", "manifest_train.json", "log.jsonl", "final.pt"):
+        shutil.copyfile(s / name, dst / name)
+    env = {**os.environ, "DRONE_EVAL_LEDGER": str(dst / "eval_ledger.jsonl")}
+    cmd = ["python", "-u", "-m", "eval.rl_eval", str(dst), "--split", "validation", "--actions",
+           "sampled", "--device", "cuda", "--env-variant", variant]
+    print("$", " ".join(cmd), flush=True)
+    rc = subprocess.run(cmd, cwd=REPO, env=env).returncode
+    volume.commit()
+    return {"method": method, "seed": seed, "variant": variant, "rc": rc}
+
+
 @app.function(volumes={"/vol": volume}, timeout=300)
 def status(exp: str) -> str:
     volume.reload()
@@ -169,9 +190,21 @@ def status(exp: str) -> str:
 @app.local_entrypoint()
 def main(exp: str, runs: str = "", stop_after: int = 0, no_eval: bool = False,
          status_only: bool = False, snapshot: str = "", out_exp: str = "", budget: int = 0,
-         scripted_difficulty: str = ""):
+         scripted_difficulty: str = "", mismatch: bool = False):
     if status_only:
         print(status.remote(exp))
+        return
+    if mismatch:
+        from sim.constants import MISMATCH
+        srcs = [("exp002/g1_seed%d/g1/seed%d" % (s, s), "g1", s) for s in range(4)]
+        srcs.append(("exp005_b4_5e6/b4_seed0/b4/seed0", "b4_5e6", 0))
+        jobs = [(src, m, s, v, exp) for v in MISMATCH for src, m, s in srcs]
+        print(f"commit {COMMIT}; mismatch evals {len(jobs)} + scripted x{len(MISMATCH)} -> {exp}")
+        scs = [scripted.spawn(f"{exp}/{v}", v) for v in MISMATCH]
+        for r in eval_variant.starmap(jobs):
+            print(json.dumps(r))
+        for sc in scs:
+            print(json.dumps(sc.get()))
         return
     if snapshot:
         pairs = [(m, int(s)) for m, s in (x.split(":") for x in runs.split(",") if x)]

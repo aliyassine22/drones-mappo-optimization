@@ -35,14 +35,30 @@ REPORT_SIGMA = 6.8
 
 
 class Difficulty:
-    """Task variant: scan radius and report noise. `standard` is the original task."""
+    """Task variant. `radius`, `report_sigma`, `detection_probability` and `drift_scale` are the
+    TRUE world. `belief` names the variant whose parameters every belief, policy and reward
+    model assumes: itself for normal variants, "standard" for the model-mismatch variants
+    (EXP-006), which change only the true world at evaluation time.
+    """
 
-    def __init__(self, name: str, radius: float, report_sigma: float) -> None:
+    def __init__(self, name: str, radius: float, report_sigma: float,
+                 detection_probability: float = DETECTION_PROBABILITY, drift_scale: float = 1.0,
+                 belief: str | None = None) -> None:
         self.name, self.radius, self.report_sigma = name, radius, report_sigma
+        self.detection_probability, self.drift_scale = detection_probability, drift_scale
+        self.belief = belief or name
 
 
 DIFFICULTIES = {"standard": Difficulty("standard", RADIUS, REPORT_SIGMA),
-                "hard": Difficulty("hard", 2.4, 9.0)}
+                "hard": Difficulty("hard", 2.4, 9.0),
+                # Model mismatch (EXP-006): the true world differs; beliefs assume `standard`.
+                "mm_pd60": Difficulty("mm_pd60", RADIUS, REPORT_SIGMA, detection_probability=0.60,
+                                      belief="standard"),
+                "mm_r30": Difficulty("mm_r30", 3.0, REPORT_SIGMA, belief="standard"),
+                "mm_sigma9": Difficulty("mm_sigma9", RADIUS, 9.0, belief="standard"),
+                "mm_drift2": Difficulty("mm_drift2", RADIUS, REPORT_SIGMA, drift_scale=2.0,
+                                        belief="standard")}
+MISMATCH = tuple(k for k, v in DIFFICULTIES.items() if v.belief != k)
 
 RADIOS = ("reliable", "scattered", "burst5", "burst25", "off")
 

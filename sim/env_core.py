@@ -50,7 +50,8 @@ class VecSearch:
     def reset(self):
         """Restart all missions and return the initial observations."""
         self.close()
-        self.scenario = make_scenario(self.ids, self.difficulty.report_sigma)
+        self.scenario = make_scenario(self.ids, self.difficulty.report_sigma,
+                                      self.difficulty.drift_scale)
         self.channel = Channel(self.ids, self.radios)
         self.flight = self._make_flight()
         n, cells = self.n, GRID * GRID
@@ -153,7 +154,7 @@ class VecSearch:
         target = self.target()
         distance = np.linalg.norm(xy - target[:, None], axis=-1)
         hit = searching & (distance <= self.difficulty.radius)
-        hit &= self.scenario.detectors[t - 1] < DETECTION_PROBABILITY
+        hit &= self.scenario.detectors[t - 1] < self.difficulty.detection_probability
         detected = hit.any(axis=1)
         contact = getattr(self.flight, "contact", False)
         crash = running & (contact | np.any(self.flight.pos[..., 2] < 0.3, axis=1)

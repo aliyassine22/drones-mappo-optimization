@@ -519,7 +519,7 @@ class ActorPolicy:
         if self.belief is None:
             self.belief = ParticleBelief(env.report, env.estimated_drift, env.ids,
                                          n=self.particles, device=self.device,
-                                         difficulty=env.difficulty.name)
+                                         difficulty=env.difficulty.belief)
         logits = self.actor(actor_obs(env.observe(), self.belief))
         if self.greedy:
             return logits.argmax(-1).cpu().numpy()
