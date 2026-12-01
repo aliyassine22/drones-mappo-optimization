@@ -25,7 +25,8 @@ CONFIGS = {"b4": "configs/b4_mappo.yaml", "b5": "configs/b5_ippo.yaml",
            "g2_wi05": "configs/g2_individual_wi05.yaml", "g2_wi10": "configs/g2_individual_wi10.yaml",
            "b4_hard": "configs/b4_mappo_hard.yaml", "b5_hard": "configs/b5_ippo_hard.yaml",
            "b6_hard": "configs/b6_shaping_hard.yaml", "b7_hard": "configs/b7_coma_hard.yaml",
-           "g1_hard": "configs/g1_expected_detection_hard.yaml"}
+           "g1_hard": "configs/g1_expected_detection_hard.yaml",
+           "g1t": "configs/g1t_time_aligned.yaml"}
 ACTIONS = ("sampled", "mode")
 REPO = Path(__file__).resolve().parents[1]
 

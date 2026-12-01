@@ -48,6 +48,7 @@ class Config:
     shaping_mask_terminal: bool = True
     credit_w_team: float = 1.0         # G2 (guide 8): r_i = w_T r~ + w_I D_i; read only with
     credit_w_individual: float = 1.0   # the flag credit.individual (EXP-003 sweeps w_I)
+    time_cost: float = 0.01            # G1-T (reward.time_aligned): cost per running step
     radios: tuple = RADIOS
     difficulty: str = "standard"       # standard | hard (guide 7.2)
     device: str = "cuda"
@@ -57,7 +58,7 @@ class Config:
     flags: dict = field(default_factory=lambda: {
         "reward.expected_detection": False, "credit.individual": False,
         "credit.communication": False, "critic.multi_head": False, "critic.graph": False,
-        "credit.anneal": False})
+        "credit.anneal": False, "reward.time_aligned": False})
 
     def __post_init__(self) -> None:
         if self.method not in METHODS:
@@ -72,6 +73,8 @@ class Config:
         self.flags = {**defaults, **self.flags}
         if self.flags["reward.expected_detection"] and self.method != "mappo":
             raise ValueError("G1 (reward.expected_detection) is built on B4 (method mappo) only")
+        if self.flags["reward.time_aligned"] and not self.flags["reward.expected_detection"]:
+            raise ValueError("G1-T (reward.time_aligned) is built on G1 (reward.expected_detection)")
         if self.flags["credit.individual"] and not self.flags["reward.expected_detection"]:
             raise ValueError("G2 (credit.individual) is built on G1 (reward.expected_detection)")
 
@@ -177,12 +180,14 @@ class Trainer:
 
     def __init__(self, cfg: Config) -> None:
         later = [k for k, v in cfg.flags.items()
-                 if v and k not in ("reward.expected_detection", "credit.individual")]
+                 if v and k not in ("reward.expected_detection", "credit.individual",
+                                    "reward.time_aligned")]
         if later:
             raise NotImplementedError(f"flags {later} belong to increments after G2")
         self.cfg = cfg
         self.g1 = bool(cfg.flags["reward.expected_detection"])
         self.g2 = bool(cfg.flags["credit.individual"])
+        self.g1t = bool(cfg.flags["reward.time_aligned"])
         self.device = torch.device(cfg.device)
         torch.manual_seed(cfg.seed)
         self.rng = np.random.default_rng(np.random.SeedSequence([cfg.seed, 31]))
@@ -261,7 +266,7 @@ class Trainer:
         if self.g1:
             q, crash = torch.stack(data["q"]), torch.stack(data["crash"])
             mask = torch.stack(data["mask"])
-            terms = expected_detection_terms(q, crash, mask, cfg.gamma, COST)
+            terms = expected_detection_terms(q, crash, mask, cfg.gamma, COST, self.g1t, cfg.time_cost)
             # Expected (survival-weighted) return of the G1 reward; env.returns would count
             # repeated detections because the rollout does not stop on detection.
             info_stats["return"] = float((terms["survival"] * terms["reward"]).sum(0).mean())
@@ -287,7 +292,8 @@ class Trainer:
         r.weight = None
         if self.g1:
             # r~ = q - c (crash: -c - 1), discount gamma (1 - q); done = crash or timeout only.
-            terms = expected_detection_terms(r.q, r.crash, r.mask, cfg.gamma, COST)
+            terms = expected_detection_terms(r.q, r.crash, r.mask, cfg.gamma, COST, self.g1t,
+                                             cfg.time_cost)
             reward, discount = terms["reward"], terms["discount"]
             r.weight = terms["survival"]            # D-011: survival weight of each step
         if cfg.method == "shaping":

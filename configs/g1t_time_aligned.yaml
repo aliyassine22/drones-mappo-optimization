@@ -1,0 +1,8 @@
+# G1-T (EXP-008): G1 with a time-aligned objective: cost per running step, gamma = 1, so the
+# expected return is -time_cost x expected capped steps (the evaluation metric).
+method: mappo
+gamma: 1.0
+time_cost: 0.01
+flags:
+  reward.expected_detection: true
+  reward.time_aligned: true

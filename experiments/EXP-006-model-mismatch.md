@@ -23,5 +23,21 @@ No retraining. Trained policies are evaluated in **mismatch variants**, where on
 - Secondary: degradation from nominal, i.e. each policy's capped time in the variant minus its nominal standard-task value (EXP-001/002), per policy. Descriptive.
 - No change to any trained model and no selection on these results.
 
-## Results / Interpretation / QA
-(to be filled)
+## Results (QA pending)
+Modal T4 (G1/B4 evaluations) and CPU (scripted), code commits 87f0741 and 0612e54 (scripted_eval only accepted `standard`/`hard` at 87f0741; fixed in 0612e54 and the scripted runs repeated; no effect on the RL evaluations). Validation, sampled. Summary: `results/exp006/summary.json`.
+
+| true world differs by | G1 (4 seeds) | best B3 CEM-tuned scripted | G1 − best B3 [95% CI] | survives (upper ≤ +1.0 s) | B4 MAPPO 5e6, seed 0 |
+|---|---|---|---|---|---|
+| none (nominal, EXP-002/005) | 13.05 s, det 0.957 | 14.01 s (lookahead) | (EXP-002) | – | 20.22 s |
+| detection 0.60 (assumed 0.75) | 15.15 ± 0.32 s, det 0.932 | lookahead | −0.41 [−1.09, +0.28] | yes | 22.54 s |
+| scan radius 3.0 m (assumed 3.4) | 15.87 ± 0.23 s, det 0.924 | transit | −0.53 [−1.31, +0.24] | yes | 22.99 s |
+| report noise 9 m (assumed 6.8) | 17.94 ± 0.18 s, det 0.887 | transit | −0.58 [−1.23, +0.06] | yes | 25.59 s |
+| drift 2× (beyond prior box) | 13.21 ± 0.34 s, det 0.956 | transit | −0.96 [−1.59, −0.33] | yes | 20.56 s |
+
+- **G1's advantage survives in all four mismatch variants:** G1 is never worse than the best CEM-tuned scripted policy, and is better outright under faster drift.
+- G1 degrades by +0.2 to +4.9 s from nominal, about as much as the scripted policies that use the same wrong model. Report noise is the most damaging mismatch.
+- B4 (5e6, one seed) stays about 7–8 s behind G1 throughout.
+- Caveats: evaluation-only (no training under mismatch); one mismatch at a time; no false-alarm sensor model (the environment has none); scripted comparisons are mission-level bootstraps ignoring G1's small seed variance.
+
+## Interpretation / QA
+G1's gain is not an artefact of an exactly correct model. It degrades gracefully under realistic model error, comparably to strong scripted policies. QA review pending.
