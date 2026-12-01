@@ -1,0 +1,10 @@
+EXP-007 gate; 1000 missions, split validation
+policy                reliable       off  off - reliable [95% CI]
+b2_radio_greedy         12.883    16.616  +3.733 [+2.930, +4.521]
+b3_transit              10.867    15.345  +4.479 [+3.496, +5.439]
+b3_lookahead            10.845    15.911  +5.066 [+4.079, +6.061]
+b3_miss_likelihood      11.332    15.390  +4.058 [+3.064, +5.048]
+b1_sweep                27.593    27.593  +0.000 [+0.000, +0.000]
+b2_greedy               19.241    19.241  +0.000 [+0.000, +0.000]
+best B3 (lowest reliable): b3_lookahead; delta +5.066 s [+4.079, +6.061]
+communication matters (delta > 1.0 s and CI above 0): True
