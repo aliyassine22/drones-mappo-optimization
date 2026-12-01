@@ -2,6 +2,10 @@
 
 Ported without changing behaviour. Every policy reads only public mission data, own state and
 scans, and delivered scan records (`env.remote`); none reads privileged state.
+
+The B3 policies read the report and forecast per drone (`env.report_view()`,
+`env.forecast_view()`): on standard and hard that is the public report for every drone; in the
+private variant (EXP-007) it is the mean of the drone's own and delivered reports.
 """
 from __future__ import annotations
 
@@ -50,12 +54,12 @@ class LocalSearch:
         self.log_evidence *= np.exp(-1 / decay)
         self.log_evidence += self.scanned[:, :, None] * np.exp(-d2 / (2 * radius ** 2))
         remote_evidence = self.teammate_evidence(env, radius, decay)
-        center = env.forecast()[:, None, None, :]
+        center = env.forecast_view()[:, :, None, :]
         prior = ((CENTERS - center) ** 2).sum(-1) / (2 * scale ** 2)
         mass = -prior - penalty * (self.log_evidence + remote_evidence)
         score = self.waypoint_score(env, mass, np.sqrt(d2), travel)
-        left = env.report[:, 0, None, None] - width
-        right = env.report[:, 0, None, None] + width
+        left = env.report_view()[:, :, 0, None] - width
+        right = env.report_view()[:, :, 0, None] + width
         x = CENTERS[:, 0]
         sector = np.arange(DRONES)[None, :, None]
         valid = np.where(sector == 0, x < left,
@@ -86,7 +90,7 @@ class Transit(LocalSearch):
         direction = self.goal - xy
         action = (direction @ DIRECTIONS[:8].T).argmax(-1)
         scan = np.linalg.norm(self.goal - coast, axis=-1) < 1.85
-        near = np.linalg.norm(coast - env.forecast()[:, None], axis=-1) < 13
+        near = np.linalg.norm(coast - env.forecast_view(), axis=-1) < 13
         transit = (np.linalg.norm(coast - self.last, axis=-1) > self.spacing) & near
         self.scanned = scan | transit
         return np.where(self.scanned, SCAN, action)
@@ -147,8 +151,9 @@ class BeliefSearch:
             np.add.at(self.loglike, (row, agent),
                       np.log1p(-p) * np.exp(-age[:, None] / memory[row, 0, :]))
         self.remote[:] = env.remote
-        prior = -np.square(CENTERS - env.forecast()[:, None, :]).sum(-1) / (2 * self.base[0] ** 2)
-        mass = np.exp(prior[:, None] + power * self.loglike).reshape(env.n, DRONES, GRID, GRID)
+        forecast = env.forecast_view()                                        # (N, DRONES, 2)
+        prior = -np.square(CENTERS - forecast[:, :, None]).sum(-1) / (2 * self.base[0] ** 2)
+        mass = np.exp(prior + power * self.loglike).reshape(env.n, DRONES, GRID, GRID)
         utility = mass.copy()
         weight = footprint[..., None]
         utility[:, :, 1:] += weight * mass[:, :, :-1]
@@ -156,12 +161,13 @@ class BeliefSearch:
         utility[:, :, :, 1:] += weight * mass[:, :, :, :-1]
         utility[:, :, :, :-1] += weight * mass[:, :, :, 1:]
         score = np.log(utility.reshape(dist.shape) + 1e-30) - travel * dist
-        dx = CENTERS[:, 0] - env.report[:, 0, None]
-        valid = np.stack([dx < -self.base[4], abs(dx) <= self.base[4], dx > self.base[4]], axis=1)
+        dx = CENTERS[:, 0] - env.report_view()[:, :, 0, None]                 # [m, drone, cell]
+        valid = np.stack([dx[:, 0] < -self.base[4], abs(dx[:, 1]) <= self.base[4],
+                          dx[:, 2] > self.base[4]], axis=1)
         chosen = CENTERS[np.where(valid, score, -np.inf).argmax(-1)]
         self.goal = np.where((self.scan | (env.t == 0))[:, :, None], chosen, self.goal)
         coast = xy + env.flight.vel[..., :2] * self.base[6]
-        near = np.linalg.norm(coast - env.forecast()[:, None], axis=-1) < 13
+        near = np.linalg.norm(coast - forecast, axis=-1) < 13
         self.scan = ((np.linalg.norm(self.goal - coast, axis=-1) < 1.85)
                      | ((np.linalg.norm(coast - self.last, axis=-1) > self.base[7]) & near))
         return np.where(self.scan, SCAN, ((self.goal - xy) @ DIRECTIONS[:8].T).argmax(-1))

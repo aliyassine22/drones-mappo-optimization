@@ -34,19 +34,28 @@ LINKS = [(a, b) for a in range(DRONES) for b in range(DRONES) if a != b]
 REPORT_SIGMA = 6.8
 
 
+# Box of the public report draw (scenario.make_scenario): report ~ U(REPORT_LOW, REPORT_HIGH).
+REPORT_LOW = np.array([11.0, 14.0])
+REPORT_HIGH = np.array([31.0, 30.0])
+
+
 class Difficulty:
     """Task variant. `radius`, `report_sigma`, `detection_probability` and `drift_scale` are the
     TRUE world. `belief` names the variant whose parameters every belief, policy and reward
     model assumes: itself for normal variants, "standard" for the model-mismatch variants
     (EXP-006), which change only the true world at evaluation time.
+
+    `private` (EXP-007): no public report; each drone gets its own noisy report, shareable only
+    over the radio. Everything else is the standard task.
     """
 
     def __init__(self, name: str, radius: float, report_sigma: float,
                  detection_probability: float = DETECTION_PROBABILITY, drift_scale: float = 1.0,
-                 belief: str | None = None) -> None:
+                 belief: str | None = None, private: bool = False) -> None:
         self.name, self.radius, self.report_sigma = name, radius, report_sigma
         self.detection_probability, self.drift_scale = detection_probability, drift_scale
         self.belief = belief or name
+        self.private = private
 
 
 DIFFICULTIES = {"standard": Difficulty("standard", RADIUS, REPORT_SIGMA),
@@ -57,7 +66,8 @@ DIFFICULTIES = {"standard": Difficulty("standard", RADIUS, REPORT_SIGMA),
                 "mm_r30": Difficulty("mm_r30", 3.0, REPORT_SIGMA, belief="standard"),
                 "mm_sigma9": Difficulty("mm_sigma9", RADIUS, 9.0, belief="standard"),
                 "mm_drift2": Difficulty("mm_drift2", RADIUS, REPORT_SIGMA, drift_scale=2.0,
-                                        belief="standard")}
+                                        belief="standard"),
+                "private": Difficulty("private", RADIUS, REPORT_SIGMA, private=True)}
 MISMATCH = tuple(k for k, v in DIFFICULTIES.items() if v.belief != k)
 
 RADIOS = ("reliable", "scattered", "burst5", "burst25", "off")

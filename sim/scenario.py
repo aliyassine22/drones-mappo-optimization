@@ -7,6 +7,8 @@ import numpy as np
 
 from sim.constants import DRONES, HORIZON, REPORT_SIGMA, SIZE
 
+PRIVATE_STREAM = 702  # SeedSequence key of the private reports (701 is the radio trace)
+
 
 @dataclass
 class Scenario:
@@ -17,6 +19,9 @@ class Scenario:
     drift: np.ndarray             # (N, 2) true drift per environment step
     estimated_drift: np.ndarray   # (N, 2) noisy drift estimate (public)
     detectors: np.ndarray         # (HORIZON, N, DRONES) detector uniforms
+    # Private variant only (EXP-007). `report` is then all NaN: there is no public report.
+    private_reports: np.ndarray | None = None  # (N, DRONES, 2) drone i's own report
+    anchor: np.ndarray | None = None           # (N, 2) the standard report draw (privileged)
 
     def target(self, t: int) -> np.ndarray:
         """True target position after t steps."""
@@ -27,8 +32,16 @@ class Scenario:
         return np.clip(self.report + self.estimated_drift * t, 0, SIZE)
 
 
-def make_scenario(ids, report_sigma: float = REPORT_SIGMA, drift_scale: float = 1.0) -> Scenario:
-    """Draw one mission per seed, preserving the old repository's call order."""
+def make_scenario(ids, report_sigma: float = REPORT_SIGMA, drift_scale: float = 1.0,
+                  private: bool = False) -> Scenario:
+    """Draw one mission per seed, preserving the old repository's call order.
+
+    `drift_scale != 1` only in model-mismatch variants (EXP-006); same RNG calls either way.
+    `private=True` (EXP-007): the draws above are unchanged (same target, drift, estimate and
+    detectors as the standard mission), but the report is withheld (kept as the privileged
+    `anchor`) and each drone i gets r_i = target0 + N(0, sigma^2 I) from a separate stream, so
+    the reports are independent given target0.
+    """
     n = len(ids)
     report, target0 = np.empty((n, 2)), np.empty((n, 2))
     drift, estimated = np.empty((n, 2)), np.empty((n, 2))
@@ -41,4 +54,11 @@ def make_scenario(ids, report_sigma: float = REPORT_SIGMA, drift_scale: float = 
         drift[i] = rng.uniform(-0.095 * drift_scale, 0.095 * drift_scale, 2)
         estimated[i] = drift[i] + rng.normal(0, 0.04, 2)
         detectors[:, i] = rng.random((HORIZON, DRONES))
-    return Scenario(report, target0, drift, estimated, detectors)
+    if not private:
+        return Scenario(report, target0, drift, estimated, detectors)
+    reports = np.empty((n, DRONES, 2))
+    for i, seed in enumerate(ids):
+        rng = np.random.default_rng(np.random.SeedSequence([int(seed), PRIVATE_STREAM]))
+        reports[i] = target0[i] + rng.normal(0, report_sigma, (DRONES, 2))
+    return Scenario(np.full_like(report, np.nan), target0, drift, estimated, detectors,
+                    private_reports=reports, anchor=report)

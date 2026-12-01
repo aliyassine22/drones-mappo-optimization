@@ -14,12 +14,16 @@ def steer(position: np.ndarray, goal: np.ndarray) -> np.ndarray:
 
 
 def greedy(env, radio: bool) -> np.ndarray:
-    """Coordinated greedy (`radio=False`) or radio-aware greedy (`radio=True`), B2."""
+    """Coordinated greedy (`radio=False`) or radio-aware greedy (`radio=True`), B2.
+
+    Private variant (EXP-007): each drone's forecast uses its own report, plus, for the
+    radio-aware variant only, the reports delivered to it (`env.forecast_view`).
+    """
     pos = env.flight.pos[..., :2]
     distance = np.linalg.norm(CENTERS - pos[..., None, :], axis=-1)
-    forecast = env.forecast()
+    forecast = env.forecast_view(received=radio)                             # (N, DRONES, 2)
     variance = 8.5 ** 2 + 0.11 * env.t
-    prior = np.exp(-np.sum((CENTERS - forecast[:, None]) ** 2, -1) / (2 * variance))
+    prior = np.exp(-np.sum((CENTERS - forecast[:, :, None]) ** 2, -1) / (2 * variance))
     fresh = np.where(env.own > 0, np.exp(-(env.t + 1 - env.own) / 17), 0)
     if radio:
         heard = np.where(env.remote > 0, np.exp(-(env.t + 1 - env.remote) / 17), 0)
@@ -27,7 +31,7 @@ def greedy(env, radio: bool) -> np.ndarray:
     # Favour the preassigned sector without forbidding useful handoffs.
     sector = np.minimum((CENTERS[:, 0] / (SIZE / DRONES)).astype(int), DRONES - 1)
     priority = np.where(sector == np.arange(DRONES)[:, None], 1, 0.47 if radio else 0)
-    score = prior[:, None] * (1 - 0.93 * fresh) * priority / (1 + 0.075 * distance)
+    score = prior * (1 - 0.93 * fresh) * priority / (1 + 0.075 * distance)
     return steer(pos, CENTERS[score.argmax(-1)])
 
 

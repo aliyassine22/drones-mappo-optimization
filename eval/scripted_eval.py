@@ -1,7 +1,7 @@
 """Evaluate the scripted references B1-B3 on a seed split under all five radio conditions.
 
 Usage: python -m eval.scripted_eval --split validation --out DIR [--policies NAME ...]
-       [--limit N] [--batch N] [--difficulty standard|hard] [--i-know-this-reuses-test]
+       [--limit N] [--batch N] [--difficulty standard|hard|private] [--i-know-this-reuses-test]
 Writes DIR/eval_<split>_<policy>.json and .npz in the same format as eval.rl_eval, on the same
 missions and radios (run_crossed), and appends to the evaluation ledger.
 """
