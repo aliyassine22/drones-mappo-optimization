@@ -5,8 +5,6 @@ expected value under the exact particle-filter posterior, with a survival
 discount and survival-weighted PPO terms, leaves the objective unchanged in
 expectation, yet at the same survival-weighted budget it brought MAPPO to the
 level of the CEM-tuned scripted policies (exploratory), with a large gain over
-vanilla MAPPO on all seeds (Section~\ref{sec:results}). Per-drone credit gave
-no further gain, which suggests that the expected-detection reward already
-discourages redundant scans on the standard task. Whether the gain comes from lower gradient variance, and whether vanilla
-MAPPO eventually catches up, remain open; the next steps are the harder task
-variant and, if silencing the radio hurts there, communication credit.
+vanilla MAPPO on all seeds and on a harder task variant. Per-drone credit was
+inconclusive (no detectable further gain). Whether the gain comes from lower
+gradient variance, and whether vanilla MAPPO eventually catches up, remain open.

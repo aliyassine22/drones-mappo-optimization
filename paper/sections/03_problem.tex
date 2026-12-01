@@ -2,7 +2,7 @@
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=0.9\columnwidth]{figures/overview.pdf}
+\includegraphics[width=0.77\columnwidth]{figures/overview.pdf}
 \caption{System overview. Three drones search for a drifting target and share scan records over a lossy radio. A particle filter keeps a global belief $b^*$ and a local belief $b_i$ per drone; the shared actor sees $b_i$, the centralized critic sees $b^*$, never the true target. G1 and G2 change the reward, discount and critic input (Section~\ref{sec:method}).}
 \label{fig:overview}
 \end{figure}
@@ -18,7 +18,7 @@ The search is a finite-horizon decentralized partially observable Markov decisio
 \end{equation}
 with step cost $c = 0.001$; a detection on a crash step does not count. The episode ends at the first detection, a crash, or $t = T$. Performance is measured by the \emph{capped time} to first detection, with misses scored as 50~s.
 
-\textbf{Radio.} Drones share \emph{scan records} (the scanned cell of a $14 \times 14$ grid of 3~m cells and the time stamp $t_s$) over six directed links. Every link that is up delivers the sender's last eight records. Five radio conditions are defined by per-mission loss traces: \emph{reliable}; \emph{scattered}, \emph{burst5} and \emph{burst25}, which block exactly 25 of the 100 steps on every link at random steps, in five 5-step outages, or in one 25-step outage; and \emph{off}. The lossy conditions differ only in loss timing.
+\textbf{Radio.} Drones share \emph{scan records} (the scanned cell of a $14 \times 14$ grid of 3~m cells and the time stamp $t_s$) over six directed links. Every link that is up delivers the sender's last eight records. Five radio conditions are defined by per-mission loss traces: \emph{reliable}; \emph{scattered}, \emph{burst5} and \emph{burst25}, which block exactly 25 of the 100 steps on every link at random steps, in five 5-step outages, or in one 25-step outage; and \emph{off}.
 
 \textbf{Belief.} Information arrives only as misses. A particle filter~\cite{thrun2005probabilistic} tracks the static unknowns $(x_0, d)$ with $N = 2048$ particles drawn at $t = 0$ from the public posterior ($d_p \sim \mathcal{N}(\hat{d}, 0.04^2 I)$ truncated to the drift prior's support). A particle's trajectory $x_p(t) = \mathrm{clip}(x_{0,p} + d_p t,\, 1,\, 41)$ is deterministic, so a miss at $z$ with stamp $t_s$ can be applied exactly at any later step,
 \begin{equation}

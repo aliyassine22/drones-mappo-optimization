@@ -2,14 +2,14 @@
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=0.85\columnwidth]{figures/g1_reward.pdf}
+\includegraphics[width=0.7\columnwidth]{figures/g1_reward.pdf}
 \caption{Sampled vs expected reward in one illustrative mission (schematic, not a recorded run). Top: B4 gets $+1$ only on a lucky detection, which ends the episode. Bottom: G1 gets $q_t$ at every step; the rollout continues, and stopping is carried by the discount $\gamma(1-q_t)$ and the survival $s_t$.}
 \label{fig:g1}
 \end{figure}
 
 \subsection{MAPPO Background}\label{sec:method:mappo}
 
-One actor $\pi_\theta$ is shared by the drones and receives drone $i$'s local observation $o_{i,t}$ and a one-hot drone ID. A centralized critic $V_\phi(o^{\mathrm{c}}_t)$ sees the critic state $o^{\mathrm{c}}_t$ (Section~\ref{sec:problem})~\cite{yu2022mappo}. With $\rho_{i,t}=\pi_\theta(a_{i,t}\mid o_{i,t})/\pi_{\theta_{\mathrm{old}}}(a_{i,t}\mid o_{i,t})$, PPO~\cite{schulman2017ppo} minimizes
+A shared actor $\pi_\theta$ receives drone $i$'s local observation $o_{i,t}$ and a one-hot drone ID; a centralized critic $V_\phi(o^{\mathrm{c}}_t)$ sees the critic state $o^{\mathrm{c}}_t$ (Section~\ref{sec:problem})~\cite{yu2022mappo}. With $\rho_{i,t}=\pi_\theta(a_{i,t}\mid o_{i,t})/\pi_{\theta_{\mathrm{old}}}(a_{i,t}\mid o_{i,t})$, PPO~\cite{schulman2017ppo} minimizes
 \begin{equation}
   L^{\mathrm{clip}} = -\,\mathbb{E}\big[\min\big(\rho_{i,t}\hat A_{i,t},\,
   \mathrm{clip}(\rho_{i,t},1\!-\!\epsilon,1\!+\!\epsilon)\hat A_{i,t}\big)\big],
@@ -51,7 +51,7 @@ This is a Rao--Blackwellization of the detection coin flip~\cite{casella1996rao}
 
 \emph{Survival-weighted PPO terms.} The identity fixes the return, not the training-state distribution: under real termination $h_t$ is reached with probability $s_t$. We therefore weight each step's policy, value and entropy terms, and the advantage-normalization statistics, by $\hat w_t=s_t/\bar s$, with $\bar s$ the rollout mean; the weights have mean~1, and with all $s_t=1$ the weighting is the identity.
 
-\emph{Step budget.} Since G1 rollouts never stop early, the budget counts each simulated step with weight $s_t$, the expected step count under real termination. G1 thus received more updates than B4, so Section~\ref{sec:results-compute} adds a compute-matched check.
+\emph{Step budget.} Since G1 rollouts never stop early, the budget counts each simulated step with weight $s_t$, the expected step count under real termination; G1 thus received more updates than B4 (see the compute-matched check in Section~\ref{sec:results-compute}).
 
 \subsection{G2: Per-Drone Credit}\label{sec:method:g2}
 
@@ -70,6 +70,4 @@ and $w_I=0$ recovers G1. $\sum_i D_{i,t}$ is the belief probability that \emph{e
 
 Per-drone returns cannot be fitted by a shared $V(o^{\mathrm{c}}_t)$, so the critic becomes $V_\phi(o^{\mathrm{c}}_t,i)$: a one-hot drone ID is appended to the flattened output of the convolutional trunk, before the 128-unit layer, with one shared head. GAE~\eqref{eq:gae} runs per drone on $r_{i,t}$, with the shared $\tilde\gamma_t$, end flags and survival weights.
 
-\subsection{Implementation Safeguards}\label{sec:method:safeguards}
-
-Each increment sits behind its own flag; G2 requires G1, which builds on B4. With the new flag off, a short CPU training run reproduces its parents bit for bit (B4 for G1; G1 and B4 for G2), checked by a regression test against weight hashes and training statistics from the parent code. This lets new methods be compared with parent runs from an earlier commit.
+\emph{Implementation safeguards.} Each increment sits behind its own flag; G2 requires G1, which builds on B4. With the new flag off, a short CPU training run reproduces its parents bit for bit (B4 for G1; G1 and B4 for G2), checked by a regression test against weight hashes and training statistics from the parent code. This lets new methods be compared with parent runs from an earlier commit.
