@@ -47,5 +47,28 @@ Full gate: Modal CPU, commit 1746619 (merge of the private-reports branch 03dd54
 
 Local smoke, **not a result** (first 20 validation missions, uncommitted working tree, CPU): pipeline runs end to end; `experiments.exp007_gate --allow-partial` gives off − reliable: B2r +2.60 s [−2.98, +8.43], transit −2.68 [−7.78, +1.63], lookahead +3.73 [−1.25, +10.00], miss-likelihood +0.08 [−2.43, +2.80]. B1 and B2 are identical across radios, as they must be (they never use the radio).
 
-## Interpretation / Decision / QA
-(after the run and QA)
+**Pre-registered context** (QA-computed from the same files; QA report table): capped time / detection per radio.
+| policy | reliable | scattered | burst5 | burst25 | off | standard task: reliable / off |
+|---|---|---|---|---|---|---|
+| B2r | 12.88 / 0.933 | 12.94 | 13.05 | 13.06 | 16.62 / 0.885 | 21.55 / 22.35 |
+| B3 transit | 10.87 / 0.983 | 10.71 | 10.96 | 10.84 | 15.35 / 0.907 | 14.02 / 14.28 |
+| B3 lookahead | 10.85 / 0.982 | 10.71 | 11.16 | 11.25 | 15.91 / 0.902 | 13.78 / 14.79 |
+| B3 miss-likelihood | 11.33 / 0.977 | 11.34 | 11.31 | 11.25 | 15.39 / 0.909 | 14.98 / 14.68 |
+| B2 Greedy | 19.24 (all radios) | | | | | 21.72 |
+- Lossy radios cost at most about 0.4 s against reliable; almost all of the effect is "any contact versus none".
+- Bytes per mission (private vs standard): transit 2436 vs 3117, lookahead 2585 vs 3198.
+
+## Interpretation
+- **The gate passes as pre-registered** (+5.07 s [+4.08, +6.06] for B3 lookahead). The private variant is a valid test bed for communication methods.
+- **Caveat (QA):** +5.07 s is the **radio-off penalty of these adapted scripted policies, not "the value of communication"**. The B3 policies split the area into sectors around each drone's (held) report. With the radio off, each drone uses a different centre, so the sectors overlap or leave gaps.
+  - With sectors fixed at the box centre (scratch diagnostic, 400 missions), the penalty is +1.26 [−0.00, +2.53] s (lookahead) and +1.59 [+0.18, +3.08] s (transit).
+  - So about a third of the effect, roughly 1.3–1.6 s, is the information value of the extra reports; the rest is a coordination artefact of report-anchored sectors.
+- A learned policy could avoid the sector artefact. The real test of communication credit (G3) is whether learned policies gain from messages beyond that.
+
+## Decision
+- Use the private variant as the communication test bed: baselines (B4, G1-T) and then G3 Communication Credit. This needs budget beyond the current $25.
+- Never quote +5 s as the value of communication.
+- Before G3: add a test that B2 Greedy ignores received reports (QA mutant P15).
+
+## QA
+**PASS WITH NOTES**, docs/qa/QA-EXP007-EXP008-2026-12-01.md. Notes applied: the sector caveat, the pre-registered context table, the wording.

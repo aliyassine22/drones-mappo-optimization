@@ -53,6 +53,8 @@ G1's gain does not depend on an exactly correct model. Under each tested model e
 Report as a robustness result with the wording above ("non-inferior", not "never worse"). No change to any method.
 
 ## QA
+Attempt 2 **PASS WITH NOTES** (docs/qa/QA-EXP006-2026-12-01-r2.md). "Best B3" is chosen after the fact on the same data, which is conservative for G1. Use the Results wording in the paper.
+
 Attempt 1 FAIL (docs/qa/QA-EXP006-2026-12-01.md): the true-world side was under-tested, the wording overclaimed, and the summary was hand-typed. Fixed:
 - 4 new tests in tests/test_mismatch.py; 7/7 mutants caught (`experiments/exp006_mutants.py`, covering the reviewer's six surviving types plus one more);
 - the wording above;

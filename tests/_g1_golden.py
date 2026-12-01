@@ -6,11 +6,12 @@ import torch
 from algos.mappo import Config, Trainer
 
 
-def fingerprint(flags=None) -> dict:
+def fingerprint(flags=None, **overrides) -> dict:
     """flags=None: B4 (golden from b3bd823). flags={"reward.expected_detection": True}: G1."""
     torch.set_num_threads(1)
     cfg = Config(method="mappo", device="cpu", missions=6, particles=128, budget=1000,
-                 minibatches=2, epochs=2, lr=1e-3, chunk=256, flags=dict(flags or {}))
+                 minibatches=2, epochs=2, lr=1e-3, chunk=256, flags=dict(flags or {}),
+                 **overrides)
     t = Trainer(cfg)
     rows = t.train()
     h = hashlib.sha256()
@@ -26,5 +27,9 @@ def fingerprint(flags=None) -> dict:
 if __name__ == "__main__":
     import json
     import sys
-    flags = {"reward.expected_detection": True} if "--g1" in sys.argv else None
-    print(json.dumps(fingerprint(flags), indent=1))
+    if "--g1t" in sys.argv:
+        print(json.dumps(fingerprint({"reward.expected_detection": True, "reward.time_aligned": True},
+                                     gamma=1.0, time_cost=0.01), indent=1))
+    else:
+        flags = {"reward.expected_detection": True} if "--g1" in sys.argv else None
+        print(json.dumps(fingerprint(flags), indent=1))

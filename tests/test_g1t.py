@@ -66,3 +66,13 @@ def test_g1t_train_cli(tmp_path):
                 "--missions", "4", "--device", "cpu", "--budget", "300"])
     cfg = json.loads((out / "config.json").read_text())
     assert cfg["gamma"] == 1.0 and cfg["flags"]["reward.time_aligned"] and cfg["time_cost"] == 0.01
+
+
+def test_g1t_reproduces_its_golden_fingerprint_from_a44b784():
+    """G1-T is a parent for later increments (compare.GOLDEN_PARENTS): bit-identical behaviour."""
+    import json
+    from pathlib import Path
+    from tests._g1_golden import fingerprint
+    golden = json.loads(Path(__file__).with_name("data").joinpath(
+        "g1t_cpu_fingerprint_a44b784.json").read_text(encoding="utf-8"))
+    assert fingerprint(G1T, gamma=1.0, time_cost=0.01) == golden

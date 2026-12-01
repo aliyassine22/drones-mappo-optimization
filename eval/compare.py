@@ -66,6 +66,7 @@ LATER_FIELDS = {"credit_w_team": 1.0, "credit_w_individual": 1.0, "time_cost": 0
 GOLDEN_PARENTS = {
     "b3bd823b34054321ca622371f9248bc6cd37bf5a": "tests/data/b4_cpu_fingerprint_b3bd823.json",
     "515a5b06ab52eed91adf3a842e845ab3da8a724d": "tests/data/g1_cpu_fingerprint_4c17303.json",
+    "a44b78477733227dabf334a6a388b4ec011e91a8": "tests/data/g1t_cpu_fingerprint_a44b784.json",
 }
 KL_MAX, CLIP_BAND, ENTROPY_FLOOR = 0.03, (0.05, 0.3), 0.1
 
