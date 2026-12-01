@@ -14,7 +14,7 @@ Every agent working on the paper must follow these rules:
 - Crash: −1 reward, the episode ends. Step cost c = 0.001. Detection gives +1 and ends the episode.
 - Drones share scan records over a lossy radio. Five conditions: reliable, scattered, burst5, burst25, off.
 - Belief: a particle filter with 2048 particles. All viewers (a global belief plus one per drone) start from the same particle draw. Each viewer then keeps its own weights and resamples its own copy (ESS < N/4) on its own random stream, so a drone's belief never depends on scans it has not received. It is exact under delayed records. Drifts are drawn from N(d̂, 0.04²I) truncated to the prior box, with uniform initial weights. Actors see only their own local belief, own scans and received records. The critic may see the global belief, never the true target.
-- Hard variant (radius 2.4 m, σ 9.0): defined but not yet run (future work).
+- Hard variant (radius 2.4 m, σ 9.0): run in EXP-004 (QA PASS WITH NOTES); results below.
 
 ## Learning setup
 - MAPPO (shared CNN actor; centralised CNN critic on the critic state), PPO clip 0.2, γ = 0.995, λ = 0.95, 5 epochs, 4 minibatches, lr 1e-3 with linear decay, entropy coefficient 0.01 → 0.001, max grad-norm 10 (joint), 256 missions per rollout. This is "setting E", chosen in EXP-000 (D-001), and every method uses the same setting.
@@ -77,7 +77,7 @@ Every agent working on the paper must follow these rules:
 - The gradient-variance proxy has not been measured yet; "lower gradient variance" is a hypothesis.
 - QA: Gate 4 PASS WITH NOTES (attempt 2); G1 PASS WITH NOTES (attempt 2). No leakage was found.
 
-## Results: G2 (EXP-003, validation, sampled, seeds 0–3): finished, no gain (inconclusive by the pre-registered rule)
+## Results: G2 (EXP-003, validation, sampled, seeds 0–3): **inconclusive** (no detectable gain; QA PASS WITH NOTES). Do not call it a "null result".
 - G1 (parent) 13.05 ± 0.11 s, detection 0.957 ± 0.003, duplicate rate 0.033, coverage 22.3.
 - G2 w_I = 0.5: 12.96 ± 0.18 s, detection 0.958 ± 0.005, duplicate 0.038, coverage 21.7. G2 − G1 = −0.09 s [−0.63, 0.45], 3/4 seeds; detection +0.001 [−0.007, 0.009], 2/4.
 - G2 w_I = 1.0: 13.37 ± 0.28 s, detection 0.954 ± 0.003, duplicate 0.050, coverage 21.8. G2 − G1 = +0.32 s [−0.26, 0.91], 0/4 seeds; detection −0.003 [−0.010, 0.005], 1/4.
@@ -97,3 +97,28 @@ docs/notes/literature-review-2022-2026.md (domain and per-gap related work), doc
   1. exact, posterior-based versions inside MAPPO for multi-drone search under lossy communication;
   2. a controlled, pre-registered comparison (same code; flag-off bit-identity) showing G1's large effect;
   3. the finding that learned MAPPO baselines sit at greedy level while G1 reaches CEM level.
+- QA wording for G2: the redundant-scan explanation is untested. The teammate-duplicate rate rose, but re-scans of recently scanned cells halved (0.153 → 0.08).
+
+## Results: hard task (EXP-004, validation, sampled, seeds 0–3; QA PASS WITH NOTES)
+| method | capped time (s) | detection |
+|---|---|---|
+| B4 MAPPO | 36.37 ± 0.26 | 0.422 ± 0.008 |
+| B5 IPPO | 36.70 ± 0.39 | 0.419 |
+| B6 entropy shaping | 36.78 ± 1.04 | 0.421 |
+| B7 COMA baseline | 36.85 ± 0.78 | 0.415 |
+| **G1 expected-detection** | **26.33 ± 0.28** | **0.730 ± 0.005** |
+| B1 Sweep | 36.27 | 0.516 |
+| B2 Greedy / B2r | 33.59 / 33.76 | 0.509 / 0.500 |
+| B3 CEM-tuned (transit / lookahead / miss-lik.) | 26.44 / 26.84 / 26.43 | 0.753 / 0.732 / 0.746 |
+- G1 − B4 = **−10.05 s [−11.00, −9.11], 4/4**; detection +0.307 [0.285, 0.330], 4/4. The claim holds.
+- B5–B7 vs B4: no difference detected.
+- B4 does not beat Sweep: B4 − Sweep = +0.10 s [−1.02, 1.19]; Sweep detects more (0.516 vs 0.422). B4 is not broken (same code). "Undertrained and noise-limited" is a **hypothesis**: 101–103 updates at 2e6 on the hard task, the curve still falling, critic EV 0.18–0.21.
+- G1 vs B3 CEM-tuned: **indistinguishable in capped time** (intervals about ±1 s); G1's detection is slightly below B3 transit (−0.024 [−0.046, −0.001]).
+- Communication (radio off − reliable): B3 −0.13 / +0.15 / −0.06 s (all intervals include 0) → cannot be shown to matter by the guide's criterion. G1 +0.48 s [−0.18, 1.13] (**weak, not absent**). Radio-aware Greedy +1.15 [0.69, 1.63].
+
+## Results: B4 at 5e6 steps and B6/B7 seed 4 (EXP-005; QA PASS WITH NOTES; **one seed**, descriptive)
+- B4 seed 0 at 5e6: 20.22 s / 0.805 (sampled), 20.09 s (mode), against 22.79 s / 0.735 at 2e6 (same seed). The curve levels off (slope +0.81 s per 100 updates), still about 7 s behind G1 (13.05). Caveat: the schedules are tied to the budget, so this is a different run, not a continuation.
+- 5-seed means: B6 23.02 ± 0.70 s, B7 22.70 ± 1.34 s (sampled).
+
+## Results: model mismatch (EXP-006): **QA pending; do not put in the paper yet**
+

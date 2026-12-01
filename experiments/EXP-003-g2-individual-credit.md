@@ -90,4 +90,7 @@ G2 runs: Modal T4, commit 5f32837 (training and evaluation), seeds 0–3 for eac
 - By the rule, the inconclusive result is reported and **the user is asked before G3 is stacked on it**. Recommendation: **do not stack G2**. G3 builds on G1, since G2 adds complexity (per-drone critic) with no measured benefit. G2 stays recorded as a null result.
 
 ## QA
-(pending)
+Deferred review (D-016): **PASS WITH NOTES**, docs/qa/QA-EXP003-004-005-deferred-2026-11-30.md.
+- Wording: G2 is **inconclusive** (no detectable gain; the w_I = 0.5 interval is −0.63 to +0.45 s), not a "null result". The redundant-scan explanation is untested.
+- Duplicate-scan nuance: the guide's teammate-duplicate rate rose, but re-scans of recently scanned cells halved (0.153 → 0.08). "The mechanism did not appear" is too strong.
+- 5 of QA's 18 G2 mutants survive the tests (QA checked those code sites by reading; they are correct). **Four additional G2 tests are required before G2 is revived or stacked.**

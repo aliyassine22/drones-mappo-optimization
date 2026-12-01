@@ -37,19 +37,24 @@ Modal T4, commit 158a0e3 (one commit for all runs and scripted references). Vali
 
 - **G1 − B4: −10.05 s [−10.98, −9.11], 4/4; detection +0.307 [0.285, 0.330], 4/4.** This meets the claim rule (pending QA).
 - B5/B6/B7 − B4: +0.33, +0.40, +0.48 s; every interval includes zero; no claim.
-- **Pre-registered check failed:** B4 does not beat B1 Sweep on capped time (−0.10 s [−1.19, 1.02]), and B4's detection is lower than Sweep's (0.422 vs 0.516). Investigation:
+- **Pre-registered check failed:** B4 does not beat B1 Sweep on capped time (B4 − Sweep = +0.10 s [−1.02, 1.19]), and Sweep detects more often (0.516 vs 0.422, interval excludes zero). Investigation:
   - PPO training is stable: KL about 0.005, clip fraction 0.056–0.067, no entropy collapse.
   - Hard missions last longer, so 2e6 joint steps give only 101–103 updates (standard task: 148–157).
   - B4's training curve is still falling at the end (slope −0.8 to −3.7 s per 100 updates).
   - B4's critic explains only about 20% of the return variance (EV 0.18–0.21), against 0.99 for G1.
-  - Reading: B4 is undertrained and limited by reward noise, not broken. This is the failure G1 targets. To be confirmed at QA.
+  - Reading: **not broken** is supported (QA: B4 code identical to the approved version; G1 reaches CEM level through the same hard-task pipeline; B5–B7 land in the same place). **Undertrained and noise-limited is a hypothesis, not a finding.** It rests on negative end slopes (partly forced by the learning-rate decay), the analogy with EXP-005, and the low critic EV (0.18–0.21).
 - Minor diagnostic flags (from `eval.compare`): EV not rising for b4_hard seed 1 and b6_hard seed 2; mean clip fraction 0.047–0.050 for g1_hard seed 0 and b7_hard seed 3, at the band edge.
 - **Communication check (guide 7.2), exploratory:** capped time with the radio `off` minus `reliable`:
   - B3 transit −0.13 s, lookahead +0.15 s, miss-likelihood −0.06 s;
   - B2r Radio-aware Greedy +1.15 s;
   - G1 +0.48 s; B4 −0.01 s.
-  - Reading: **on the hard task, communication cannot be shown to matter for the strongest policies either**, as guide 7.2 asks us to record. By D-017, G3 (Communication Credit) is therefore not justified on this task as it stands.
-- G1 on the hard task matches B3 CEM-tuned Scripted (26.33 s vs 26.43–26.84 s).
+  - Reading: by guide 7.2's B3 criterion, **communication cannot be shown to matter on the hard task** (all three B3 intervals include zero). For G1 the effect is **weak, not absent**: +0.48 s, two-level [−0.18, 1.13], detection −0.027. Radio-aware Greedy is clearly hurt: +1.15 [0.69, 1.63]. By D-017, G3 is not justified on this task as it stands.
+- G1 vs B3 CEM-tuned Scripted on the hard task: **indistinguishable in capped time** (26.33 s vs 26.43–26.84 s; intervals about ±1 s), but G1 detects slightly less than B3 transit: −0.024 [−0.046, −0.001].
 
-## Interpretation / Decision / QA
-(after the deferred QA). Open decision for the user: the communication increments (G3/G5) have no task where messages matter.
+## Interpretation / Decision
+- G1's gain holds on the hard task (−10.05 s [−11.00, −9.11], 4/4; QA-verified). The learned baselines B4–B7 cannot be told apart and do not beat Sweep at 2e6 steps.
+- Communication cannot be shown to matter by the guide's criterion, so the hard task is not a test bed for G3; the private-reports variant (EXP-007) was built for that.
+- Decision: the hard-task baselines are recorded (Phase 4 part 2 done); G1's hard-task result enters the paper with the wording above.
+
+## QA
+Deferred review (D-016): **PASS WITH NOTES**, docs/qa/QA-EXP003-004-005-deferred-2026-11-30.md. Notes applied: B4 − Sweep sign, hypothesis wording, G1-vs-CEM wording and detection, G1 communication qualifier.
