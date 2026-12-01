@@ -12,6 +12,7 @@
 | Phase 4 baselines, hard task | PASS (EXP-004) | Gate 4 part 2 | PASS WITH NOTES, deferred QA of EXP-004 (docs/qa/QA-EXP003-004-005-deferred-2026-11-30.md); wording fixes required before the paper | 2026-11-30 | experiments/EXP-004-hard-task.md, results/exp004/ |
 | Phase 5 G1 expected-detection reward (EXP-002) | PASS | G1 gate | PASS WITH NOTES, attempt 2 (docs/qa/QA-G1-2026-11-28-r2.md; earlier FAIL: docs/qa/QA-G1-2026-11-28.md) | 2026-11-28 | experiments/EXP-002-g1-expected-detection.md, results/exp002/ |
 | Phase 5 G2 individual difference credit (EXP-003) | inconclusive, waiting for user | G2 gate | PASS WITH NOTES, deferred QA; no gain, inconclusive by the pre-registered rule, correctly applied (docs/qa/QA-EXP003-004-005-deferred-2026-11-30.md) | 2026-11-28 | experiments/EXP-003-g2-individual-credit.md, results/exp003/ |
+| EXP-006 model mismatch (evaluation only) | results recorded | robustness check | FAIL, attempt 1 (docs/qa/QA-EXP006-2026-12-01.md): numbers reproduce and no leak, but 6/15 plumbing mutants survive, wording overclaims, no committed summary script | 2026-12-01 | experiments/EXP-006-model-mismatch.md, results/exp006/ |
 | Phase 4 EXP-001 pre-run readiness | PASS | pre-run check | PASS WITH NOTES (docs/qa/QA-phase4-exp001-prerun-2026-11-27-r2.md; earlier FAIL: docs/qa/QA-phase4-exp001-prerun-2026-11-27.md) | 2026-11-27 | experiments/EXP-001-baselines-standard.md, runs/smoke_e2e |
 
 ## Session log
