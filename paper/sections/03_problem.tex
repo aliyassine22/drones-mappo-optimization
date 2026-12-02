@@ -2,7 +2,7 @@
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=0.77\columnwidth]{figures/overview.pdf}
+\includegraphics[width=0.88\columnwidth]{figures/overview.pdf}
 \caption{System overview. Three drones search for a drifting target and share scan records over a lossy radio. A particle filter keeps a global belief $b^*$ and a local belief $b_i$ per drone; the shared actor sees $b_i$, the centralized critic sees $b^*$, never the true target. G1 and G2 change the reward, discount and critic input (Section~\ref{sec:method}).}
 \label{fig:overview}
 \end{figure}
@@ -25,6 +25,8 @@ with step cost $c = 0.001$; a detection on a crash step does not count. The epis
   w_p \leftarrow w_p \bigl(1 - P_d\, \mathbf{1}[\|x_p(t_s) - z\| \le R]\bigr),
   \label{eq:miss}
 \end{equation}
-followed by normalization; delayed records are thus incorporated exactly. A viewer whose effective sample size falls below $N/4$ resamples its own copy systematically, with small roughening noise. All viewers start from the same draw and keep separate weights, so a drone's belief never depends on scans it has not received. The \emph{global} weights $w^*_p$ (belief $b^*$) apply every scan at its exact position; the \emph{local} weights $w^i_p$ (belief $b_i$) apply drone $i$'s own scans exactly and each delivered record once, at the cell center. Under loss, $b_i$ lags behind $b^*$.
+followed by normalization, so delayed records are incorporated exactly. A viewer whose effective sample size falls below $N/4$ resamples its own copy (systematic, small roughening noise). All viewers start from the same draw and keep separate weights, so a drone's belief never depends on scans it has not received. The \emph{global} weights $w^*_p$ (belief $b^*$) apply every scan at its exact position; the \emph{local} weights $w^i_p$ (belief $b_i$) apply drone $i$'s own scans exactly and each delivered record once, at the cell center. Under loss, $b_i$ lags behind $b^*$.
 
 \textbf{Observations.} Beliefs are rendered as $14 \times 14$ histograms. Drone $i$'s actor sees $b_i$, its position, a decaying map of its own scans and $t/T$. The critic state $o^{\mathrm{c}}_t$, used only in training, holds $b^*$, the three local beliefs, the three positions and $t/T$; since $b^*$ depends only on public data and scans, no network sees the true target or drift.
+
+\textbf{Private-reports variant.} Here each drone receives its own independent noisy report ($\sigma=6.8$~m) instead of a public one, shareable with teammates only over the same lossy radio (one extra record type). Beliefs apply received reports as exact likelihood factors; the global belief uses all three. Everything else is the standard task.

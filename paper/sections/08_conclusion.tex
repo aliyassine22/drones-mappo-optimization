@@ -1,10 +1,13 @@
 \section{Conclusion}\label{sec:conclusion}
 In multi-drone search under lossy communication, learned MAPPO-family
-baselines reached only greedy level at $2\times10^6$ joint steps. Replacing the sampled detection with its
-expected value under the exact particle-filter posterior, with a survival
-discount and survival-weighted PPO terms, leaves the objective unchanged in
-expectation, yet at the same survival-weighted budget it brought MAPPO to the
-level of the CEM-tuned scripted policies (exploratory), with a large gain over
-vanilla MAPPO on all seeds and on a harder task variant. Per-drone credit was
-inconclusive (no detectable further gain). Whether the gain comes from lower
-gradient variance, and whether vanilla MAPPO eventually catches up, remain open.
+baselines reached only greedy level at $2\times10^6$ joint steps. Replacing the
+sampled detection with its expectation under the exact posterior, with a
+survival discount and survival-weighted PPO terms, leaves the objective
+unchanged in expectation, yet it brought MAPPO to the level of the CEM-tuned
+scripted policies (exploratory), with a large gain over vanilla MAPPO on all
+seeds and on a harder variant. Per-drone credit was inconclusive. Aligning
+the objective with the time metric (G1-T) gave the best method, 12.56\,s, and
+G1 stayed non-inferior to the best scripted policy under the tested model
+mismatches. A private-reports variant now provides a test bed for learned
+communication credit. Whether the gain comes from lower gradient variance, and
+whether vanilla MAPPO catches up, remain open.

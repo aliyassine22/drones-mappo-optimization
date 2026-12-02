@@ -120,5 +120,30 @@ docs/notes/literature-review-2022-2026.md (domain and per-gap related work), doc
 - B4 seed 0 at 5e6: 20.22 s / 0.805 (sampled), 20.09 s (mode), against 22.79 s / 0.735 at 2e6 (same seed). The curve levels off (slope +0.81 s per 100 updates), still about 7 s behind G1 (13.05). Caveat: the schedules are tied to the budget, so this is a different run, not a continuation.
 - 5-seed means: B6 23.02 ± 0.70 s, B7 22.70 ± 1.34 s (sampled).
 
-## Results: model mismatch (EXP-006): **QA pending; do not put in the paper yet**
+## Results: G1-T time-aligned objective (EXP-008; QA PASS WITH NOTES) **new best method**
+- G1-T = G1 with the training objective aligned to the metric: a per-step time cost c = 0.01 while the target is unfound, **γ = 1**, the same survival discount (1 − q_t), survival-weighted losses and budget. The expected return = −c × expected capped steps (an exact identity, tested).
+- Standard task, validation, sampled, seeds 0–3: **G1-T 12.56 ± 0.23 s, detection 0.954 ± 0.003** vs G1 13.05 ± 0.11 / 0.957.
+- **G1-T − G1 = −0.48 s [−0.89, −0.07], 4/4 → gain claim.** Detection −0.003 [−0.010, 0.004] (no change). Mode actions: −0.59 s [−1.02, −0.15], 4/4.
+- Duplicate rate 0.028; coverage 21.1. 252–257 updates.
+- By target distance from the report (mission-level, descriptive): 0–4 m −0.06 [−0.52, +0.41]; **4–8 m −0.80 [−1.24, −0.37]; 8–12 m −0.74 [−1.24, −0.22]**; ≥ 12 m +0.27 [−0.66, +1.25], with far-target detection **−0.029 [−0.048, −0.009]** (a possible cost).
+- The pre-registered mechanism (helping far targets) is **not supported**; the gain is mid-range. Attribute the gain to **γ = 1 and the time cost together** (neither tested alone).
+- The motivation (pre-registered): G1 lost most time on targets ≥ 12 m from the report (24.5 s, detection 0.824) and near edges (22.5 s); misses cost 2.14 of its 13.05 s.
+
+## Results: model mismatch (EXP-006; QA PASS WITH NOTES, attempt 2), evaluation only
+- Trained policies are evaluated in worlds where only the TRUE parameters change; every belief, policy and reward model still assumes the standard model. The CEM policies use the assumed radius.
+| true world differs by | G1 (4 seeds) | best B3 | G1 − best B3, mission [95%] | non-inferior (≤ +1.0 s margin) |
+|---|---|---|---|---|
+| detection 0.60 (assumed 0.75) | 15.15 ± 0.32 s, det 0.932 | lookahead 15.56 | −0.41 [−1.09, +0.28] | yes |
+| scan radius 3.0 m (assumed 3.4) | 15.88 ± 0.23 s, det 0.924 | transit 16.41 | −0.53 [−1.31, +0.23] | yes |
+| report noise 9 m (assumed 6.8) | 17.94 ± 0.18 s, det 0.887 | transit 18.52 | −0.58 [−1.24, +0.04] | yes |
+| drift 2× (beyond the prior box) | 13.21 ± 0.34 s, det 0.956 | transit 14.17 | −0.96 [−1.60, −0.33] | yes, and better |
+- Wording: **G1 is non-inferior to the best CEM-tuned scripted policy (1.0 s margin) in all four variants, and better only under 2× drift.** Its nominal ~1 s edge shrinks to 0.4–0.6 s under the detection, radius and noise mismatches. Never write "never worse" or "advantage survives".
+- G1 degradation from nominal: +2.1, +2.8, +4.9, +0.2 s, comparable to the scripted policies; report noise hurts Greedy most (+6.9 s). B4 at 5e6 (one seed) stays about 7–8 s behind G1.
+- Caveats: evaluation only; one mismatch at a time; no false-alarm model; radio not mismatched; "best B3" chosen on the same data (conservative for G1).
+
+## Results: private-reports variant (EXP-007; QA PASS WITH NOTES), scripted only
+- Variant: each drone gets its own independent noisy report (σ 6.8 m), shareable only over the existing lossy radio (one extra record type); there is no public report. Everything else is the standard task. Beliefs apply received reports as exact likelihood factors; the global belief uses all three.
+- Pre-registered gate (radio off − reliable, best B3 by reliable = lookahead): **+5.07 s [+4.08, +6.06]**; transit +4.48, miss-likelihood +4.06, Radio-aware Greedy +3.73; Sweep and Greedy 0 (they do not use the radio). Lossy radios cost ≤ about 0.4 s against reliable.
+- **Caveat (must be stated):** +5.07 s is the radio-off penalty of the adapted scripted policies, **not the value of communication**. With sectors fixed at the box centre (QA diagnostic), the penalty is +1.26 [−0.00, +2.53] s (lookahead) and +1.59 [+0.18, +3.08] s (transit), so the information value is about 1.3–1.6 s; the rest is a coordination artefact.
+- Status: test bed established; learned methods and G3 not yet run on it (future work).
 

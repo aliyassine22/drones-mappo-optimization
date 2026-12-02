@@ -1,6 +1,6 @@
 # Status
 
-**Current (2026-12-01):** QA PASS WITH NOTES for EXP-003/004/005/006/007/008 (notes applied). **G1-T (time-aligned objective) is the new best: 12.56 s vs G1 13.05 (−0.48 s, 4/4)** and is the parent for later increments (checkpoints verified; golden a44b784). EXP-007: the private-reports variant makes communication matter (gate +5.07 s; about 1.3–1.6 s information value after the sector-artefact correction). Next (user choice): baselines + G3 on the private task (needs budget above $25; about $22 spent) or the paper first. Paper: 8 pages; figures shrunk (user to choose 8 vs 9 pages); EXP-006/007/008 not yet in the paper.
+**Current (2026-12-03):** Best method **G1-T time-aligned objective: 12.56 s** (standard, validation, 4 seeds; −0.48 s vs G1, 4/4), the parent for later increments (D-018). G1 holds on the hard task (−10.05 s vs B4) and is non-inferior to the best CEM-tuned scripted policy under all four model mismatches. The private-reports variant makes communication matter and is the G3 test bed (D-019). All experiments EXP-001 to EXP-008 have passed QA (with notes). The paper is updated with all results (paper/PAPER_STATUS.md). **Next (needs the user):** G3 Communication Credit on the private variant: learned baselines plus G3, about $8–10, which needs the budget raised above $25 (about $22 spent). Owed: test-split evaluation (final), gradient-variance proxy, follow-ups in docs/OPEN_QUESTIONS.md.
 
 | Phase / increment | State | Gate | QA verdict | Date | Record |
 |---|---|---|---|---|---|
@@ -133,3 +133,16 @@
 - **Run:** pilot (seed 900, 10 updates); full seeds 0–3 on Modal T4 (about $2.49); compute-matched snapshot evaluation at update 70.
 - **Result:** G1 13.05 s / 0.957 vs B4 22.37 s / 0.749; claim holds; keep.
 - **Next:** G1 QA; then G2.
+
+### 2026-11-29 to 2026-12-03: hard task, robustness, G1-T, private reports
+- **Run (Modal):** EXP-004 hard task (B4–B7, G1, scripted); EXP-005 B4 at 5e6 and B6/B7 seed 4; EXP-006 model mismatch (evaluation only); EXP-007 private-reports gate (scripted); EXP-008 G1-T. About $14 in total; about $22 of $25 spent.
+- **Results:**
+  - EXP-004: G1 26.33 s vs B4 36.37 s (−10.05 s, 4/4); G1 indistinguishable from CEM in capped time; B4 does not beat Sweep (hypothesis: undertrained, noise-limited); communication cannot be shown to matter.
+  - EXP-005: B4 at 5e6 reaches 20.22 s (one seed), still about 7 s behind G1.
+  - EXP-006: G1 non-inferior to the best CEM in all 4 mismatches; better under 2× drift.
+  - EXP-007: radio off costs the scripted policies +5.07 s (information value about 1.3–1.6 s).
+  - EXP-008: G1-T 12.56 s, −0.48 s vs G1, 4/4; the gain is mid-range, not the far tail as predicted.
+- **QA:** all PASS WITH NOTES (EXP-006 after one FAIL fixed: tests, wording, generated summary); notes applied.
+- **Infrastructure:** private-reports variant merged with the mismatch variants (combined Difficulty); .gitattributes marks PDFs binary (Git for Windows astextplain hung `git diff`, which blocked provenance); Modal launches are one app per batch (app-create rate limit).
+- **Paper:** updated with G1-T, hard task, 5e6, mismatch and private-reports results.
+

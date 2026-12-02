@@ -3,29 +3,29 @@
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=0.66\columnwidth]{figures/protocol.pdf}
-\caption{Protocol. Each method is trained with seeds 0--3 for $2\times10^6$ joint steps (survival-weighted for G1 and G2); the final checkpoint is evaluated on 1000 validation missions, each replayed under all five radio conditions; the test splits are unused. A gain is claimed only if the 95\% two-level bootstrap interval lies on the improving side and all 4 seeds agree.}
+\includegraphics[width=0.88\columnwidth]{figures/protocol.pdf}
+\caption{Protocol. Each method is trained with seeds 0--3 for $2\times10^6$ joint steps (survival-weighted for G1, G1-T and G2); the final checkpoint is evaluated on 1000 validation missions, each replayed under all five radio conditions; the test splits are unused. A gain is claimed only if the 95\% two-level bootstrap interval lies on the improving side and all 4 seeds agree.}
 \label{fig:protocol}
 \end{figure}
 
 \subsection{Baselines}
 All methods run on the standard task of Section~\ref{sec:problem}; B1--B7 and G1 are also run on a hard variant (Section~\ref{sec:results-hard}).
-\textbf{B1 (Sweep):} a fixed lawnmower route per drone sector. \textbf{B2 (Greedy)} and \textbf{B2r (Radio-aware Greedy):} fly to and scan the most likely unsearched cell; B2r also uses received scan records. \textbf{B3 (CEM-tuned scripted policies)}~\cite{deboer2005cem} (transit, lookahead, miss-likelihood): belief-driven local-search rules whose six parameters were tuned offline with the cross-entropy method, used for inference only; the strongest non-learned reference. \textbf{B4 (MAPPO)}~\cite{yu2022mappo}: shared CNN actor, centralized CNN critic on $o^{\mathrm{c}}_t$, environment reward~\eqref{eq:reward}. \textbf{B5 (IPPO)}~\cite{dewitt2020ippo}: B4 with a critic on the local observation only. \textbf{B6 (MAPPO + entropy shaping):} B4 plus $\gamma\Phi(b^\ast_{t+1})-\Phi(b^\ast_t)$~\cite{ng1999shaping} with $\Phi=-H(b^\ast)$, the negative entropy of the global belief (coefficient 1, untuned). \textbf{B7 (MAPPO + COMA baseline):} B4 with a per-drone counterfactual baseline~\cite{foerster2018coma}: the advantage is the $\lambda$-return minus $\sum_a \pi(a\mid o_{i,t})\,Q(o^{\mathrm{c}}_t,a_{-i},a)$, with $Q$ regressed on the $\lambda$-return (chosen over an unstable one-step $Q$ advantage before any baseline result was seen; untuned).
+\textbf{B1 (Sweep):} a fixed lawnmower route per drone sector. \textbf{B2 (Greedy)} and \textbf{B2r (Radio-aware Greedy):} fly to and scan the most likely unsearched cell; B2r also uses received scan records. \textbf{B3 (CEM-tuned scripted policies)}~\cite{deboer2005cem} (transit, lookahead, miss-likelihood): belief-driven local-search rules with six parameters tuned offline by the cross-entropy method; the strongest non-learned reference. \textbf{B4 (MAPPO)}~\cite{yu2022mappo}: shared CNN actor, centralized CNN critic on $o^{\mathrm{c}}_t$, reward~\eqref{eq:reward}. \textbf{B5 (IPPO)}~\cite{dewitt2020ippo}: B4 with a local-observation critic. \textbf{B6 (MAPPO + entropy shaping):} B4 plus $\gamma\Phi(b^\ast_{t+1})-\Phi(b^\ast_t)$~\cite{ng1999shaping}, $\Phi=-H(b^\ast)$ (coefficient 1, untuned). \textbf{B7 (MAPPO + COMA baseline):} B4 with a per-drone counterfactual baseline~\cite{foerster2018coma}: the advantage is the $\lambda$-return minus $\sum_a \pi(a\mid o_{i,t})\,Q(o^{\mathrm{c}}_t,a_{-i},a)$, with $Q$ regressed on the $\lambda$-return (chosen over an unstable one-step $Q$ advantage before any baseline result was seen; untuned).
 
 \subsection{Training}
-Every learned method (B4--B7, G1, G2) uses one setting (Table~\ref{tab:hyper}), chosen in a preliminary tuning experiment on B4; no method was tuned separately. That experiment's selection rule was changed after its results were seen, adding a clip-fraction criterion from our pre-specified PPO diagnostics (a recorded deviation). For G1 and G2 the budget counts survival-weighted steps (Section~\ref{sec:method:g1}). Seeds are paired across methods; training missions come only from the training range; B4 and B5 also have a seed~4 (supplementary only). All runs used NVIDIA T4 GPUs.
+Every learned method (B4--B7, G1, G1-T, G2) uses one setting (Table~\ref{tab:hyper}), chosen in a preliminary tuning experiment on B4; no method was tuned separately. That experiment's selection rule was changed after its results were seen, adding a clip-fraction criterion from our pre-specified PPO diagnostics (a recorded deviation). For G1, G1-T and G2 the budget counts survival-weighted steps (Section~\ref{sec:method:g1}). Seeds are paired across methods; training missions come only from the training range. All runs used NVIDIA T4 GPUs.
 
 \begin{table}[t]
   \centering
-  \caption{Shared hyperparameters for every learned method.}
+  \caption{Shared hyperparameters for every learned method ($^\dagger$G1-T: $\gamma=1$).}
   \label{tab:hyper}
   \footnotesize
-  \setlength{\tabcolsep}{2.5pt}
+  \setlength{\tabcolsep}{2pt}
   \begin{tabular}{@{}llll@{}}
     \toprule
     Parameter & Value & Parameter & Value \\
     \midrule
-    Optimizer & Adam, $\epsilon{=}10^{-5}$ & $\gamma$ / GAE $\lambda$ & 0.995 / 0.95 \\
+    Optimizer & Adam, $\epsilon{=}10^{-5}$ & $\gamma$ / GAE $\lambda$ & 0.995$^\dagger$ / 0.95 \\
     Learning rate & $10^{-3}$, lin.\ decay & Entropy coef. & 0.01$\rightarrow$0.001 \\
     PPO clip $\epsilon$ & 0.2 & Value coef. & 0.5 \\
     Epochs/minibatch. & 5 / 4 & Max grad.\ norm & 10 (joint) \\
@@ -36,8 +36,8 @@ Every learned method (B4--B7, G1, G2) uses one setting (Table~\ref{tab:hyper}), 
 \end{table}
 
 \subsection{Evaluation and Statistics}
-The validation missions (20{,}000{,}000--20{,}000{,}999; Fig.~\ref{fig:protocol}) keep identical target trajectories and detector draws across radios (5000 episodes per policy); the test splits are reserved for one final evaluation of frozen methods. There is no checkpoint selection. Sampled actions are primary, fixed before any B5--B7 result was seen; mode actions are secondary. The primary metric is capped time (lower is better); detection rate, crash rate, duplicate-scan rate and coverage are secondary, and no claim rests on them alone. Per-radio results are exploratory.
+The validation missions (20{,}000{,}000--20{,}000{,}999; Fig.~\ref{fig:protocol}) keep identical target trajectories and detector draws across radios; the test splits are reserved for one final evaluation of frozen methods, and there is no checkpoint selection. Sampled actions are primary, fixed before any B5--B7 result was seen; mode actions are secondary. The primary metric is capped time (lower is better); detection rate, crash rate, duplicate-scan rate and coverage are secondary, and no claim rests on them alone. Per-radio results are exploratory.
 
 Learned methods are compared with a paired two-level bootstrap (seeds, then missions as clusters keeping a mission's five radios together; 10{,}000 resamples). The pre-registered rule claims a gain only if the 95\% interval lies on the improving side \emph{and} $\lceil 0.8\,n\rceil$ seeds (4 of 4) agree; absence of a claim is not evidence of equality. Comparisons with scripted baselines use a mission-level bootstrap and are exploratory. Each experiment's hypothesis, configuration, metrics and decision rule were fixed before its runs; later changes are reported as deviations.
 
-G2 is swept over $w_I\in\{0.5,1.0\}$~\eqref{eq:g2reward}, four seeds each, against G1, with a rule fixed in advance: G2 is kept if some $w_I$ meets the claim (the lower mean capped time is stacked, with a selection effect); if none does but one is better in mean on at least 3 of 4 seeds with no regression in detection or crash, the result is inconclusive; otherwise G2 is dropped. \emph{Reproducibility:} every run records its commit, library versions, device and configuration hash; GPU training is not bit-reproducible (non-deterministic scatter operations in the belief update). Every raw evaluation file is hashed (SHA-256) and logged with its split, so any test-split use would be visible; the results were independently re-computed from these files.
+G2 is swept over $w_I\in\{0.5,1.0\}$~\eqref{eq:g2reward}, against G1 with a rule fixed in advance: kept if some $w_I$ meets the claim (with a selection effect); inconclusive if none does but one is better in mean on at least 3 of 4 seeds with no regression in detection or crash; otherwise dropped. G1-T, the model-mismatch evaluation and the private-reports gate each had their own pre-registered rule. \emph{Reproducibility:} every run records its commit, library versions, device and configuration hash; GPU training is not bit-reproducible (non-deterministic scatter operations in the belief update). Every raw evaluation file is hashed (SHA-256) and logged with its split, so any test-split use would be visible; the results were independently re-computed from these files.

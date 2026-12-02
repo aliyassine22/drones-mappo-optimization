@@ -53,3 +53,12 @@ OQ-8 (B6 potential is zero at termination), OQ-10 (per-viewer resampling), OQ-11
 - Before the G2 comparison: compare.py maps each method label to its expected flags (checked in `load()`), and `--parent-commit` accepts only commits that have a recorded golden fingerprint; both with tests.
 - Before any test-split evaluation on Modal: merge the per-run evaluation ledgers and check them.
 - Gradient-variance proxy (EXP-002) still owed: run on Modal with B4's final.pt uploaded.
+
+## Follow-ups from the QA of EXP-003 to EXP-008 (2026-11-30 / 12-01)
+- G2: four additional tests (w_T use, per-drone value-loss scale and weighting, critic belief rescale, done flags at crashes) before G2 is ever revived or stacked.
+- EXP-005: a formal 5-seed B6/B7-vs-B4 comparison needs B5–B7 golden fingerprints for 158a0e3 in compare.GOLDEN_PARENTS; multi-seed long B4 runs are still owed.
+- EXP-006: the header assertion in test_rl_eval_evaluates_the_requested_variant is vacuous (the spy is what catches the mutant).
+- EXP-007: a test that B2 Greedy ignores received reports (QA mutant P15); a fair radio-off design for the scripted references (fixed sectors) when the paper reports their penalties; learned baselines and G3 on the private variant (budget).
+- EXP-008: separate γ = 1 from the time cost (ablation); compare.py mutants (the g1t label enforcing γ / time_cost / flags) survive; the possible far-target detection cost (−0.029) needs checking with a second analysis.
+- Still owed overall: G1/G1-T test-split evaluation (once, at the end); gradient-variance proxy (needs B4 final.pt on Modal); G1-T on the hard task.
+

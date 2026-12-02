@@ -1,69 +1,29 @@
-# Paper status and plan (paused 2026-11-28)
+# Paper status (updated 2026-12-03)
 
-The paper is **paused** at the user's request. This file records what was done and what remains. A first full draft compiles to `paper/main.pdf`: IEEE conference format (IEEEtran, two columns), 10 pages, no undefined citations or references, no overfull boxes.
+**Current draft:** `paper/main.pdf`, IEEE conference format (IEEEtran, two columns), **9 pages** including references. Build: `cd paper && tectonic -X compile main.tex`. No errors, undefined references or citations, overfull boxes, or `\pending` placeholders. Figures are at readable size (0.88–1.0 column width); the user accepted 9 pages for readability.
 
-## What was done
+## What the paper reports
+Every number comes from `paper/FACTS.md`, which is built only from QA-approved experiment records.
+- **Baselines** (EXP-001): B1–B7 on the standard task; the learned baselines cannot be told apart and sit at greedy level.
+- **G1 Expected-Detection Reward** (EXP-002): 13.05 s vs B4 22.37 s (−9.33 s, 4/4); a compute-matched check; learning speed.
+- **G1-T Time-Aligned Objective** (EXP-008): **12.56 s**, −0.48 s vs G1 (4/4). Mid-range gain; the pre-registered far-tail mechanism is not supported; a possible far-target detection cost.
+- **G2 Per-Drone Credit** (EXP-003): inconclusive (no detectable gain).
+- **Hard task** (EXP-004): G1 26.33 s vs B4 36.37 s (−10.05 s, 4/4); G1 indistinguishable from CEM in capped time.
+- **B4 at 5×10⁶ steps** (EXP-005, one seed): levels off about 7 s behind G1.
+- **Model mismatch** (EXP-006): G1 non-inferior to the best CEM-tuned scripted policy in all 4 variants; better under 2× drift.
+- **Private-reports variant** (EXP-007): communication matters (scripted radio-off penalty +5.07 s; about 1.3–1.6 s information value); a test bed for G3.
+- Related work: 39 verified references cited, 25 from 2022 or later; Manjanna et al. (2018) credited as the direct prior for the expected-detection reward.
+- Figures: system overview, the G1 reward idea, the protocol (SVG sources + PDF), the results bar chart including G2 and G1-T, and B4-vs-G1 learning curves.
 
-### Process
-- **Facts sheet first.** `paper/FACTS.md` is the only allowed source of numbers and claims. It was built from the experiment records (EXP-001, EXP-002, EXP-003), `results/exp00*/` and `docs/DECISIONS.md`. Every agent had to follow it.
-- **Shared brief.** `paper/BRIEF.md` sets file ownership (one agent per file), shared labels for figures, tables and equations, and the writing rules: honest, no hype, exploratory results labelled, credit prior work.
-- **Citation keys.** `paper/CITATION_KEYS.md` was agreed before writing, then extended by the research agents.
-- **Agents (17 in total):**
-  - 2 research agents: domain literature, and theory/credit-assignment literature;
-  - 1 figures agent;
-  - 7 section writers;
-  - 7 proofreaders. Each section was proofread by a separate agent after its writer.
+## How it was made
+- A facts sheet, a shared brief and agreed citation keys were set up first.
+- Research agents verified every reference.
+- Section writers drafted each section, and a separate proofreader checked each one against FACTS and the code.
+- Editors then trimmed the text and added new results as they passed QA.
 
-### Bibliography (`paper/refs.bib`)
-- **61 verified entries, 46 from 2022 or later.** The two research agents checked each one on arXiv, Crossref, publisher or proceedings pages. Sources: `paper/research/refs_domain.bib`, `refs_theory.bib`, `notes_domain.md`, `notes_theory.md`.
-- **39 are cited in the text, 25 of them from 2022 or later.** The user's requirement of at least 10 is met.
-- `bsrmappo2026` is marked UNVERIFIED: only its GitHub repository was found, with the paper under review.
-- **Novelty check (important).** Manjanna, van Hoof & Dudek (SSRR 2018) already replaced a sparse "found" reward with searched probability mass and argued that the objective is unchanged. That was for one searcher with perfect detection and a static target. The paper cites it and does not claim G1's reward as new. The claimed contribution is the specific combination inside MAPPO ("to our knowledge"): exact particle posterior, imperfect detection, drifting target, lossy records, γ(1 − q_t) discount, training without termination, survival-weighted losses. G2 is framed as an exact-posterior difference reward (Wolpert & Tumer 2001; Agogino & Tumer 2008; Dr.Reinforce).
-
-### Sections (`paper/sections/`): all written and proofread
-| file | content | proofreading notes |
-|---|---|---|
-| abstract.tex | 183 words, keywords | numbers checked |
-| 01_introduction.tex | problem, four MAPPO gaps, approach, main finding, contributions | caveats added; Manjanna cited |
-| 02_related_work.tex | multi-UAV MARL search, expected-detection rewards, PPO-MARL, credit assignment, lossy comms, positioning | rewritten from the verified literature; unsupported claims removed |
-| 03_problem.tex | Dec-POMDP, scans, reward, radio, particle belief, observations | every parameter checked against the code; two belief statements corrected |
-| 04_method.tex | MAPPO, G1 (equations, same-objective argument, survival weights, budget), G2, safeguards | off-by-one in the survival indices fixed; notation clash fixed; objective claims scoped |
-| 05_setup.tex | baselines, hyperparameter table, protocol, statistics, reproducibility, G2 sweep rule | hyperparameters checked against configs |
-| 06_results.tex | baselines, G1 vs B4, compute-matched check, G1 vs CEM, diagnostics, G2 | every number checked against the results tables; G2 still has `\pending{}` placeholders |
-| 07_discussion.tex | why G1 works, what is and is not shown, limitations, future work | unsupported sentence removed |
-| 08_conclusion.tex | one paragraph | — |
-
-The terminology fix was applied everywhere: the B3 baselines are "CEM-tuned scripted policies", not planners.
-
-### Figures (`paper/figures/`): SVG sources plus PDFs
-- `overview.svg/.pdf` (system), `g1_reward.svg/.pdf` (sampled vs expected reward), `protocol.svg/.pdf` (training and evaluation protocol). They are generated by `make_svgs.py` and converted by `svg_to_pdf.py` (svglib + reportlab).
-- `results_bar.pdf` and `learning_curves.pdf` are generated by `make_plots.py` (matplotlib).
-- Captions are in `CAPTIONS.md` and in the sections.
-
-### Build
-`C:\Users\jlm\bin\tectonic -X compile paper/main.tex` (run inside `paper/`). Last build: 10 pages, no undefined citations or references.
-
-## What remains (plan for when the paper resumes)
-1. **Fill the G2 results.** G2 has finished (EXP-003, no gain over G1, inconclusive by the pre-registered rule). The numbers are already in FACTS.md under "Results: G2". Replace the `\pending{}` placeholders in `06_results.tex` (`tab:g2` and text) and in `07_discussion.tex`/`08_conclusion.tex`, and add one sentence to the abstract.
-   - Frame it as a finding: G1's reward already discourages redundant scans, so per-drone credit adds no measurable benefit on the standard task.
-   - It depends on the user's decision on whether G2 is stacked (still open).
-2. **Look at the PDF figures visually.** No PDF renderer was available to the figures agent. Check `overview`, `g1_reward` and `protocol` in a PDF viewer; the subscript fonts are about 6.3 pt.
-3. **Length.** 10 pages is over a typical 6–8 page IEEE conference limit. Trim Problem (about 1.4 columns), Method (about 1.7) and Results, or move details to an appendix.
-4. **Pending experiments that would strengthen the paper:**
-   - the gradient-variance measurement (supports the G1 mechanism; needs B4's final.pt on Modal);
-   - the 5e6-step B4 check (does B4 catch up?);
-   - the hard-task baselines;
-   - the single test-split evaluation of the final method (reserved; to be done once, at the end).
-5. **Later increments (G3–G6).** Add them if and when they are run; the paper currently presents them as future work.
-6. **Final pass:**
-   - a whole-paper consistency read (terms, notation, repeated numbers);
-   - check that every claim still matches FACTS.md;
-   - a decision on the 2022+-only rule (the classic references PPO, GAE, COMA, difference rewards and POMDP are kept because the method builds on them);
-   - author names and affiliations (currently "Anonymous").
-
-## Research state at the pause (for context)
-- B4 MAPPO: 22.37 ± 1.31 s, detection 0.749.
-- **G1: 13.05 ± 0.11 s, detection 0.957** (−9.33 s [−10.52, −7.93], 4/4 seeds; QA PASS).
-- G2: no gain (w_I = 0.5: −0.09 s [−0.63, 0.45], 3/4; w_I = 1.0: +0.32 s, 0/4).
-- **Open user decision:** does G3 build on G1 (recommended) or on G2?
-- Modal spend so far: about $8.3 of $25.
+## What remains
+1. **G3 Communication Credit** results on the private-reports variant (not run; needs budget).
+2. **Test-split evaluation** of the final method (G1-T), done once, at the end; all current numbers are on the validation split.
+3. **Gradient-variance measurement** (the mechanism behind G1 is still a hypothesis).
+4. G1-T on the hard task; an ablation separating γ = 1 from the time cost.
+5. A final whole-paper read, author names and affiliations, and the target venue's page limit (the paper is at 9 pages).

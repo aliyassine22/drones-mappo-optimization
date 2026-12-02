@@ -65,6 +65,7 @@ METHODS = [
     ("G1 Exp.-detection", "g1", 13.05, 0.11, 0.957, 0.003),
     ("G2 Per-drone .5", "g2", 12.96, 0.18, 0.958, 0.005),
     ("G2 Per-drone 1.0", "g2", 13.37, 0.28, 0.954, 0.003),
+    ("G1-T Time-aligned", "g1", 12.56, 0.23, 0.954, 0.003),
 ]
 
 
@@ -81,7 +82,7 @@ def _style(group):
 def results_bar(out: Path) -> None:
     n = len(METHODS)
     y = np.arange(n)[::-1]  # first method on top
-    fig, axes = plt.subplots(1, 2, figsize=(3.5, 2.85), sharey=True,
+    fig, axes = plt.subplots(1, 2, figsize=(3.5, 3.0), sharey=True,
                              gridspec_kw=dict(wspace=0.08))
     panels = [
         (axes[0], 2, 3, "Capped time (s)\nlower is better", (0, 35), "{:.2f}"),

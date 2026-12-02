@@ -2,7 +2,7 @@
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=0.7\columnwidth]{figures/g1_reward.pdf}
+\includegraphics[width=0.88\columnwidth]{figures/g1_reward.pdf}
 \caption{Sampled vs expected reward in one illustrative mission (schematic, not a recorded run). Top: B4 gets $+1$ only on a lucky detection, which ends the episode. Bottom: G1 gets $q_t$ at every step; the rollout continues, and stopping is carried by the discount $\gamma(1-q_t)$ and the survival $s_t$.}
 \label{fig:g1}
 \end{figure}
@@ -51,7 +51,19 @@ This is a Rao--Blackwellization of the detection coin flip~\cite{casella1996rao}
 
 \emph{Survival-weighted PPO terms.} The identity fixes the return, not the training-state distribution: under real termination $h_t$ is reached with probability $s_t$. We therefore weight each step's policy, value and entropy terms, and the advantage-normalization statistics, by $\hat w_t=s_t/\bar s$, with $\bar s$ the rollout mean; the weights have mean~1, and with all $s_t=1$ the weighting is the identity.
 
-\emph{Step budget.} Since G1 rollouts never stop early, the budget counts each simulated step with weight $s_t$, the expected step count under real termination; G1 thus received more updates than B4 (see the compute-matched check in Section~\ref{sec:results-compute}).
+\emph{Step budget.} Since G1 rollouts never stop early, the budget counts each simulated step with weight $s_t$ (the expected step count under real termination), so G1 received more updates than B4 (Section~\ref{sec:results-compute}).
+
+\subsection{G1-T: Time-Aligned Objective}\label{sec:method:g1t}
+
+The evaluation metric, capped time, is linear in time, whereas G1's return~\eqref{eq:identity} is discounted by $\gamma^{t-1}$ and values a late detection less than an early one, so G1 need not minimize expected capped time. G1-T aligns the objective with the metric: it keeps G1's survival discount, survival-weighted PPO terms and budget, sets $\gamma=1$, and replaces the reward by a per-step time cost $c=0.01$ while the target is unfound ($q_t$ enters only through the discount):
+\begin{equation}
+\begin{split}
+  &\tilde r_t = -c - \kappa_t,\qquad \tilde\gamma_t = 1-q_t,\\
+  &\mathbb{E}\Big[\sum_{t=1}^{T} s_t\,(-c)\Big] = -c\,\mathbb{E}\big[\min(\tau,T)\big],
+\end{split}
+  \label{eq:g1t}
+\end{equation}
+with $\tau$ the first-detection step (for crash-free missions): the expected return is $-c$ times the expected capped number of steps, an exact identity under the belief (checked by a unit test). Since $\gamma$ and the reward change together, any effect is attributable to both jointly.
 
 \subsection{G2: Per-Drone Credit}\label{sec:method:g2}
 
@@ -66,8 +78,8 @@ and $D_{i,t}=0$ if $i\notin S_t$ or on crash steps. Each drone receives
   r_{i,t} = w_T\,\tilde r_t + w_I\,D_{i,t}, \qquad w_T=1,\; w_I\in\{0.5,1\},
   \label{eq:g2reward}
 \end{equation}
-and $w_I=0$ recovers G1. $\sum_i D_{i,t}$ is the belief probability that \emph{exactly one} drone detects, so $\sum_i D_{i,t}\le q_t$: a particle covered by two scans gives each drone $P_d(1-P_d)$ instead of $P_d$, and a scan of an already-searched area gives $D_{i,t}\approx0$. This is a difference reward~\cite{wolpert2001difference,agogino2008difference} whose counterfactual removes drone $i$'s scan; both terms are exact belief expectations, so no extra simulation or learned counterfactual (cf.\ B7) is needed. Unlike G1, G2 with $w_I>0$ changes the optimized objective.
+and $w_I=0$ recovers G1. $\sum_i D_{i,t}$ is the belief probability that \emph{exactly one} drone detects, so $\sum_i D_{i,t}\le q_t$, and a scan of an already-searched area gives $D_{i,t}\approx0$. This is a difference reward~\cite{wolpert2001difference,agogino2008difference} whose counterfactual removes drone $i$'s scan; both terms are exact belief expectations, so no extra simulation or learned counterfactual (cf.\ B7) is needed. Unlike G1, G2 with $w_I>0$ changes the optimized objective.
 
 Per-drone returns cannot be fitted by a shared $V(o^{\mathrm{c}}_t)$, so the critic becomes $V_\phi(o^{\mathrm{c}}_t,i)$: a one-hot drone ID is appended to the flattened output of the convolutional trunk, before the 128-unit layer, with one shared head. GAE~\eqref{eq:gae} runs per drone on $r_{i,t}$, with the shared $\tilde\gamma_t$, end flags and survival weights.
 
-\emph{Implementation safeguards.} Each increment sits behind its own flag; G2 requires G1, which builds on B4. With the new flag off, a short CPU training run reproduces its parents bit for bit (B4 for G1; G1 and B4 for G2), checked by a regression test against weight hashes and training statistics from the parent code. This lets new methods be compared with parent runs from an earlier commit.
+\emph{Implementation safeguards.} Each increment (G1, G1-T, G2) sits behind its own flag on top of its parent. With the new flag off, a short CPU training run reproduces the parent bit for bit (a regression test against weight hashes and training statistics), so new methods can be compared with parent runs from an earlier commit.
