@@ -2,9 +2,9 @@
 
 Three drones search a 42 × 42 m area for a drifting target. Each drone flies or scans; a scan finds the target with probability 0.75 when it is within range. The drones start from a noisy reported position and share scan records over a lossy radio. Each drone keeps a particle-filter belief of where the target can be. The question is how to make standard multi-agent PPO (MAPPO) learn to search well.
 
-**Main finding.** MAPPO plateaus at the level of a greedy heuristic, because its reward (+1 only when a scan happens to detect) is mostly luck. Replacing that reward with the **expected detection probability under the belief** (G1), and then aligning the training objective with the evaluation metric (G1-T), makes the learned policy match or beat strong hand-tuned search policies.
+**Main finding.** At 2 × 10⁶ steps, the learned MAPPO baselines are at the level of a greedy heuristic (B4 is not converged). Their reward (+1 only when a scan happens to detect) is mostly luck; the hypothesised mechanism is that this adds variance (not measured). Replacing that reward with the **expected detection probability under the belief** (G1), and then aligning the training objective with the evaluation metric (G1-T), gives learned policies comparable to or slightly better than the CEM-tuned scripted policies (exploratory comparison).
 
-## Results (validation split, 1000 missions × 5 radio conditions, 4 seeds)
+## Results (validation split, 2×10⁶ joint steps, 1000 missions × 5 radio conditions, 4 seeds)
 Capped time = seconds to first detection, with misses counted as 50 s (lower is better).
 
 | method | standard task | hard task | detection (standard) |
@@ -18,7 +18,7 @@ Capped time = seconds to first detection, with misses counted as 50 s (lower is 
 | G2 Per-Drone Credit (inconclusive, not used) | 12.96–13.37 s | – | 0.954–0.958 |
 | **G1-T Time-Aligned Objective (best)** | **12.56 s** | – | 0.954 |
 
-- G1 − B4: −9.33 s [−10.52, −7.93] (standard) and −10.05 s [−11.00, −9.11] (hard), all 4 seeds agreeing. A compute-matched check and a 5 × 10⁶-step MAPPO run show that this is not an effect of extra training.
+- G1 − B4: −9.33 s [−10.52, −7.93] (standard) and −10.05 s [−10.98, −9.11] (hard), all 4 seeds agreeing. An exploratory compute-matched check and a 5 × 10⁶-step MAPPO run (one seed) suggest the gain is not just extra training.
 - G1-T − G1: −0.48 s [−0.89, −0.07], 4/4.
 - **Model mismatch:** G1 is non-inferior to the best scripted policy when the true detection probability, scan radius, report noise or drift differs from the model.
 - **Communication:** on the standard and hard tasks, silencing the radio barely matters. In the "private reports" variant (each drone has its own report, shareable only by radio) it does: about 1.3–1.6 s of information value. This variant is the test bed for communication credit (G3).
@@ -29,7 +29,7 @@ Full records: `experiments/EXP-*.md`. Code names and their meanings: [docs/NAMES
 - **G1:** reward `q_t − c`, where `q_t` is the probability (product formula, exact particle posterior) that this step's scans detect the target. Discount `γ(1 − q_t)`. Training rollouts do not stop on a lucky detection. PPO losses are weighted by the survival probability.
 - **G1-T:** a per-step time cost with γ = 1, so the expected return equals −c × the expected capped time.
 
-Both keep the objective the same in expectation (a Rao–Blackwellization of the detection coin flip) and remove most of its variance.
+Both keep the objective the same in expectation (a Rao–Blackwellization of the detection coin flip); removing most of its variance is the hypothesised mechanism (not measured).
 
 ## Repository layout
 | path | content |

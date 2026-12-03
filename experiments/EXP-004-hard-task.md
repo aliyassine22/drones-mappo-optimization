@@ -21,7 +21,7 @@ Same as EXP-001/EXP-002:
 ## What would count against the setup
 KL ≥ 0.03, NaNs, entropy below 0.1 before half of training; B4 not beating B1 on capped time is investigated before reporting.
 
-## Results (**QA deferred, D-016**: not yet reviewed)
+## Results (deferred QA, D-016: **PASS WITH NOTES**, see QA below)
 Modal T4, commit 158a0e3 (one commit for all runs and scripted references). Validation split, hard task, sampled actions, seeds 0–3. Wall time 64 min, about $5.72. Tables: `results/exp004/`.
 
 | method | capped time (s) | detection | duplicate rate | coverage |
@@ -35,7 +35,7 @@ Modal T4, commit 158a0e3 (one commit for all runs and scripted references). Vali
 | B2 Greedy / B2r Radio-aware Greedy | 33.59 / 33.76 | 0.509 / 0.500 | | |
 | B3 CEM-tuned Scripted (transit / lookahead / miss-likelihood) | 26.44 / 26.84 / 26.43 | 0.753 / 0.732 / 0.746 | | |
 
-- **G1 − B4: −10.05 s [−10.98, −9.11], 4/4; detection +0.307 [0.285, 0.330], 4/4.** This meets the claim rule (pending QA).
+- **G1 − B4: −10.05 s [−10.98, −9.11], 4/4; detection +0.307 [0.285, 0.330], 4/4.** This meets the claim rule (QA PASS WITH NOTES).
 - B5/B6/B7 − B4: +0.33, +0.40, +0.48 s; every interval includes zero; no claim.
 - **Pre-registered check failed:** B4 does not beat B1 Sweep on capped time (B4 − Sweep = +0.10 s [−1.02, 1.19]), and Sweep detects more often (0.516 vs 0.422, interval excludes zero). Investigation:
   - PPO training is stable: KL about 0.005, clip fraction 0.056–0.067, no entropy collapse.
@@ -52,7 +52,7 @@ Modal T4, commit 158a0e3 (one commit for all runs and scripted references). Vali
 - G1 vs B3 CEM-tuned Scripted on the hard task: **indistinguishable in capped time** (26.33 s vs 26.43–26.84 s; intervals about ±1 s), but G1 detects slightly less than B3 transit: −0.024 [−0.046, −0.001].
 
 ## Interpretation / Decision
-- G1's gain holds on the hard task (−10.05 s [−11.00, −9.11], 4/4; QA-verified). The learned baselines B4–B7 cannot be told apart and do not beat Sweep at 2e6 steps.
+- G1's gain holds on the hard task (−10.05 s [−10.98, −9.11], 4/4; QA-verified). The learned baselines B4–B7 cannot be told apart and do not beat Sweep at 2e6 steps.
 - Communication cannot be shown to matter by the guide's criterion, so the hard task is not a test bed for G3; the private-reports variant (EXP-007) was built for that.
 - Decision: the hard-task baselines are recorded (Phase 4 part 2 done); G1's hard-task result enters the paper with the wording above.
 

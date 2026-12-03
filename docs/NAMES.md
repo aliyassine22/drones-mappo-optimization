@@ -11,7 +11,7 @@
 | B6 | **MAPPO + Entropy Shaping** | MAPPO plus a bonus for reducing the uncertainty of the belief map | baseline |
 | B7 | **MAPPO + COMA Baseline** | MAPPO with a learned per-drone counterfactual ("what if I had acted otherwise") baseline | baseline |
 | G1 | **Expected-Detection Reward** (ours) | Reward = probability the scans find the target (no luck); survival discount; survival-weighted losses | kept (EXP-002) |
-| G1-T | **Time-Aligned Objective** (ours) | G1 with a per-step time cost and no time discount, so training optimises exactly the evaluation metric | **kept, current best** (EXP-008) |
+| G1-T | **Time-Aligned Objective** (ours) | G1 with a per-step time cost and no time discount, so training optimises the evaluation metric (exactly in expectation under the belief) | **kept, current best** (EXP-008) |
 | G2 | **Per-Drone Credit** (ours) | G1 plus each drone's own marginal contribution D_i; critic knows which drone | inconclusive, not stacked (EXP-003) |
 | G3 | **Communication Credit** (planned) | Drones choose send/silent; a message is rewarded by how much it improves the receiver's decision | next, on the private-reports variant |
 | G4 | **Multi-Head Critic** (planned) | Separate value heads for team, individual and communication rewards | only if G3 is kept |

@@ -103,7 +103,7 @@ def main(argv=None) -> int:
     (out / "raw_files_sha256.txt").write_text("# sha256 of every evaluation file read by "
                                              "experiments/exp006_summary.py\n" + "\n".join(hashes) + "\n",
                                              encoding="utf-8")
-    print("\n".join(lines + deg))
+    print("\n".join(lines + deg).encode("ascii", "replace").decode())   # Windows console-safe
     return 0
 
 

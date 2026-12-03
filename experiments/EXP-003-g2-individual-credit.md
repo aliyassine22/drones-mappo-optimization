@@ -87,7 +87,8 @@ G2 runs: Modal T4, commit 5f32837 (training and evaluation), seeds 0–3 for eac
 ## Decision (pre-registered rule)
 - Neither w_I meets the primary claim.
 - w_I = 0.5 is better in mean with 3/4 seeds and no regression in detection or crash, so **G2 is inconclusive** by the rule. w_I = 1.0 points the wrong way (0/4).
-- By the rule, the inconclusive result is reported and **the user is asked before G3 is stacked on it**. Recommendation: **do not stack G2**. G3 builds on G1, since G2 adds complexity (per-drone critic) with no measured benefit. G2 stays recorded as a null result.
+- By the rule, the inconclusive result is reported and **the user is asked before G3 is stacked on it**. Recommendation: **do not stack G2**. G3 builds on G1, since G2 adds complexity (per-drone critic) with no measured benefit. G2 stays recorded as inconclusive.
+- Resolved: the "ask the user" step was settled by D-017 (G2 not stacked; recorded as inconclusive).
 
 ## QA
 Deferred review (D-016): **PASS WITH NOTES**, docs/qa/QA-EXP003-004-005-deferred-2026-11-30.md.

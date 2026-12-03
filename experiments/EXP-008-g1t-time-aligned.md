@@ -28,8 +28,8 @@ Same as EXP-002: setting E, standard task, seeds 0–3, 2e6 survival-weighted jo
 - Primary: capped time G1-T − G1 (two-level bootstrap). **Keep** if the 95% interval is below zero and 4/4 seeds agree. **Drop** if it is above zero. Otherwise **inconclusive**: report, and ask the user.
 - Secondary (descriptive): detection; capped time by target-distance bin (0–4, 4–8, 8–12, ≥ 12 m) and for edge targets; duplicate rate.
 
-## Results (QA pending)
-G1-T runs: Modal T4, commit a44b784 (training and evaluation), seeds 0–3, 252–257 updates, 46.5 min, about $2.50. Parent G1: EXP-002 runs (515a5b0). Scripted: b3bd823. Compared with `--parent-commit 515a5b0 b3bd823` (G1 golden fingerprint unchanged at a44b784). Tables: `results/exp008/`.
+## Results (QA PASS WITH NOTES, see QA below)
+G1-T runs: Modal T4, commit a44b784 (training and evaluation), seeds 0–3, 245–257 updates, 46.5 min, about $2.50. Parent G1: EXP-002 runs (515a5b0). Scripted: b3bd823. Compared with `--parent-commit 515a5b0 b3bd823` (G1 golden fingerprint unchanged at a44b784). Tables: `results/exp008/`.
 
 | method | capped time (s) | detection | duplicate rate | coverage |
 |---|---|---|---|---|
@@ -47,7 +47,7 @@ G1-T runs: Modal T4, commit a44b784 (training and evaluation), seeds 0–3, 252�
 | 4–8 m | 350 | 9.87 | 9.07 | **−0.80 [−1.24, −0.37]** | 0.987 → 0.989 |
 | 8–12 m | 323 | 12.82 | 12.09 | **−0.74 [−1.24, −0.22]** | 0.978 → 0.981 |
 | ≥ 12 m | 171 | 24.50 | 24.77 | +0.27 [−0.66, +1.25] | 0.824 → 0.795 (−0.029 [−0.048, −0.009]) |
-| near edge (< 5 m) | 124 | 22.46 | 22.30 | −0.16 [−0.91, +0.56] | |
+| near edge (< 5 m) | 124 | 22.46 | 22.30 | −0.16 [−0.89, +0.57] | |
 
 ## Interpretation
 - Aligning the training objective with the evaluation metric (no time discount, a per-step time cost) gives a further, consistent gain over G1: about 0.5 s, about 4%, 4/4 seeds.
@@ -55,7 +55,7 @@ G1-T runs: Modal T4, commit a44b784 (training and evaluation), seeds 0–3, 252�
 - The gain is attributed to **γ = 1 and the per-step time cost together**. They changed together, as pre-registered; neither alone is tested. Separating them is a follow-up if needed.
 
 ## Decision
-**Keep G1-T** (the pre-registered primary claim holds). G1-T becomes the new parent for later increments, pending QA. Reference: 12.56 ± 0.23 s, detection 0.954 (validation, sampled, seeds 0–3).
+**Keep G1-T** (the pre-registered primary claim holds). G1-T becomes the new parent for later increments (QA PASS WITH NOTES). Reference: 12.56 ± 0.23 s, detection 0.954 (validation, sampled, seeds 0–3).
 
 ## QA
 **PASS WITH NOTES**, docs/qa/QA-EXP007-EXP008-2026-12-01.md. Notes applied: the far-tail detection interval, the committed bin script, joint attribution. Before G1-T is the parent: g1t final.pt verified against done.json and a G1-T golden fingerprint added (see STATUS).

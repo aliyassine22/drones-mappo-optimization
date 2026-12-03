@@ -12,7 +12,7 @@ Every number comes from `paper/FACTS.md`, which is built only from QA-approved e
 - **B4 at 5×10⁶ steps** (EXP-005, one seed): levels off about 7 s behind G1.
 - **Model mismatch** (EXP-006): G1 non-inferior to the best CEM-tuned scripted policy in all 4 variants; better under 2× drift.
 - **Private-reports variant** (EXP-007): communication matters (scripted radio-off penalty +5.07 s; about 1.3–1.6 s information value); a test bed for G3.
-- Related work: 39 verified references cited, 25 from 2022 or later; Manjanna et al. (2018) credited as the direct prior for the expected-detection reward.
+- Related work: 39 references cited (38 verified; bsrmappo2026 is a GitHub repository whose paper is unverified), 25 from 2022 or later; Manjanna et al. (2018) credited as the direct prior for the expected-detection reward.
 - Figures: system overview, the G1 reward idea, the protocol (SVG sources + PDF), the results bar chart including G2 and G1-T, and B4-vs-G1 learning curves.
 
 ## How it was made

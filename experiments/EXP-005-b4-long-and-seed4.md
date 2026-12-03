@@ -11,7 +11,7 @@
 - **Purpose:** complete 5 seeds for B6/B7 (D-008 left them owed; needed before any G2-vs-B7 claim).
 - **Setup:** identical to EXP-001 (standard task, 2e6, setting E), seed 4, evaluated on validation. The runs come from the launch commit, not b3bd823; the comparison needs the golden-parent check at QA time.
 
-## Results (descriptive; **QA deferred, D-016**: not yet reviewed)
+## Results (descriptive; deferred QA, D-016: **PASS WITH NOTES**, see QA below)
 Modal T4, commit 158a0e3. Validation split, standard task. Part A cost about $0.63, Part B about $0.59.
 
 **Part A: B4 (MAPPO) at 5e6 joint steps, seed 0** (428 updates)

@@ -66,6 +66,6 @@ B and A, as planned. **Addition not in the original plan: E**, only to inform th
 - E against B: 0.02 s faster on 900 and 1.18 s on 901. E's mode actions are close to its sampled ones on both seeds; B's are much worse. E's clip fraction is in the Gate 4 band on average on both seeds; B's is not.
 - E was run on 901 as an addition, so this is input to the user's choice, not a selection under the rule.
 ## Decision
-- Provisional selection under the rule: B. Not final: the user decides between B and E (Gate 4 conflict above).
+- Provisional selection under the rule: B. Not final: the user decides between B and E (Gate 4 conflict above). Superseded by D-001: the user, after the QA, chose setting E.
 ## QA
-- Pending (Gate 4).
+- Pending (Gate 4). Superseded by D-001: after the QA, the user chose setting E (see EXP-001 QA for the Gate 4 verdict).

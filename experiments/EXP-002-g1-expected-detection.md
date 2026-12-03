@@ -94,7 +94,7 @@ G1 runs: Modal T4, commit 515a5b0 (training and evaluation), seeds 0–3, 247–
 5. Limitations: 4 seeds. Different hardware and session for the parent (Colab T4) and G1 (Modal T4), with the same GPU model and the same evaluation code and settings. The parent runs come from an earlier commit, justified by the bit-identity test.
 
 ## Decision
-**Keep G1.** The pre-registered primary claim holds (capped time and detection, sampled, 4/4 seeds, interval far from zero). G1 becomes the parent configuration for G2 (`reward.expected_detection: true`), with reference 13.05 ± 0.11 s and 0.957 detection (validation, sampled, seeds 0–3, at 2e6 survival-weighted joint steps). Owed before the final paper table: the gradient-variance proxy, and the 5e6-step B4 check (now also needed to say whether B4 eventually catches up).
+**Keep G1.** The pre-registered primary claim holds (capped time and detection, sampled, 4/4 seeds, interval far from zero). G1 becomes the parent configuration for G2 (`reward.expected_detection: true`), with reference 13.05 ± 0.11 s and 0.957 detection (validation, sampled, seeds 0–3, at 2e6 survival-weighted joint steps). Owed before the final paper table: the gradient-variance proxy, and the 5e6-step B4 check (now also needed to say whether B4 eventually catches up). Note (2026-12-04): the 5e6-step B4 check was done in EXP-005 (one seed).
 
 ## QA
 Attempt 1 FAIL (docs/qa/QA-G1-2026-11-28.md): the trainer path was under-tested, and the hash list included truncated checkpoints. Attempt 2 **PASS WITH NOTES** (docs/qa/QA-G1-2026-11-28-r2.md). No leakage found; the result was reproduced independently, including under the parent's own evaluation code.

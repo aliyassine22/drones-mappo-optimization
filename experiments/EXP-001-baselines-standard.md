@@ -64,7 +64,7 @@ Seeds 0–3 for every method (D-008). 2,000,000 joint steps per run (144–157 u
 
 No gain claim on either action rule. Detection differences vs B4 also have intervals that include zero.
 
-**Scripted vs B4 (sampled; mission-level bootstrap with B4 averaged over seeds, so B4's seed variance is not included; QA's two-level recomputation widens the intervals without changing any conclusion):** B1 sweep is 5.22 s slower [4.20, 6.28]. B2 greedy is 0.65 s faster [−1.59, 0.31] (not significant) with higher detection (+0.031 [0.007, 0.053]). The three B3 CEM planners are 7.4–8.4 s faster (all intervals exclude zero) with about +0.20 detection.
+**Scripted vs B4 (sampled; mission-level bootstrap with B4 averaged over seeds, so B4's seed variance is not included; QA's two-level recomputation widens the intervals without changing any conclusion):** B1 sweep is 5.22 s slower [4.20, 6.28]. B2 greedy is 0.65 s faster [−1.59, 0.31] (not significant) with higher detection (+0.031 [0.007, 0.053]). The three B3 CEM-tuned scripted policies are 7.4–8.4 s faster (all intervals exclude zero) with about +0.20 detection.
 
 **Secondary (mode actions):** every learned method is worse with mode actions (B4 24.74 ± 2.12 s, B5 24.87, B6 26.19, B7 23.31). B7 is the least affected.
 
@@ -80,7 +80,7 @@ No gain claim on either action rule. Detection differences vs B4 also have inter
 
 ## Interpretation
 1. **No difference was detected between the four learned baselines** at this budget. The 95% intervals vs B4 (sampled) still allow differences of up to about 1.6 s (B5), 2.3 s (B6) and 1.6 s (B7), so this is not evidence that the methods are equal. Neither shaping (B6) nor the COMA-style baseline (B7) shows a measurable gain over vanilla MAPPO, and the centralised critic (B4) shows none over independent critics (B5). Under mode actions each B7 seed is below the B4 seed average (4/4), but the interval includes zero; the seeds are compared with the B4 average, not paired, and B4's best mode seed (21.7 s) beats every B7 seed. It is not a claim.
-2. **On capped time the learned policies are at about greedy level (≈ 22 s) and far behind the CEM planners (≈ 14 s).** On detection they are below every scripted policy, including B1 sweep (+0.062 [0.034, 0.089] for sweep) and B2 greedy (+0.031). That gap is what G1–G6 have to close.
+2. **On capped time the learned policies are at about greedy level (≈ 22 s) and far behind the CEM-tuned scripted policies (≈ 14 s).** On detection they are below every scripted policy, including B1 sweep (+0.062 [0.034, 0.089] for sweep) and B2 greedy (+0.031). That gap is what G1–G6 have to close.
 3. **Exploratory:** turning the radio "off" costs B4 about 0.5 s. That is not evidence that the learned policies ignore communication. The scripted planners, which do use received scans, also lose only −0.3 to +1.0 s under "off" (B3 lookahead +1.0, B3 miss-likelihood −0.3), so on the standard task communication may simply matter little. Whether communication can matter is a hard-task question (guide 7.2) and is owed before G3/G5 are judged.
 4. **Sampled actions beat mode actions by 1–3 s** for every learned method. Spreading the drones out apparently still relies on action randomness. This is a hypothesis, not tested here.
 5. **Limitations:** 4 seeds (D-008). B6's coefficient and B7's design are untuned (stated before running). Joint gradient clipping (D-007). **B4 is still improving at the 2e6-step budget** (learning curves above), so B4's number is "B4 at 2e6 joint steps", not converged performance. A method that learns faster could look better at this budget without a better final policy. The 5e6-step check (guide 7.1) is owed. B4 has the largest seed SD (1.31 s); with a 4/4 rule against the B4 average, expect inconclusive G-increment results to be common.
@@ -89,6 +89,7 @@ No gain claim on either action rule. Detection differences vs B4 also have inter
 - **B4 (vanilla MAPPO, setting E) is the parent configuration for Phase 5.** Reference number for "better": 22.37 ± 1.31 s capped time, 0.749 detection (sampled, validation, seeds 0–3). G1 uses the same budget, setting and evaluation. **Every G1 comparison is stated as "at 2e6 joint steps"**, because B4 is not converged there. G1's seed count must be decided before G1 runs (OQ in docs/OPEN_QUESTIONS.md). B4 has 5 finished seeds, so G1 can be compared on 0–3 or on 0–4.
 - B5–B7 are kept as recorded baselines with null results vs B4. None replaces B4.
 - Still owed before the paper's baseline table is final, without blocking G1: hard-task baselines (Phase 4 part 2), the 5e6-step B4 check, and B6/B7 seed 4 if 5 seeds are wanted (D-008).
+- Note (2026-12-04): the G1 seeds were settled by D-010 (seeds 0–3). The hard task was done in EXP-004; the 5e6-step B4 check and B6/B7 seed 4 were done in EXP-005.
 
 ## Deviations
 All made before any EXP-001 run started.

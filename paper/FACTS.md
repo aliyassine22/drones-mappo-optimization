@@ -3,7 +3,7 @@
 Every agent working on the paper must follow these rules:
 1. **Every number in the paper comes from this file**, or from the files it cites: `experiments/EXP-00*.md`, `results/exp00*/`, `docs/DECISIONS.md`. Do not round differently and do not invent numbers.
 2. **Do not claim more than the experiment records claim.** Keep the caveats: validation split only (the test splits are unused), 4 seeds, 2e6-step budget, B4 not converged, exploratory analyses labelled as such.
-3. **G2 is running.** Write its results section with `\pending{...}` placeholders (macro defined in main.tex). Do not guess G2 numbers.
+3. **G2 is finished: inconclusive** (EXP-003, D-017; not stacked). Use the numbers in the G2 section below.
 4. **No author names, emails or affiliations.** Use "Anonymous authors".
 5. **Cite with the keys in `paper/refs.bib`.** If a key you need is missing, add a TODO comment `% CITE-NEEDED: <description>` and use `\cite{TODO}`. Do not fabricate bibliography entries.
 
@@ -20,7 +20,7 @@ Every agent working on the paper must follow these rules:
 - MAPPO (shared CNN actor; centralised CNN critic on the critic state), PPO clip 0.2, γ = 0.995, λ = 0.95, 5 epochs, 4 minibatches, lr 1e-3 with linear decay, entropy coefficient 0.01 → 0.001, max grad-norm 10 (joint), 256 missions per rollout. This is "setting E", chosen in EXP-000 (D-001), and every method uses the same setting.
 - Budget: 2e6 joint (mission) steps per run. For G1 the budget counts survival-weighted steps (D-012).
 - Seeds 0–3 for every method (D-008, D-010). B4 and B5 also have a seed 4 (supplementary).
-- Compute: Colab T4 (EXP-001 baselines); Modal T4 (G1, G2). Same code path; G1 was also verified under the parent's evaluation code.
+- Compute: Colab T4 (EXP-001 baselines); Modal T4 (G1, G2, EXP-004 to EXP-008). Same code path; G1 was also verified under the parent's evaluation code.
 
 ## Methods
 - B1 sector sweep; B2 greedy and radio-aware greedy; B3 (transit, lookahead, miss-likelihood): scripted references.
@@ -32,7 +32,7 @@ Every agent working on the paper must follow these rules:
   - training rollouts do not stop on a real detection;
   - PPO terms weighted by the survival probability `s_t = Π_{k<t}(1 − q_k)`, normalised to mean 1 (D-011);
   - same objective in expectation (the Rao-Blackwellization argument, guide §8 "Why it is unbiased").
-- **G2 (ours, running):**
+- **G2 (ours; finished, inconclusive):**
   - `D_i = q_t − q_t^{−i}` (q without drone i's scan);
   - per-drone reward `r_i = w_T r̃_t + w_I D_i`, w_T = 1, w_I ∈ {0.5, 1.0};
   - critic V(s, i) with a one-hot drone ID (D-015);
@@ -60,7 +60,7 @@ Every agent working on the paper must follow these rules:
 - No difference vs B4 is detected for B5–B7. The intervals allow differences up to about 1.6 s (B5), 2.3 s (B6) and 1.6 s (B7).
 - B4 is not converged at 2e6: its training capped time is still falling, with a slope of −2.3 to −3.5 s per 100 updates (results/exp001/learning_curves.md).
 - Mode actions are 1–3 s worse than sampled for every learned baseline.
-- Radio off costs B4 about 0.5 s; the scripted planners change by −0.3 to +1.0 s (exploratory).
+- Radio off costs B4 about 0.5 s; the scripted policies change by −0.3 to +1.0 s (exploratory).
 - PPO diagnostics: KL 0.0052–0.0064, clip fraction 0.064–0.083, no entropy collapse.
 
 ## Results: G1 (EXP-002, validation, sampled, seeds 0–3)
@@ -85,7 +85,7 @@ Every agent working on the paper must follow these rules:
 - No gain claim. The duplicate-scan rate rose with w_I, opposite to the hypothesis; crash 0 for all.
 - Learning speed (training rollouts): reaches B1's detection after 21–25 updates (w_I = 0.5) and 23–27 (w_I = 1.0) vs 25–29 for G1. Training capped time at update 25: 18.4–19.7 s vs 20.3–21.5 s. Final training levels are similar.
 - 251–259 updates; PPO diagnostics: KL 0.0042–0.0047, clip fraction 0.051–0.059, no gate failures.
-- Interpretation: G1's expected-detection reward already discourages redundant scans (a redundant scan adds little to q_t), so little blind-credit inefficiency is left on the standard task. Decision (D-017): G2 is not stacked; it stays recorded as a null result. Next increments are prioritised by evidence (hard task first; communication credit only if the radio matters there). Treat this as a finding, not a failure.
+- Interpretation: G1's expected-detection reward already discourages redundant scans (a redundant scan adds little to q_t), so little blind-credit inefficiency is left on the standard task. Decision (D-017): G2 is not stacked; it stays recorded as inconclusive (recorded, not stacked). Next increments are prioritised by evidence (hard task first; communication credit only if the radio matters there). Treat this as a finding, not a failure.
 
 ## Prior work pointers
 docs/notes/literature-review-2022-2026.md (domain and per-gap related work), docs/PRIOR_RESULTS.md (older repository).
@@ -110,7 +110,7 @@ docs/notes/literature-review-2022-2026.md (domain and per-gap related work), doc
 | B1 Sweep | 36.27 | 0.516 |
 | B2 Greedy / B2r | 33.59 / 33.76 | 0.509 / 0.500 |
 | B3 CEM-tuned (transit / lookahead / miss-lik.) | 26.44 / 26.84 / 26.43 | 0.753 / 0.732 / 0.746 |
-- G1 − B4 = **−10.05 s [−11.00, −9.11], 4/4**; detection +0.307 [0.285, 0.330], 4/4. The claim holds.
+- G1 − B4 = **−10.05 s [−10.98, −9.11], 4/4**; detection +0.307 [0.285, 0.330], 4/4. The claim holds.
 - B5–B7 vs B4: no difference detected.
 - B4 does not beat Sweep: B4 − Sweep = +0.10 s [−1.02, 1.19]; Sweep detects more (0.516 vs 0.422). B4 is not broken (same code). "Undertrained and noise-limited" is a **hypothesis**: 101–103 updates at 2e6 on the hard task, the curve still falling, critic EV 0.18–0.21.
 - G1 vs B3 CEM-tuned: **indistinguishable in capped time** (intervals about ±1 s); G1's detection is slightly below B3 transit (−0.024 [−0.046, −0.001]).
@@ -124,7 +124,7 @@ docs/notes/literature-review-2022-2026.md (domain and per-gap related work), doc
 - G1-T = G1 with the training objective aligned to the metric: a per-step time cost c = 0.01 while the target is unfound, **γ = 1**, the same survival discount (1 − q_t), survival-weighted losses and budget. The expected return = −c × expected capped steps (an exact identity, tested).
 - Standard task, validation, sampled, seeds 0–3: **G1-T 12.56 ± 0.23 s, detection 0.954 ± 0.003** vs G1 13.05 ± 0.11 / 0.957.
 - **G1-T − G1 = −0.48 s [−0.89, −0.07], 4/4 → gain claim.** Detection −0.003 [−0.010, 0.004] (no change). Mode actions: −0.59 s [−1.02, −0.15], 4/4.
-- Duplicate rate 0.028; coverage 21.1. 252–257 updates.
+- Duplicate rate 0.028; coverage 21.1. 245–257 updates.
 - By target distance from the report (mission-level, descriptive): 0–4 m −0.06 [−0.52, +0.41]; **4–8 m −0.80 [−1.24, −0.37]; 8–12 m −0.74 [−1.24, −0.22]**; ≥ 12 m +0.27 [−0.66, +1.25], with far-target detection **−0.029 [−0.048, −0.009]** (a possible cost).
 - The pre-registered mechanism (helping far targets) is **not supported**; the gain is mid-range. Attribute the gain to **γ = 1 and the time cost together** (neither tested alone).
 - The motivation (pre-registered): G1 lost most time on targets ≥ 12 m from the report (24.5 s, detection 0.824) and near edges (22.5 s); misses cost 2.14 of its 13.05 s.

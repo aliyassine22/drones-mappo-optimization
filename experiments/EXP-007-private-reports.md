@@ -32,7 +32,7 @@ On the standard and hard tasks every drone gets the same public report, so the r
 - Global-belief calibration failing under the variant (test in `tests/test_private_reports.py`).
 - A scripted policy reading another drone's undelivered report (leakage tests).
 
-## Results (QA pending)
+## Results (QA PASS WITH NOTES, see QA below)
 Full gate: Modal CPU, commit 1746619 (merge of the private-reports branch 03dd543 with the mismatch variants; standard/hard and both golden fingerprints unchanged). Validation split, all 1000 missions × 5 radios, scripted policies. Output of `python -m experiments.exp007_gate --scripted runs/exp007/scripted` (copied to `results/exp007/gate.txt`):
 
 | policy | reliable | off | off − reliable [95% CI] |
@@ -62,7 +62,7 @@ Local smoke, **not a result** (first 20 validation missions, uncommitted working
 - **The gate passes as pre-registered** (+5.07 s [+4.08, +6.06] for B3 lookahead). The private variant is a valid test bed for communication methods.
 - **Caveat (QA):** +5.07 s is the **radio-off penalty of these adapted scripted policies, not "the value of communication"**. The B3 policies split the area into sectors around each drone's (held) report. With the radio off, each drone uses a different centre, so the sectors overlap or leave gaps.
   - With sectors fixed at the box centre (scratch diagnostic, 400 missions), the penalty is +1.26 [−0.00, +2.53] s (lookahead) and +1.59 [+0.18, +3.08] s (transit).
-  - So about a third of the effect, roughly 1.3–1.6 s, is the information value of the extra reports; the rest is a coordination artefact of report-anchored sectors.
+  - So about a quarter to a third (25–35%) of the effect, roughly 1.3–1.6 s, is the information value of the extra reports; the rest is a coordination artefact of report-anchored sectors.
 - A learned policy could avoid the sector artefact. The real test of communication credit (G3) is whether learned policies gain from messages beyond that.
 
 ## Decision

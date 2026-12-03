@@ -59,4 +59,4 @@ Attempt 1 FAIL (docs/qa/QA-EXP006-2026-12-01.md): the true-world side was under-
 - 4 new tests in tests/test_mismatch.py; 7/7 mutants caught (`experiments/exp006_mutants.py`, covering the reviewer's six surviving types plus one more);
 - the wording above;
 - the generated summary, table and hashes.
-Re-review pending.
+Attempt 2 PASS WITH NOTES (see above).
