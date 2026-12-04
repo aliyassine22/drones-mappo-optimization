@@ -55,6 +55,9 @@ app = modal.App("drone-marl-runs", image=image)
 volume = modal.Volume.from_name("drone-marl-runs", create_if_missing=True)
 
 CORES, GIB = 4.0, 8
+# At most this many GPU containers at once per function (the workspace has a 10-GPU limit; an
+# 8-run batch on 2026-12-04 triggered a usage email). Larger batches queue: same cost, longer wall time.
+MAX_GPUS = 4
 PRICE_PER_S = 0.000164 + CORES * 0.0000131 + GIB * 0.00000222   # T4, docs/COMPUTE.md
 
 
@@ -66,7 +69,7 @@ def _commit_loop(stop: threading.Event) -> None:
             print("volume commit failed (will retry):", e, flush=True)
 
 
-@app.function(gpu="T4", cpu=CORES, memory=GIB * 1024, timeout=4 * 3600,
+@app.function(gpu="T4", cpu=CORES, memory=GIB * 1024, max_containers=MAX_GPUS, timeout=4 * 3600,
               volumes={"/vol": volume}, retries=modal.Retries(max_retries=2, initial_delay=10.0))
 def run_one(exp: str, method: str, seed: int, stop_after: int, do_eval: bool,
             budget: int = 0) -> dict:
@@ -111,7 +114,7 @@ def run_one(exp: str, method: str, seed: int, stop_after: int, do_eval: bool,
             "evals": sorted(p.name for p in d.glob("eval_validation_*.json"))}
 
 
-@app.function(gpu="T4", cpu=CORES, memory=GIB * 1024, timeout=3600, volumes={"/vol": volume})
+@app.function(gpu="T4", cpu=CORES, memory=GIB * 1024, max_containers=MAX_GPUS, timeout=3600, volumes={"/vol": volume})
 def eval_snapshot(exp: str, method: str, seed: int, snapshot: str, out_exp: str) -> dict:
     """Validation evaluation (sampled) of a training snapshot, in a separate copy of the run
     directory so the final evaluation files are never overwritten. Exploratory analysis."""
@@ -150,7 +153,7 @@ def scripted(exp: str, difficulty: str) -> dict:
     return {"scripted": difficulty, "rc": rc, "files": sorted(p.name for p in out.glob("*.npz"))}
 
 
-@app.function(gpu="T4", cpu=CORES, memory=GIB * 1024, timeout=3600, volumes={"/vol": volume})
+@app.function(gpu="T4", cpu=CORES, memory=GIB * 1024, max_containers=MAX_GPUS, timeout=3600, volumes={"/vol": volume})
 def eval_variant(src: str, method: str, seed: int, variant: str, out_exp: str) -> dict:
     """EXP-006: evaluate a finished run's final checkpoint in another environment variant
     (model mismatch), in a separate copy of the run directory."""
