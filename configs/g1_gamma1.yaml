@@ -1,0 +1,6 @@
+# EXP-010 ablation arm A ("no time discount only"): G1 Expected-Detection Reward with gamma = 1.
+# Differs from g1_expected_detection.yaml only in gamma; no per-step time cost reward.
+method: mappo
+gamma: 1.0
+flags:
+  reward.expected_detection: true

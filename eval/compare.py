@@ -48,7 +48,8 @@ ALLOWED_CONFIG_DIFFERENCES = ("method", "seed", "device", "flags")
 CONFIG_METHOD = {"b4": "mappo", "b5": "ippo", "b6": "shaping", "b7": "coma", "g1": "mappo",
                  "g2_wi05": "mappo", "g2_wi10": "mappo",
                  "b4_hard": "mappo", "b5_hard": "ippo", "b6_hard": "shaping", "b7_hard": "coma",
-                 "g1_hard": "mappo", "g1t": "mappo"}
+                 "g1_hard": "mappo", "g1t": "mappo", "g1t_hard": "mappo", "g1_gamma1": "mappo",
+                 "g1t_gamma0995": "mappo"}
 # Research flags that must be on for each label (all other flags off). QA G1 r2: a label cannot
 # silently hold a run with other flags.
 LABEL_FLAGS = {"b4": (), "b5": (), "b6": (), "b7": (), "g1": ("reward.expected_detection",),
@@ -56,9 +57,15 @@ LABEL_FLAGS = {"b4": (), "b5": (), "b6": (), "b7": (), "g1": ("reward.expected_d
                "g2_wi10": ("reward.expected_detection", "credit.individual"),
                "b4_hard": (), "b5_hard": (), "b6_hard": (), "b7_hard": (),
                "g1_hard": ("reward.expected_detection",),
-               "g1t": ("reward.expected_detection", "reward.time_aligned")}
+               "g1t": ("reward.expected_detection", "reward.time_aligned"),
+               "g1t_hard": ("reward.expected_detection", "reward.time_aligned"),
+               "g1_gamma1": ("reward.expected_detection",),
+               "g1t_gamma0995": ("reward.expected_detection", "reward.time_aligned")}
 LABEL_SETTINGS = {"g2_wi05": {"credit_w_individual": 0.5}, "g2_wi10": {"credit_w_individual": 1.0},
-                  "g1t": {"gamma": 1.0, "time_cost": 0.01}}
+                  "g1t": {"gamma": 1.0, "time_cost": 0.01},
+                  "g1t_hard": {"gamma": 1.0, "time_cost": 0.01},
+                  "g1_gamma1": {"gamma": 1.0},
+                  "g1t_gamma0995": {"gamma": 0.995, "time_cost": 0.01}}
 # Config fields added after EXP-001; a config.json without one predates it and used this default.
 LATER_FIELDS = {"credit_w_team": 1.0, "credit_w_individual": 1.0, "time_cost": 0.01}
 # Parent commits accepted by --parent-commit, each with the golden fingerprint proving that the
@@ -67,6 +74,8 @@ GOLDEN_PARENTS = {
     "b3bd823b34054321ca622371f9248bc6cd37bf5a": "tests/data/b4_cpu_fingerprint_b3bd823.json",
     "515a5b06ab52eed91adf3a842e845ab3da8a724d": "tests/data/g1_cpu_fingerprint_4c17303.json",
     "a44b78477733227dabf334a6a388b4ec011e91a8": "tests/data/g1t_cpu_fingerprint_a44b784.json",
+    # EXP-004 hard-task G1 runs and hard scripted references (EXP-009 parent).
+    "158a0e3152b414a08d4c37067ffd494e3e223548": "tests/data/g1_hard_cpu_fingerprint_158a0e3.json",
 }
 KL_MAX, CLIP_BAND, ENTROPY_FLOOR = 0.03, (0.05, 0.3), 0.1
 

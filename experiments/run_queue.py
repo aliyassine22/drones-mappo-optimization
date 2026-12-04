@@ -26,7 +26,10 @@ CONFIGS = {"b4": "configs/b4_mappo.yaml", "b5": "configs/b5_ippo.yaml",
            "b4_hard": "configs/b4_mappo_hard.yaml", "b5_hard": "configs/b5_ippo_hard.yaml",
            "b6_hard": "configs/b6_shaping_hard.yaml", "b7_hard": "configs/b7_coma_hard.yaml",
            "g1_hard": "configs/g1_expected_detection_hard.yaml",
-           "g1t": "configs/g1t_time_aligned.yaml"}
+           "g1t": "configs/g1t_time_aligned.yaml",
+           "g1t_hard": "configs/g1t_time_aligned_hard.yaml",           # EXP-009
+           "g1_gamma1": "configs/g1_gamma1.yaml",                      # EXP-010 arm A
+           "g1t_gamma0995": "configs/g1t_gamma0995.yaml"}              # EXP-010 arm B
 ACTIONS = ("sampled", "mode")
 REPO = Path(__file__).resolve().parents[1]
 

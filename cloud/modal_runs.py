@@ -87,9 +87,8 @@ def run_one(exp: str, method: str, seed: int, stop_after: int, do_eval: bool,
         if stop_after:
             # Pilot: train only, stop after a few updates (not part of any result).
             out = root / method / f"seed{seed}"
-            cfg = {"g1": "configs/g1_expected_detection.yaml", "b4": "configs/b4_mappo.yaml",
-                   "g2_wi05": "configs/g2_individual_wi05.yaml",
-                   "g2_wi10": "configs/g2_individual_wi10.yaml"}[method]
+            from experiments.run_queue import CONFIGS
+            cfg = CONFIGS[method]
             cmd = ["python", "-u", "-m", "algos.train", "--config", cfg, "--seed", str(seed),
                    "--out", str(out), "--device", "cuda", "--stop-after-updates", str(stop_after)]
             print("$", " ".join(cmd), flush=True)
