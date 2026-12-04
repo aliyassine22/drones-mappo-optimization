@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drone Search Talk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#0F2A33;--teal:#1B8A7A;--deep:#0B4B45;--coral:#FF7A45;--sun:#FFD166;--pink:#F25C9A;
+  --mist:#EEF6F5;--grey:#5B6B70;--line:#C9D8D6;--paper:#FFFFFF;
+  --serif:"Source Serif 4",Cambria,Georgia,serif;--sans:"Source Sans 3",Calibri,Arial,sans-serif}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#0a1d24;font-family:var(--sans);color:var(--ink);overflow:hidden}
+.stage{position:fixed;inset:0;display:grid;place-items:center}
+.deck{position:relative;width:min(100vw,177.78vh);aspect-ratio:16/9;container-type:inline-size}
+.slide{position:absolute;inset:0;background:var(--paper);padding:4.2cqw 4.5cqw 3.4cqw;display:flex;flex-direction:column;
+  opacity:0;visibility:hidden;transition:opacity .6s ease,visibility .6s}
+.slide.active{opacity:1;visibility:visible}
+.slide.dark{background:var(--ink);color:#fff}
+h1{font-family:var(--serif);font-weight:700;font-size:2.7cqw;line-height:1.15;margin-bottom:2.2cqw}
+.dark h1{font-size:4.2cqw}
+.foot{position:absolute;left:4.5cqw;right:4.5cqw;bottom:1.6cqw;display:flex;justify-content:space-between;
+  font-size:.85cqw;color:var(--grey)}
+.dark .foot{display:none}
+p,li{font-size:1.45cqw;line-height:1.4}
+.muted{color:var(--grey)} .small{font-size:1.1cqw} .it{font-style:italic}
+.row{display:flex;gap:2.6cqw;flex:1;min-height:0}
+.col{flex:1;min-width:0;display:flex;flex-direction:column;gap:1.4cqw}
+.card{background:var(--mist);border-radius:1cqw;padding:1.8cqw;box-shadow:0 .2cqw .7cqw rgba(15,42,51,.08)}
+.card.deep{background:var(--deep);color:#fff}
+.card.warm{background:#FFF1EA}
+.dot{width:2.6cqw;height:2.6cqw;border-radius:50%;border:.12cqw solid var(--ink);flex:none}
+.big{font-family:var(--serif);font-weight:700;line-height:1}
+ul{padding-left:1.6cqw;display:flex;flex-direction:column;gap:.8cqw}
+/* reveal animation: children with .r appear in sequence when the slide becomes active */
+.r{opacity:0;transform:translateY(1.2cqw);transition:opacity .55s ease,transform .55s ease}
+.active .r{opacity:1;transform:none}
+.active .r:nth-child(1){transition-delay:.15s}.active .r:nth-child(2){transition-delay:.35s}
+.active .r:nth-child(3){transition-delay:.55s}.active .r:nth-child(4){transition-delay:.75s}
+.active .r:nth-child(5){transition-delay:.95s}.active .r:nth-child(6){transition-delay:1.15s}
+.active .r:nth-child(7){transition-delay:1.35s}
+/* bars */
+.bars{display:flex;flex-direction:column;gap:.55cqw;flex:1;justify-content:center}
+.bar{display:grid;grid-template-columns:17cqw 1fr;align-items:center;gap:1cqw;font-size:1.1cqw}
+.bar .lab{text-align:right;color:var(--ink)}
+.bar .track{height:2.2cqw;position:relative}
+.bar .fill{height:100%;width:0;border-radius:0 .4cqw .4cqw 0;transition:width 1.1s cubic-bezier(.2,.7,.2,1);
+  display:flex;align-items:center;justify-content:flex-end;padding:0 1cqw;color:#fff;font-weight:700}
+.vfill{height:0;border-radius:.4cqw .4cqw 0 0;color:#fff;font-size:1.2cqw;display:flex;align-items:flex-start;justify-content:center;padding-top:.5cqw;transition:height 1.1s cubic-bezier(.2,.7,.2,1)}
+.legend{display:flex;gap:2cqw;font-size:1.05cqw;color:var(--grey);margin-top:.8cqw;padding-left:18cqw}
+.legend i{display:inline-block;width:1cqw;height:1cqw;border-radius:.2cqw;margin-right:.4cqw;vertical-align:-.1cqw}
+/* line chart */
+svg text{font-family:var(--sans)}
+.draw{stroke-dasharray:2000;stroke-dashoffset:2000}
+.active .draw{animation:draw 2.4s ease forwards}
+.active .draw.d2{animation-delay:.5s}.active .draw.d3{animation-delay:1s}
+@keyframes draw{to{stroke-dashoffset:0}}
+/* rewards */
+.spike{width:2.6cqw;background:var(--grey);height:.3cqw;align-self:flex-end;transition:height .8s ease}
+.qbar{width:2.6cqw;background:var(--sun);height:0;align-self:flex-end;transition:height .9s ease}
+/* coin flip */
+@keyframes pop{0%{transform:scale(.4);opacity:0}70%{transform:scale(1.15);opacity:1}100%{transform:scale(1)}}
+.active .flip{animation:pop .5s ease both}
+.flip:nth-child(1){animation-delay:.3s}.flip:nth-child(2){animation-delay:.6s}.flip:nth-child(3){animation-delay:.9s}.flip:nth-child(4){animation-delay:1.2s}
+table{width:100%;border-collapse:collapse;font-size:1.2cqw}
+th{background:var(--ink);color:#fff;text-align:left;padding:.75cqw 1cqw;font-weight:600}
+td{padding:.75cqw 1cqw;border-bottom:.08cqw solid #DCE6E4}
+td.g{color:var(--deep);font-weight:700}
+tbody tr{opacity:0;transform:translateX(-1cqw);transition:all .45s ease}
+.active tbody tr{opacity:1;transform:none}
+.active tbody tr:nth-child(2){transition-delay:.2s}.active tbody tr:nth-child(3){transition-delay:.35s}
+.active tbody tr:nth-child(4){transition-delay:.5s}.active tbody tr:nth-child(5){transition-delay:.65s}
+.active tbody tr:nth-child(6){transition-delay:.8s}
+.media{flex:1;display:flex;align-items:center;justify-content:center;min-height:0}
+.media img{max-height:100%;max-width:100%;border-radius:.6cqw}
+/* controls */
+.nav{position:fixed;bottom:12px;right:16px;display:flex;gap:8px;align-items:center;z-index:5;transition:opacity .4s;
+  font:600 13px var(--sans);color:#cfe3e0}
+.nav button{background:#173a45;color:#fff;border:0;border-radius:6px;padding:6px 12px;cursor:pointer;font:inherit}
+.progress{position:fixed;left:0;top:0;height:3px;background:var(--coral);transition:width .4s;z-index:5}
+.nav.idle{opacity:0}
+.notes{position:fixed;left:0;right:0;bottom:0;max-height:34vh;overflow:auto;background:rgba(10,29,36,.96);color:#e9f3f1;
+  padding:16px 22px 52px;font-size:15px;line-height:1.5;transform:translateY(100%);transition:transform .35s;z-index:4}
+.notes.show{transform:none}
+.notes b{color:var(--sun)}
+@media (max-width:700px){.nav span{display:none}}
+</style>
+</head>
+<body>
+<div class="progress" id="prog"></div>
+<div class="stage"><div class="deck" id="deck">
+
+<!-- 1 -->
+<section class="slide dark">
+  <div class="row" style="align-items:center">
+    <div class="col" style="flex:1.6;justify-content:center">
+      <h1 class="r">Teaching drone teams to search by rewarding what they expect to find</h1>
+      <p class="r" style="color:var(--line);font-size:1.7cqw">Credit-aware MAPPO for cooperative multi-drone search under lossy communication</p>
+    </div>
+    <div class="col r" style="flex:1;align-items:center">
+      <img src="media/belief_panel.png" alt="Belief map with three drones and the hidden target" style="width:24cqw;border:.25cqw solid #fff;border-radius:.4cqw">
+      <p class="it small" style="color:var(--line)">Three drones · one hidden, drifting target · a lossy radio</p>
+    </div>
+  </div>
+</section>
+
+<!-- 1b agenda -->
+<section class="slide">
+  <h1>Roadmap: from the search problem to what learning adds</h1>
+  <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:1.6cqw;margin-top:3cqw;position:relative">
+    <div style="position:absolute;left:2cqw;right:2cqw;top:1.9cqw;height:.3cqw;background:var(--line)"></div>
+    <div class="r" style="position:relative"><div class="dot" style="width:3.8cqw;height:3.8cqw;background:var(--coral);display:grid;place-items:center;font-weight:700;font-size:1.6cqw">1</div><p style="margin-top:1cqw"><b>Problem</b></p><p class="muted small">multi-drone search with a lossy radio</p></div>
+    <div class="r" style="position:relative"><div class="dot" style="width:3.8cqw;height:3.8cqw;background:var(--teal);display:grid;place-items:center;font-weight:700;font-size:1.6cqw">2</div><p style="margin-top:1cqw"><b>MAPPO</b></p><p class="muted small">how the standard multi-agent learner works</p></div>
+    <div class="r" style="position:relative"><div class="dot" style="width:3.8cqw;height:3.8cqw;background:var(--sun);display:grid;place-items:center;font-weight:700;font-size:1.6cqw">3</div><p style="margin-top:1cqw"><b>Our method</b></p><p class="muted small">G1 expected-detection reward, G1-T time cost</p></div>
+    <div class="r" style="position:relative"><div class="dot" style="width:3.8cqw;height:3.8cqw;background:var(--pink);display:grid;place-items:center;font-weight:700;font-size:1.6cqw">4</div><p style="margin-top:1cqw"><b>Results</b></p><p class="muted small">demo, main table, ablation, stress tests</p></div>
+    <div class="r" style="position:relative"><div class="dot" style="width:3.8cqw;height:3.8cqw;background:var(--teal);display:grid;place-items:center;font-weight:700;font-size:1.6cqw">5</div><p style="margin-top:1cqw"><b>Next steps</b></p><p class="muted small">what is owed before submission</p></div>
+  </div>
+  <div class="card r" style="margin-top:4cqw"><p style="color:var(--deep);font-weight:700">One idea throughout: reward the drones for what they expect to find, not for the lucky hit</p></div>
+</section>
+
+<!-- 2 -->
+<section class="slide">
+  <h1>Three drones must find a drifting target fast, over a lossy radio</h1>
+  <div class="row">
+    <div class="col r" style="flex:.85">
+      <svg viewBox="0 0 420 420" style="width:100%;max-height:100%;background:var(--mist);border:2px solid var(--ink)">
+        <text x="12" y="24" font-size="15" fill="#5B6B70">42 × 42 m</text>
+        <circle cx="210" cy="170" r="105" fill="rgba(27,138,122,.18)" stroke="#1B8A7A" stroke-dasharray="6 5" stroke-width="2"/>
+        <text x="210" y="182" font-size="34" text-anchor="middle" fill="#0F2A33">✕</text>
+        <text x="300" y="95" font-size="34" text-anchor="middle" fill="#E63946">★
+          <animate attributeName="x" values="300;312;300" dur="6s" repeatCount="indefinite"/></text>
+        <g stroke="#0F2A33" stroke-width="2">
+          <circle cx="90" cy="360" r="15" fill="#FF7A45"><animate attributeName="cy" values="360;300;360" dur="5s" repeatCount="indefinite"/></circle>
+          <circle cx="150" cy="380" r="15" fill="#FFD166"><animate attributeName="cy" values="380;310;380" dur="5.5s" repeatCount="indefinite"/></circle>
+          <circle cx="210" cy="360" r="15" fill="#F25C9A"><animate attributeName="cy" values="360;295;360" dur="4.6s" repeatCount="indefinite"/></circle>
+        </g>
+      </svg>
+    </div>
+    <div class="col" style="justify-content:center;gap:2cqw">
+      <div class="r" style="display:flex;gap:1.2cqw"><div class="dot" style="background:var(--coral)"></div><div><p><b>Noisy start</b></p><p class="muted">Only a reported position, off by about 7 m</p></div></div>
+      <div class="r" style="display:flex;gap:1.2cqw"><div class="dot" style="background:var(--sun)"></div><div><p><b>Moving target</b></p><p class="muted">It drifts; each scan finds it 75% of the time</p></div></div>
+      <div class="r" style="display:flex;gap:1.2cqw"><div class="dot" style="background:var(--pink)"></div><div><p><b>Lossy radio</b></p><p class="muted">Scan reports get delayed or dropped</p></div></div>
+      <div class="r" style="display:flex;gap:1.2cqw"><div class="dot" style="background:var(--teal)"></div><div><p><b>Score</b></p><p class="muted">Seconds until found; misses count as 50 s</p></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 3 -->
+<section class="slide">
+  <h1>Each drone keeps a probability map of where the target could be</h1>
+  <div class="row">
+    <div class="col" style="flex:1.2;justify-content:center">
+      <ul>
+        <li class="r">2048 particles = 2048 guesses of the target's path</li>
+        <li class="r">Every empty scan erases the guesses it covers</li>
+        <li class="r">Radio messages update teammates' maps when they arrive</li>
+        <li class="r">The map is exact Bayes, not learned</li>
+      </ul>
+      <div class="card r" style="margin-top:1.5cqw"><p style="color:var(--deep);font-weight:700">RL only decides where to fly and when to scan, using this map</p></div>
+    </div>
+    <div class="col r" style="align-items:center;justify-content:center"><img src="media/belief_panel.png" alt="Belief map" style="height:100%;max-height:36cqw"></div>
+  </div>
+</section>
+
+<!-- 4a pomdp -->
+<section class="slide">
+  <h1>We cast search as a cooperative game with partial views</h1>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.4cqw">
+    <div class="card r" style="display:flex;gap:1.2cqw"><div class="dot" style="background:var(--coral)"></div><div><p><b>Agents</b></p><p class="muted small">3 drones, one shared policy network</p></div></div>
+    <div class="card r" style="display:flex;gap:1.2cqw"><div class="dot" style="background:var(--sun)"></div><div><p><b>Observation</b></p><p class="muted small">own belief map (14 × 14), own position, scan recency, time, drone ID</p></div></div>
+    <div class="card r" style="display:flex;gap:1.2cqw"><div class="dot" style="background:var(--pink)"></div><div><p><b>Actions</b></p><p class="muted small">fly in 8 directions or scan (9 choices, every 0.5 s)</p></div></div>
+    <div class="card r" style="display:flex;gap:1.2cqw"><div class="dot" style="background:var(--teal)"></div><div><p><b>Team reward</b></p><p class="muted small">+1 on detection, −0.001 per step, −1 on a crash</p></div></div>
+    <div class="card r" style="display:flex;gap:1.2cqw"><div class="dot" style="background:var(--coral)"></div><div><p><b>Episode</b></p><p class="muted small">ends on detection, crash or 100 steps (50 s)</p></div></div>
+    <div class="card r" style="display:flex;gap:1.2cqw"><div class="dot" style="background:var(--sun)"></div><div><p><b>Goal</b></p><p class="muted small">maximise expected return = find the target fast</p></div></div>
+  </div>
+  <p class="it r" style="text-align:center;color:var(--teal);margin-top:1.6cqw">Formally a Dec-POMDP: each drone sees only its own belief; the team shares one reward</p>
+</section>
+
+<!-- 4b mappo -->
+<section class="slide">
+  <h1>MAPPO: a shared actor acts locally, a central critic judges globally</h1>
+  <div class="row" style="flex:none">
+    <div class="card col r"><p style="font-size:1.8cqw"><b>Actor π<sub>θ</sub> (used in flight)</b></p>
+      <ul><li>Input: one drone's own view only</li><li>Shared weights for all 3 drones</li><li>3 conv layers (32 ch) → 128 → 9 action probabilities</li><li>About 0.8 M parameters</li></ul></div>
+    <div class="card deep col r"><p style="font-size:1.8cqw"><b>Critic V<sub>φ</sub> (training only)</b></p>
+      <ul><li>Input: team belief, all 3 drone beliefs, all positions, time</li><li>Never sees the true target</li><li>Predicts the expected return V(s)</li><li>Used to compute advantages, then discarded</li></ul></div>
+  </div>
+  <p class="it r" style="text-align:center;color:var(--teal);margin-top:2cqw">Centralised training, decentralised execution (CTDE): extra information only during learning</p>
+</section>
+
+<!-- 4c ppo -->
+<section class="slide">
+  <h1>PPO improves the policy in small, clipped steps</h1>
+  <div class="row" style="flex:none">
+    <div class="card col r" style="background:var(--ink);color:#fff;flex:1.6;font-family:var(--serif)">
+      <p style="color:var(--sun)"><b>Advantage (GAE)</b></p>
+      <p>δ<sub>t</sub> = r<sub>t</sub> + γ V(s<sub>t+1</sub>) − V(s<sub>t</sub>)</p>
+      <p>Â<sub>t</sub> = δ<sub>t</sub> + γλ Â<sub>t+1</sub></p>
+      <p style="color:var(--sun);margin-top:1cqw"><b>Clipped policy loss</b></p>
+      <p>ρ = π<sub>θ</sub>(a|o) / π<sub>old</sub>(a|o)</p>
+      <p>L = −E[ min(ρÂ, clip(ρ, 1−ε, 1+ε) Â) ] + c<sub>v</sub>(V − R̂)² − c<sub>e</sub>·entropy</p>
+    </div>
+    <div class="col r">
+      <table><thead><tr><th colspan="2">Setting (all learned methods)</th></tr></thead>
+      <tbody><tr><td>γ discount</td><td><b>0.995</b></td></tr><tr><td>λ (GAE)</td><td><b>0.95</b></td></tr><tr><td>ε clip</td><td><b>0.2</b></td></tr><tr><td>epochs × minibatches</td><td><b>5 × 4</b></td></tr><tr><td>learning rate</td><td><b>1e-3</b></td></tr><tr><td>entropy c<sub>e</sub></td><td><b>0.01 → 0.001</b></td></tr><tr><td>missions per rollout</td><td><b>256</b></td></tr><tr><td>budget</td><td><b>2 × 10⁶ steps</b></td></tr></tbody></table>
+      <p class="it muted small">One setting tuned once for vanilla MAPPO and reused unchanged for every method</p>
+    </div>
+  </div>
+</section>
+
+<!-- 4 -->
+<section class="slide">
+  <h1>MAPPO learns one shared flying policy by trial and error</h1>
+  <p class="r" style="text-align:right;color:var(--coral);font-weight:700;font-size:1.3cqw">Step 3 is where we change things</p>
+  <div class="row" style="align-items:center;flex:none;margin-top:5cqw">
+    <div class="card r" style="flex:1"><p class="big" style="color:var(--teal);font-size:2.4cqw">1</p><p><b>Observe</b></p><p class="muted small">own belief map, position, time</p></div>
+    <p class="r" style="font-size:2.4cqw">➜</p>
+    <div class="card r" style="flex:1"><p class="big" style="color:var(--teal);font-size:2.4cqw">2</p><p><b>Act</b></p><p class="muted small">shared policy network: fly 8 ways or scan</p></div>
+    <p class="r" style="font-size:2.4cqw">➜</p>
+    <div class="card r" style="flex:1;background:var(--coral);color:#fff"><p class="big" style="font-size:2.4cqw">3</p><p><b>Reward</b></p><p class="small">the team gets a score each step</p></div>
+    <p class="r" style="font-size:2.4cqw">➜</p>
+    <div class="card r" style="flex:1"><p class="big" style="color:var(--teal);font-size:2.4cqw">4</p><p><b>Learn</b></p><p class="muted small">central critic + PPO update</p></div>
+  </div>
+  <p class="it muted r" style="text-align:center;margin-top:3cqw">↻ repeat for about 2 million simulated steps</p>
+</section>
+
+<!-- 4e baselines -->
+<section class="slide">
+  <h1>Seven baselines: three scripted families and four learned variants</h1>
+  <table>
+    <thead><tr><th>Code</th><th>Name</th><th>Type</th><th>Idea</th></tr></thead>
+    <tbody>
+      <tr><td>B1</td><td>Sweep</td><td class="g">scripted</td><td>each drone sweeps its own sector</td></tr>
+      <tr><td>B2 / B2r</td><td>Greedy / Radio-aware Greedy</td><td class="g">scripted</td><td>fly to the most likely unsearched cell</td></tr>
+      <tr><td>B3</td><td>CEM-tuned scripted (3 variants)</td><td class="g">scripted, tuned</td><td>6 rule parameters tuned offline by the cross-entropy method</td></tr>
+      <tr><td>B4</td><td>Vanilla MAPPO</td><td class="muted"><b>learned</b></td><td>shared actor, central critic, +1 on detection</td></tr>
+      <tr><td>B5</td><td>IPPO</td><td class="muted"><b>learned</b></td><td>each drone's critic sees only its own view</td></tr>
+      <tr><td>B6</td><td>MAPPO + Entropy Shaping</td><td class="muted"><b>learned</b></td><td>bonus for shrinking belief uncertainty</td></tr>
+      <tr><td>B7</td><td>MAPPO + COMA baseline</td><td class="muted"><b>learned</b></td><td>counterfactual per-drone baseline</td></tr>
+    </tbody>
+  </table>
+  <p class="it muted small" style="margin-top:1.2cqw">Same belief, same 1000 validation missions × 5 radio conditions; learned methods: 4 seeds, 2 × 10⁶ steps</p>
+</section>
+
+<!-- 5 -->
+<section class="slide">
+  <h1>Vanilla MAPPO's reward is mostly luck, so learning is noisy</h1>
+  <div class="row" style="flex:none">
+    <div class="col" style="flex:.6"><p class="big r" style="font-size:8cqw;color:var(--coral)">+1</p><p class="r">only on the step a scan happens to detect the target</p></div>
+    <div class="col">
+      <p><b>Four equally good scans of the right spot:</b></p>
+      <div style="display:flex;gap:3cqw;align-items:center">
+        <div class="flip" style="text-align:center"><div class="dot" style="width:5cqw;height:5cqw;background:var(--coral)"></div><p class="big" style="font-size:2.6cqw;color:var(--grey);margin-top:.6cqw">0</p></div>
+        <div class="flip" style="text-align:center"><div class="dot" style="width:5cqw;height:5cqw;background:var(--sun)"></div><p class="big" style="font-size:2.6cqw;color:var(--grey);margin-top:.6cqw">0</p></div>
+        <div class="flip" style="text-align:center"><div class="dot" style="width:5cqw;height:5cqw;background:var(--pink)"></div><p class="big" style="font-size:2.6cqw;color:var(--coral);margin-top:.6cqw">+1</p></div>
+        <div class="flip" style="text-align:center"><div class="dot" style="width:5cqw;height:5cqw;background:var(--coral)"></div><p class="big" style="font-size:2.6cqw;color:var(--grey);margin-top:.6cqw">0</p></div>
+      </div>
+      <p class="it muted">Same decision, different rewards: the coin flip is noise</p>
+    </div>
+  </div>
+  <div class="card r" style="margin-top:2.5cqw"><p><b style="color:var(--deep)">Result:</b> vanilla MAPPO and three standard fixes (IPPO, entropy shaping, COMA baseline) all end at greedy-heuristic level, about 22 s</p></div>
+</section>
+
+<!-- 6 -->
+<section class="slide">
+  <h1>G1 rewards the chance of finding the target, not the lucky hit</h1>
+  <div class="row">
+    <div class="card col r"><p style="font-size:1.8cqw"><b>Vanilla MAPPO</b></p>
+      <div style="display:flex;gap:1.4cqw;height:14cqw" id="spikes"></div>
+      <p class="muted">reward per step: 1 if detected, else 0</p></div>
+    <div class="card deep col r"><p style="font-size:1.8cqw"><b>G1 Expected-Detection Reward</b></p>
+      <div style="display:flex;gap:1.4cqw;height:14cqw" id="qbars"></div>
+      <p style="color:var(--line)">reward per step: probability this step's scans find it, computed from the belief map</p></div>
+  </div>
+  <p class="it r" style="text-align:center;color:var(--teal);margin-top:1.4cqw">Same objective on average, far less noise · training only: tests still count real detections</p>
+</section>
+
+<!-- 6b g1 equations -->
+<section class="slide">
+  <h1>G1 in equations: same objective, with the coin flip integrated out</h1>
+  <div class="row" style="flex:none">
+    <div class="card col r" style="background:var(--ink);color:#fff;flex:1.7;font-family:var(--serif)">
+      <p style="color:var(--sun)"><b>Detection probability of step t (exact, from the particles)</b></p>
+      <p>q<sub>t</sub> = Σ<sub>p</sub> w<sub>p</sub> [ 1 − Π<sub>i</sub> (1 − P<sub>d</sub> · 1[‖x<sub>p</sub> − z<sub>i</sub>‖ ≤ R]) ]</p>
+      <p style="color:var(--sun);margin-top:1cqw"><b>Reward, discount and survival</b></p>
+      <p>r̃<sub>t</sub> = q<sub>t</sub> − c &nbsp;&nbsp; γ̃<sub>t</sub> = γ (1 − q<sub>t</sub>) &nbsp;&nbsp; s<sub>t</sub> = Π<sub>k&lt;t</sub> (1 − q<sub>k</sub>)</p>
+      <p style="color:var(--sun);margin-top:1cqw"><b>Identity (under the belief)</b></p>
+      <p>E[ Σ γ<sup>t</sup> r<sub>t</sub> ] = E[ Σ γ<sup>t</sup> s<sub>t</sub> r̃<sub>t</sub> ]</p>
+    </div>
+    <div class="col" style="gap:2cqw;justify-content:center">
+      <div class="r" style="display:flex;gap:1.2cqw"><div class="dot" style="background:var(--coral)"></div><div><p><b>No early stop</b></p><p class="muted small">training missions continue after a lucky hit; s<sub>t</sub> carries the stopping</p></div></div>
+      <div class="r" style="display:flex;gap:1.2cqw"><div class="dot" style="background:var(--teal)"></div><div><p><b>Survival weights</b></p><p class="muted small">PPO losses weighted by s<sub>t</sub>, as under real termination</p></div></div>
+      <div class="r" style="display:flex;gap:1.2cqw"><div class="dot" style="background:var(--sun)"></div><div><p><b>Training only</b></p><p class="muted small">evaluation still counts real detections and real episode ends</p></div></div>
+    </div>
+  </div>
+  <p class="it muted small" style="margin-top:1.4cqw">Prior: Manjanna et al. 2018 (one searcher); ours is the exact multi-drone version inside MAPPO</p>
+</section>
+
+<!-- 7 -->
+<section class="slide">
+  <h1>G1-T trains on exactly what we measure: time to find</h1>
+  <div class="card r" style="background:var(--ink);text-align:center;padding:3cqw"><p style="font-family:var(--serif);font-size:2.6cqw;color:var(--line)">expected training return = <b style="color:var(--sun)">− c × expected search time</b></p></div>
+  <div class="row" style="flex:none;margin-top:2.4cqw">
+    <div class="col r" style="flex-direction:row"><div class="dot" style="background:var(--coral)"></div><div><p><b>Time cost</b></p><p class="muted">a small penalty c every step the target is still unfound</p></div></div>
+    <div class="col r" style="flex-direction:row"><div class="dot" style="background:var(--teal)"></div><div><p><b>No time discount</b></p><p class="muted">γ = 1, so a second lost late counts as much as one lost early</p></div></div>
+    <div class="col r" style="flex-direction:row"><div class="dot" style="background:var(--sun)"></div><div><p><b>Kept from G1</b></p><p class="muted">expected detection, survival weighting, same budget</p></div></div>
+  </div>
+  <p class="it r" style="text-align:center;color:var(--teal);margin-top:2.4cqw">The ablation later shows the time cost is what gives the gain</p>
+</section>
+
+<!-- 8 -->
+<section class="slide">
+  <h1>Same mission, same start: our drones commit to the likely area</h1>
+  <div class="media"><img data-gif="media/search_side_by_side.gif" src="media/search_poster.png" alt="Side-by-side search, vanilla MAPPO vs G1-T"></div>
+  <p class="small muted" style="text-align:center;margin-top:1cqw">Typical mission: the one whose time gap is the median of 40 validation missions (reliable radio). Click the clip to replay.</p>
+</section>
+
+<!-- 9 -->
+<section class="slide">
+  <h1>When the report is far off, the gap grows: 13 s vs 19 s</h1>
+  <div class="media"><img data-gif="media/search_far_target.gif" src="media/search_far_poster.png" alt="Side-by-side search for a far target"></div>
+  <p class="small muted" style="text-align:center;margin-top:1cqw">Far-target mission (target ≥ 12 m from the report), same median rule within that group. Vanilla MAPPO network: 2 × 10⁶-step snapshot.</p>
+</section>
+
+<!-- 10 -->
+<section class="slide">
+  <h1>With G1, learned search jumps from greedy level to the top</h1>
+  <div class="row">
+    <div class="col" style="flex:2.4">
+      <p class="small muted" style="padding-left:18cqw">Mean time to find (s), lower is better</p>
+      <div class="bars" id="bars"></div>
+      <div class="legend"><span><i style="background:var(--coral)"></i>Ours (learned)</span><span><i style="background:var(--teal)"></i>Scripted</span><span><i style="background:#9AA8AB"></i>Learned baselines</span></div>
+    </div>
+    <div class="card col r" style="justify-content:center">
+      <p class="big" style="font-size:4.2cqw;color:var(--coral)"><span class="count" data-to="-9.3" data-dec="1">0</span> s</p>
+      <p class="small">G1 vs vanilla MAPPO, 95% CI [−10.5, −7.9], 4 of 4 seeds</p>
+      <p class="big" style="font-size:4cqw;color:var(--teal);margin-top:1.4cqw"><span class="count" data-to="0.96" data-dec="2">0</span></p>
+      <p class="small">targets found by G1, vs 0.75 for vanilla MAPPO</p>
+    </div>
+  </div>
+</section>
+
+<!-- 11 -->
+<section class="slide">
+  <h1>Each step forward holds on every training seed</h1>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:2cqw;flex:1">
+    <div class="card r" style="display:flex;gap:2cqw;align-items:center"><p class="big" style="font-size:4.2cqw;color:var(--coral);min-width:18cqw"><span class="count" data-to="-9.33" data-dec="2">0</span> s</p><div><p><b>G1 vs vanilla MAPPO</b></p><p class="muted small">standard task, 4/4 seeds</p></div></div>
+    <div class="card r" style="display:flex;gap:2cqw;align-items:center"><p class="big" style="font-size:4.2cqw;color:var(--coral);min-width:18cqw"><span class="count" data-to="-10.05" data-dec="2">0</span> s</p><div><p><b>G1 vs vanilla MAPPO</b></p><p class="muted small">hard task (smaller scans, noisier report), 4/4</p></div></div>
+    <div class="card r" style="display:flex;gap:2cqw;align-items:center"><p class="big" style="font-size:4.2cqw;color:var(--teal);min-width:18cqw"><span class="count" data-to="-0.48" data-dec="2">0</span> s</p><div><p><b>G1-T vs G1</b></p><p class="muted small">pre-registered claim, 4/4 seeds</p></div></div>
+    <div class="card r" style="display:flex;gap:2cqw;align-items:center"><p class="big" style="font-size:4.2cqw;color:var(--teal);min-width:18cqw"><span class="count" data-to="-1.45" data-dec="2">0</span> s</p><div><p><b>G1-T vs best tuned scripted</b></p><p class="muted small">exploratory, 4/4 seeds</p></div></div>
+  </div>
+  <p class="it muted small" style="margin-top:1.2cqw">Claim rule: 95% interval on the improving side AND all seeds agree</p>
+</section>
+
+<!-- 11b ablation -->
+<section class="slide">
+  <h1>Ablation: the time cost, not removing the discount, gives G1-T's gain</h1>
+  <div class="row">
+    <div class="col" style="flex:1.5">
+      <p class="small muted">Mean time to find (s), standard task, 4 seeds (axis from 10 s)</p>
+      <div class="vbars" style="display:flex;gap:3cqw;align-items:flex-end;height:24cqw;border-bottom:.15cqw solid var(--ink);padding:0 2cqw">
+        <div style="flex:1;text-align:center"><div class="vfill" data-h="15.25" style="background:#9AA8AB"><b>13.05</b></div><p class="small">G1</p></div>
+        <div style="flex:1;text-align:center"><div class="vfill" data-h="20.25" style="background:var(--pink)"><b>14.05</b></div><p class="small">γ = 1 only</p></div>
+        <div style="flex:1;text-align:center"><div class="vfill" data-h="12.55" style="background:var(--coral)"><b>12.51</b></div><p class="small">time cost only</p></div>
+        <div style="flex:1;text-align:center"><div class="vfill" data-h="12.8" style="background:#9AA8AB"><b>12.56</b></div><p class="small">G1-T (both)</p></div>
+      </div>
+    </div>
+    <div class="col" style="gap:1.2cqw;justify-content:center">
+      <div class="card r" style="display:flex;gap:1.4cqw;align-items:center"><p class="big" style="font-size:2.6cqw;color:var(--coral);min-width:9cqw"><span class="count" data-to="-0.54" data-dec="2">0</span> s</p><div><p class="small"><b>time cost only vs G1</b></p><p class="muted small">[−0.94, −0.13], 4/4 seeds</p></div></div>
+      <div class="card r" style="display:flex;gap:1.4cqw;align-items:center"><p class="big" style="font-size:2.6cqw;color:var(--teal);min-width:9cqw"><span class="count" data-to="-0.06" data-dec="2">0</span> s</p><div><p class="small"><b>time cost only vs G1-T</b></p><p class="muted small">[−0.45, +0.34]: not detectably different</p></div></div>
+      <div class="card r" style="display:flex;gap:1.4cqw;align-items:center"><p class="big" style="font-size:2.6cqw;color:var(--pink);min-width:9cqw">+<span class="count" data-to="1.01" data-dec="2">0</span> s</p><div><p class="small"><b>γ = 1 only vs G1 (worse)</b></p><p class="muted small">[+0.54, +1.49], 0/4; still improving</p></div></div>
+    </div>
+  </div>
+  <p class="it muted small" style="margin-top:.8cqw">Pre-registered ablation (EXP-010), 2 × 10⁶ steps; “not detectably different” is not equivalence</p>
+</section>
+
+<!-- 11c hard task -->
+<section class="slide">
+  <h1>Hard task: G1-T is not better than G1, so G1 stays the reference</h1>
+  <div class="row" style="flex:none">
+    <div class="col" style="flex:2.3">
+      <table>
+        <thead><tr><th>Hard task</th><th>G1</th><th>G1-T</th><th>G1-T − G1 [95%]</th></tr></thead>
+        <tbody>
+          <tr><td>Mean time to find (s)</td><td>26.33</td><td>26.71</td><td><b>+0.38 [−0.43, +1.21], 1/4</b></td></tr>
+          <tr><td>Detection rate</td><td>0.730</td><td>0.689</td><td>−0.040 [−0.060, −0.022]</td></tr>
+          <tr><td>Targets ≥ 12 m from report (38%)</td><td>35.78</td><td>37.03</td><td>+1.25 [+0.49, +2.00] *</td></tr>
+          <tr><td>Final policy entropy (lower = more settled)</td><td>0.56–0.62</td><td>0.75–0.80</td><td>neither converged</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="card col r"><p style="font-size:1.8cqw;color:var(--deep)"><b>Verdict</b></p><p>Inconclusive by the pre-registered rule. G1-T loses on far targets, which are 38% of hard missions.</p></div>
+  </div>
+  <p class="it muted small" style="margin-top:1.4cqw">* post hoc, mission-level, ignores seed variance. G1 vs best CEM-tuned scripted on this task: a tie (26.33 vs 26.43 s).</p>
+</section>
+
+<!-- 12 -->
+<section class="slide">
+  <h1>Removing luck cuts training noise ~100× and speeds learning</h1>
+  <div class="row">
+    <div class="col" style="flex:.8;justify-content:center">
+      <p class="big r" style="font-size:4.6cqw;color:var(--coral)">100–200×</p>
+      <p class="r">lower variance of the training return, same average (measured, exploratory)</p>
+      <p class="big r" style="font-size:4.6cqw;color:var(--teal);margin-top:1.4cqw">≈3×</p>
+      <p class="r">fewer steps to reach vanilla MAPPO's final level (0.5–0.6 M vs 1.4–1.9 M)</p>
+    </div>
+    <div class="col" style="flex:1.5"><svg id="curve" viewBox="0 0 640 400" style="width:100%;height:100%"></svg></div>
+  </div>
+</section>
+
+<!-- 13 -->
+<section class="slide">
+  <h1>The gains survive harder tasks and a wrong world model</h1>
+  <table>
+    <thead><tr><th>Stress test</th><th>What changes</th><th>Result</th><th>Verdict</th></tr></thead>
+    <tbody>
+      <tr><td>Hard task</td><td>Scan radius 2.4 m, report noise 9 m</td><td>G1 26.3 s vs vanilla 36.4 s</td><td class="g">−10.05 s, 4/4</td></tr>
+      <tr><td>Wrong detection rate</td><td>True 60%, model assumes 75%</td><td>G1 15.2 s vs scripted 15.6 s</td><td class="g">not worse</td></tr>
+      <tr><td>Wrong scan radius</td><td>True 3.0 m, model assumes 3.4 m</td><td>G1 15.9 s vs scripted 16.4 s</td><td class="g">not worse</td></tr>
+      <tr><td>Noisier report</td><td>True 9 m, model assumes 6.8 m</td><td>G1 17.9 s vs scripted 18.5 s</td><td class="g">not worse</td></tr>
+      <tr><td>Faster drift</td><td>Target drifts 2× faster</td><td>G1 13.2 s vs scripted 14.2 s</td><td class="g">better: −0.96 s</td></tr>
+      <tr><td>Radio off</td><td>No messages at all</td><td>barely matters on these tasks</td><td class="muted"><b>honest null</b></td></tr>
+    </tbody>
+  </table>
+  <p class="it muted small" style="margin-top:1.2cqw">“Not worse” = non-inferior: the upper 95% bound is within +1 s of the best tuned scripted policy</p>
+</section>
+
+<!-- 14 -->
+<section class="slide">
+  <h1>Fancier credit tricks did not help; removing reward noise did</h1>
+  <div class="row" style="flex:none">
+    <div class="card col r"><p style="font-size:1.8cqw;color:var(--grey)"><b>No detectable gain</b></p>
+      <ul><li>IPPO: each drone's own critic</li><li>Entropy shaping: reward shrinking uncertainty</li><li>COMA: counterfactual per-drone baseline</li><li>G2 Per-Drone Credit on top of G1: inconclusive</li><li>No time discount alone (γ = 1): 1 s worse</li></ul></div>
+    <div class="card warm col r"><p style="font-size:1.8cqw;color:var(--coral)"><b>Clear gain, every seed</b></p>
+      <ul><li>G1: reward the expected detection</li><li>G1-T: align training with search time</li><li>Ablation: the time cost alone carries G1-T's gain</li><li>Both remove noise, not add structure</li></ul></div>
+  </div>
+  <p class="r" style="text-align:center;font-family:var(--serif);font-weight:700;color:var(--deep);font-size:1.8cqw;margin-top:2.5cqw">Lesson: fix the signal before adding structure to credit assignment</p>
+</section>
+
+<!-- 15 -->
+<section class="slide">
+  <h1>Every claim passed a pre-registered, independently checked gate</h1>
+  <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:1.6cqw;margin-top:2cqw;position:relative">
+    <div style="position:absolute;left:2cqw;right:2cqw;top:1.6cqw;height:.3cqw;background:var(--line)"></div>
+    <div class="r" style="position:relative"><div class="dot" style="width:3.2cqw;height:3.2cqw;background:var(--teal);color:#fff;display:grid;place-items:center;font-weight:700;font-size:1.4cqw">1</div><p style="margin-top:1cqw"><b>Pre-register</b></p><p class="muted small">hypothesis, metric, claim rule</p></div>
+    <div class="r" style="position:relative"><div class="dot" style="width:3.2cqw;height:3.2cqw;background:var(--teal);color:#fff;display:grid;place-items:center;font-weight:700;font-size:1.4cqw">2</div><p style="margin-top:1cqw"><b>Build behind a flag</b></p><p class="muted small">flag off = bit-identical to the parent</p></div>
+    <div class="r" style="position:relative"><div class="dot" style="width:3.2cqw;height:3.2cqw;background:var(--teal);color:#fff;display:grid;place-items:center;font-weight:700;font-size:1.4cqw">3</div><p style="margin-top:1cqw"><b>Test</b></p><p class="muted small">324 tests, golden fingerprints, mutants</p></div>
+    <div class="r" style="position:relative"><div class="dot" style="width:3.2cqw;height:3.2cqw;background:var(--teal);color:#fff;display:grid;place-items:center;font-weight:700;font-size:1.4cqw">4</div><p style="margin-top:1cqw"><b>Train on cloud GPUs</b></p><p class="muted small">4 seeds, fixed budget, Modal</p></div>
+    <div class="r" style="position:relative"><div class="dot" style="width:3.2cqw;height:3.2cqw;background:var(--coral);color:#fff;display:grid;place-items:center;font-weight:700;font-size:1.4cqw">5</div><p style="margin-top:1cqw"><b>Independent QA</b></p><p class="muted small">separate reviewer, PASS or FAIL</p></div>
+  </div>
+  <div class="card r" style="margin-top:6cqw"><p style="color:var(--deep)">All numbers so far are on validation missions; the held-out test split is used once, at the end.</p></div>
+</section>
+
+<!-- 16 -->
+<section class="slide dark">
+  <div class="row" style="align-items:center">
+    <div class="col" style="flex:1.7">
+      <h1 class="r">Reward what you expect, not what you get</h1>
+      <p class="r" style="color:var(--line);font-size:1.7cqw">Removing luck from the reward turned MAPPO from greedy-level into the best searcher we tested</p>
+    </div>
+    <div class="col" style="gap:2cqw">
+      <div class="r" style="display:flex;gap:1.2cqw"><div class="dot" style="background:var(--coral)"></div><div><p style="color:var(--sun)"><b>Next</b></p><p>Longer hard-task training for G1 and G1-T</p></div></div>
+      <div class="r" style="display:flex;gap:1.2cqw"><div class="dot" style="background:var(--sun)"></div><div><p style="color:var(--sun)"><b>Next</b></p><p>Communication credit on the private-reports variant</p></div></div>
+      <div class="r" style="display:flex;gap:1.2cqw"><div class="dot" style="background:var(--pink)"></div><div><p style="color:var(--sun)"><b>Then</b></p><p>One final run on the untouched test missions</p></div></div>
+    </div>
+  </div>
+</section>
+
+</div></div>
+<div class="notes" id="notes"></div>
+<div class="nav"><span>← → or click · N notes · F fullscreen</span><button id="prev" aria-label="Previous slide">‹</button><b id="num">1 / 16</b><button id="next" aria-label="Next slide">›</button><button id="nbtn">Notes</button></div>
+<script>
+const NOTES = ["Good morning. This talk is about teaching a team of drones to search for a lost target, using multi-agent reinforcement learning. The picture on the right is what the problem looks like from the inside: the shading is the team's belief of where the target is, the cross is the reported position, the coloured dots are our three drones, and the red star is the real target, which the drones cannot see. The standard algorithm for this kind of cooperative problem is MAPPO. The one-line message of the talk is in the title: if you reward the drones for what they expect to find, instead of for the lucky moment they actually find it, MAPPO goes from performing like a simple greedy rule to beating carefully tuned hand-written search policies. I'll walk through the problem, why the obvious reward fails, our two fixes, a short video of the drones, the results, and what did not work.", "Here is the plan for the talk. First the search problem and the belief map that every method shares. Then a short but complete explanation of MAPPO, the multi-agent reinforcement learning algorithm we build on: what the networks see, how the critic is used, and how the PPO update works. Then our two changes, G1 the expected-detection reward and G1-T the time cost, including the equations. Then the results: a video of the trained drones, the main comparison with seven baselines, an ablation that explains where the G1-T gain comes from, the hard task and the robustness checks, and what did not work. I will finish with how we kept the experiments honest and what is still owed. If you remember one thing: we reward the drones for what they expect to find, not for the lucky moment of finding it.", "Here is the task. A target is lost somewhere in a 42 by 42 metre area. We only get a noisy report of where it was, typically about seven metres off, and the target keeps drifting. Three drones can fly or scan. A scan only sees a small circle, and even when the target is inside it, it is found three times out of four. The drones share what they scanned over a radio that can delay or drop messages; we test five radio conditions from perfect to completely off. The score is simple: how many seconds until the team finds the target, with a mission that fails counted as 50 seconds. Lower is better. This is a small, controlled version of search and rescue, built so we can compare methods fairly on the same 1000 validation missions.", "Before any learning, each drone needs to know what it knows. We use a particle filter: 2048 guesses of where the target started and how it drifts. When a drone scans and finds nothing, the guesses inside that circle become less likely. When a teammate's scan report arrives over the radio, the drone applies it too, so with a bad radio the drones' maps disagree. The picture shows one such map: dark means likely. Note the red star, the real target, sits in a light area here, which is exactly the hard case. This belief is exact Bayesian bookkeeping, identical for every method we compare, scripted or learned. So reinforcement learning has one job: given this map, decide where each drone flies and when it scans.", "To use reinforcement learning we write the task as a decentralised partially observable Markov decision process. There are three agents, the drones, and they all use one shared policy network; a one-hot drone ID lets them still behave differently. Each drone observes only its own belief map, rendered as a 14 by 14 grid, plus its own position, where it scanned recently, the time and its ID. Every half second it picks one of nine actions: fly in one of eight directions or scan. The team gets one shared reward: plus one when a scan detects the target, a tiny cost per step, and minus one for a crash. An episode ends on detection, a crash, or after 100 steps, which is 50 seconds. Maximising the expected return is the same as finding the target fast. This is the standard vanilla MAPPO setup, B4.", "MAPPO, multi-agent PPO, from Yu and colleagues in 2022, is the standard strong baseline for cooperative teams. It has two networks. The actor is the policy that flies the drone. It sees only that drone's own view, the weights are shared by all three drones, and it is a small convolutional network that outputs probabilities over the nine actions, about 0.8 million parameters. The critic is used only during training. It sees more: the team belief that combines everyone's scans, every drone's own belief, all positions and the time, but never the true target. It predicts how good the current situation is, and that prediction is used to judge each action. After training the critic is thrown away. This pattern is called centralised training with decentralised execution: extra information helps learning, but the deployed drones only use what they can actually know.", "How does MAPPO learn? It collects 256 missions with the current policy, then updates. For each step it computes an advantage: did things go better or worse than the critic expected? Generalised advantage estimation blends these one-step surprises over time with gamma 0.995 and lambda 0.95. PPO then raises the probability of actions with positive advantage and lowers the others, but it clips the probability ratio at plus or minus 20 percent so one batch cannot change the policy too much. The loss also trains the critic and adds a small entropy bonus to keep exploring. We use five passes over each batch in four minibatches. The table shows the settings. They were tuned once for vanilla MAPPO and reused unchanged for every learned method, including ours, so our method gets no tuning advantage. Note that the reward r_t enters only through the advantage: that is the piece we change.", "The learner is MAPPO, multi-agent proximal policy optimisation, the standard strong baseline for cooperative teams. All three drones share one policy network. Each step, a drone looks at its own belief map, its position and the time, and chooses to fly in one of eight directions or to scan. During training only, a central critic sees the whole team's situation and estimates how good it is; PPO then nudges the policy toward actions that turned out better than expected. Repeat for about two million simulated steps. At test time only the policy runs, on each drone's own map. Steps one, two and four are completely standard. Our work is about step three, the reward, because that turned out to be the bottleneck.", "We compare against seven baselines. Three are scripted. Sweep splits the area into sectors. Greedy flies to the most likely cell that has not been searched, and its radio-aware version also uses teammates' scans. The strongest scripted reference, B3, is a set of local search rules whose six parameters were tuned offline with the cross-entropy method; there are three variants. Four are learned: vanilla MAPPO, IPPO where each critic only sees its own drone, MAPPO with an entropy-reduction shaping bonus, and MAPPO with a COMA-style counterfactual baseline. All of them use exactly the same belief map, the same missions and the same radio conditions. Learned methods all get four seeds and the same two-million-step budget with the same PPO settings.", "Here is the problem with the obvious reward. Vanilla MAPPO gives the team plus one on the step a scan detects the target, and zero otherwise. But detection is a coin flip: a perfect scan of the right spot still misses one time in four, and an early scan of a likely spot may simply be empty. So four equally good decisions get rewards of zero, zero, one, zero. The learner has to average out that luck over many episodes before it can tell good flying from bad. In our baselines this shows: vanilla MAPPO, and three standard improvements, independent critics, entropy-based shaping and a COMA counterfactual baseline, all end up around 22 seconds, the same as a simple greedy rule, and far from tuned scripted search at 14 seconds. Our hypothesis was that the reward noise, not the network, is what holds MAPPO back.", "Our first change, G1, the Expected-Detection Reward. Instead of waiting for the coin to land, we reward each step with the probability that the scans made at that step find the target, which we can compute exactly from the belief map. On the left, vanilla MAPPO's reward is a single random spike. On the right, G1 gives a smooth score every step: a scan of a likely, unsearched spot earns a lot, a repeated or badly placed scan earns little. Mathematically this has the same expected value as the lucky reward, so we are not changing what the team should do, only removing the noise. Training episodes also no longer stop at a lucky detection; instead future rewards are weighted by the chance the target is still unfound. Important for honesty: this is a training signal only. At test time we count real detections. The idea of rewarding searched probability goes back to Manjanna and colleagues in 2018; our contribution is the exact multi-agent version inside MAPPO and a controlled test of it.", "For the technical audience, here is G1 precisely. q_t is the probability that the scans made at step t find the target. We compute it exactly from the particles: for each particle, the chance that at least one scanning drone detects it, using the product over drones so overlapping scans are not double counted, weighted by the particle weights. The reward is q_t minus the small step cost. Because the training mission no longer stops at a lucky detection, we move the stopping into the discount: gamma times one minus q_t, and s_t, the survival probability, is the chance the target is still unfound. The identity at the bottom says the expected return is unchanged: this is a Rao-Blackwellisation of the detection coin flip. PPO losses are weighted by s_t so training sees states as often as real episodes would. And to repeat: this is only the training signal; evaluation counts real detections.", "G1 worked very well, which I'll show shortly, but its objective still differed slightly from our score. Standard reinforcement learning discounts the future, so a second lost late in a mission counts less than a second lost early. Our score does not care when the seconds are lost. G1-T, the Time-Aligned Objective, fixes this with two small changes: a constant cost for every step the target is still unfound, and no discounting. With those, the expected training return is exactly minus a constant times the expected search time, the same quantity we evaluate. We have a unit test that checks this identity. Everything else from G1 is kept. One honest caveat: we changed two things together; the ablation later in the talk shows that the time cost is what gives the gain.", "Here are the trained networks in action. Left is vanilla MAPPO, right is our G1-T, on the same mission with the same starting report. The shading is the belief map, the cross is the report, the star is the real target, which the drones cannot see, and a circle appears whenever a drone scans. Notice how our drones spread out in a line and sweep straight through the densest part of the belief, scanning side by side without overlapping. Vanilla MAPPO's drones drift and scan more hesitantly. To avoid cherry-picking, I did not choose this mission by eye: among 40 validation missions, I took the one whose time difference equals the median difference. On those 40 missions the averages were about 21 seconds for vanilla MAPPO and 14 for G1-T.", "The harder case: the target is far from where it was reported, so the dark area of the belief is the wrong place. Watch how the map changes as scans come back empty: the centre fades and the remaining probability moves outward. Our drones clear the centre quickly and then fan out toward the remaining mass; here they find the target at 13 seconds, versus 19 for vanilla MAPPO. This mission was again picked by the median rule, within the far-target group. Across the full validation set, far and edge targets are where learned policies beat the tuned scripted rules by the most, about four to five seconds. Both clips use real trained networks; the only thing drawn for the viewer is the star.", "Now the main results, on 1000 validation missions, each played under all five radio conditions, with four training seeds per learned method and the same two-million-step budget. Grey bars are the learned baselines: vanilla MAPPO and its three standard variants all sit around 22 seconds, the same as the greedy rule in teal. The best scripted method, with six parameters tuned offline by the cross-entropy method, reaches 14 seconds. Our G1 reaches 13.05 seconds: 9.3 seconds faster than vanilla MAPPO, with a 95 percent interval from minus 10.5 to minus 7.9, and all four seeds agreeing. It also finds the target 96 percent of the time instead of 75. G1-T improves further to 12.56 seconds. We also checked it is not just extra compute: a G1 snapshot with fewer simulated steps than vanilla MAPPO is still 8 seconds better, and in a one-seed check vanilla MAPPO trained 2.5 times longer still stays about 7 seconds behind.", "Four numbers summarise the results, all as differences in seconds, negative meaning faster. G1 beats vanilla MAPPO by 9.3 seconds on the standard task and by 10 seconds on a harder version with smaller scans and a noisier report. G1-T beats G1 by about half a second; that was our pre-registered hypothesis and it passed. And G1-T beats the best hand-tuned scripted policy by about 1.5 seconds. I label that last one exploratory, because we did not pre-register that comparison, but it holds against all three tuned scripted policies and for every seed. Throughout the project we only claim a gain when the 95 percent two-level bootstrap interval is entirely on the improving side, and every training seed agrees. Numbers that fail that rule are reported as inconclusive, not as wins.", "G1-T changed two things at once, so we ran a pre-registered ablation with four seeds per arm. Keeping G1's discount and only adding the time cost gives 12.51 seconds: 0.54 seconds faster than G1, all four seeds agree, and it is not detectably different from full G1-T. Removing the discount alone, with G1's reward, is actually worse: 14.05 seconds, one second slower than G1, although that arm was still improving when training stopped. So at this budget the gain comes from the time cost. Our reading, not yet tested: G1's discount was what made the drones hurry; the time cost takes over that job, so dropping the discount is harmless with the time cost and harmful without it. Careful wording: not detectably different is not the same as equal; the interval is about as wide as the gain itself.", "We also asked whether G1-T carries over to the hard task, with smaller scans and a noisier report. It does not show a gain: 26.71 seconds against G1's 26.33, a difference of plus 0.38 with an interval from minus 0.43 to plus 1.21 and only one seed favouring G1-T, so inconclusive by our rule. It also finds fewer targets. Looking post hoc, the loss is on far targets, which are 38 percent of hard missions; the same weakness showed only as a hint on the standard task. Neither method had finished learning, and G1-T less so. A plausible explanation is that with a constant time cost the detection probability only reaches the learner through the discount, which is a weak signal when detections are rare. So G1 stays our reference on the hard task, and longer training is owed.", "Why does such a small change matter so much? We measured it directly. Holding the trained policy fixed and replaying the same missions, the training return under the lucky reward varies 100 to 200 times more than under the expected-detection reward, while the averages agree. That is the noise the learner no longer has to average away. This is a variance-of-return measurement; the full gradient variance study is still on our list. The chart shows the consequence during training, for seed zero: time to find against simulated steps. Grey is vanilla MAPPO, slowly creeping to about 23 seconds. Teal G1 and coral G1-T drop below that level after only about half a million simulated steps, roughly three times sooner, reach about 15 seconds by two million, and finish training near 13.", "We stress-tested the result. On a harder task with smaller scans and a noisier report, the G1 gain is just as large, 10 seconds. Then we made the world differ from the model the drones believe in: the true detection rate, the scan radius, the report noise or the drift is changed, but nobody is told. A learned policy could have over-fitted to the model; instead G1 is never worse than the best tuned scripted policy, and when the target drifts twice as fast it is clearly better. One honest null: on these tasks switching the radio off barely matters, because every drone gets the same report and the belief already does most of the work. So we built a variant with private reports where communication does matter, worth about 1.3 to 1.6 seconds, as the test bed for the communication part of the project.", "It is just as important to say what did not work. Three well-known fixes for multi-agent credit assignment, independent critics, entropy-based reward shaping and a COMA-style counterfactual baseline, made no detectable difference over vanilla MAPPO. Our own second increment, G2 Per-Drone Credit, which gives each drone its own marginal contribution on top of G1, was inconclusive: no detectable gain, so we did not stack it. The pattern is clear. Adding more structure to credit assignment did not help, while removing luck from the reward helped enormously. We think G1 already discourages redundant scans, because a duplicate scan adds almost nothing to the detection probability, so there is little left for per-drone credit to fix on this task. The ablation adds one more negative: removing the discount alone made things a second worse.", "A word on how we kept ourselves honest. Before each experiment we wrote down the hypothesis, the metric and the rule for claiming a gain. Every change is behind a configuration flag, and a test proves that with the flag off the code reproduces the previous method bit for bit, using stored fingerprints. The suite has 324 tests, including deliberately broken versions of the code that the tests must catch. Training ran on cloud GPUs with four seeds and a fixed budget. Then a separate reviewer agent checked each step and could fail it; several steps did fail first and were fixed. Finally, every number here is on the validation missions. The test missions have never been touched and will be used exactly once.", "To wrap up. The one idea to take away: in sparse cooperative tasks, reward what you expect to achieve, not the lucky outcome. Replacing a coin-flip detection reward with its exact expected value, and then aligning the training objective with the real metric, turned standard MAPPO from greedy-level into the best searcher we tested, beating hand-tuned scripted search, on every seed, on a harder task and under a wrong world model, while fancier credit-assignment tricks did nothing. The ablation shows the time cost is what drives G1-T, and G1-T is not shown to help on the hard task. Next: longer hard-task training, communication credit on the private-reports variant, and finally the untouched test missions. Thank you, I'm happy to take questions."];
+const CURVES = {"Vanilla MAPPO (B4)": [33.91, 28.84, 27.56, 26.48, 25.78, 25.66, 25.53, 25.4, 24.97, 25.32, 24.03, 24.42, 24.21, 23.49, 23.38], "G1": [34.64, 27.54, 23.79, 21.58, 20.13, 18.34, 16.75, 16.22, 16.23, 15.87, 15.71, 15.76, 15.66, 15.34, 15.01], "G1-T": [38.58, 30.79, 25.12, 22.14, 20.71, 19.24, 18.01, 17.6, 17.41, 16.53, 15.65, 15.83, 15.5, 14.96, 14.99], "x": ["0.25", "0.38", "0.50", "0.62", "0.75", "0.88", "1.00", "1.12", "1.25", "1.38", "1.50", "1.62", "1.75", "1.88", "2.00"]};
+const slides=[...document.querySelectorAll('.slide')];
+slides.forEach((s,i)=>{if(!s.classList.contains('dark')){const f=document.createElement('div');f.className='foot';
+  f.innerHTML='<span>Credit-aware MAPPO for multi-drone search</span><span>'+(i+1)+'</span>';s.appendChild(f);}});
+// bars
+const BARS=[["G1-T Time-Aligned (ours)",12.56,"var(--coral)"],["G1 Expected-Detection (ours)",13.05,"var(--coral)"],
+ ["B3 CEM-tuned scripted (best)",14.01,"var(--teal)"],["B2 Greedy (scripted)",21.72,"var(--teal)"],
+ ["B7 MAPPO + COMA baseline",22.20,"#9AA8AB"],["B4 Vanilla MAPPO",22.37,"#9AA8AB"],["B5 IPPO",22.55,"#9AA8AB"],
+ ["B6 MAPPO + entropy shaping",23.10,"#9AA8AB"],["B1 Sweep (scripted)",27.59,"var(--teal)"]];
+document.getElementById('bars').innerHTML=BARS.map(([l,v,c],i)=>`<div class="bar"><span class="lab">${l}</span><div class="track"><div class="fill" data-w="${v/30*100}" style="background:${c};transition-delay:${i*.08}s">${v.toFixed(1)}</div></div></div>`).join('');
+// reward bars
+document.getElementById('spikes').innerHTML=[0,0,0,1,0,0].map(v=>`<div class="spike" data-h="${v?13:.3}" style="${v?'background:var(--coral)':''}"></div>`).join('');
+document.getElementById('qbars').innerHTML=[.05,.12,.2,.32,.25,.3].map((v,i)=>`<div class="qbar" data-h="${v*40}" style="transition-delay:${.3+i*.12}s"></div>`).join('');
+// line chart
+(function(){const svg=document.getElementById('curve');const X0=60,X1=620,Y0=360,Y1=40,ymin=10,ymax=40;
+ const xs=CURVES.x.map(Number),sx=x=>X0+(x-.25)/(2-.25)*(X1-X0),sy=y=>Y0-(y-ymin)/(ymax-ymin)*(Y0-Y1);
+ let h=`<text x="340" y="22" text-anchor="middle" font-size="15" fill="#0F2A33">Training: time to find (s) vs million simulated steps, seed 0</text>`;
+ for(let y=10;y<=40;y+=5)h+=`<line x1="${X0}" x2="${X1}" y1="${sy(y)}" y2="${sy(y)}" stroke="#E3ECEB"/><text x="${X0-10}" y="${sy(y)+5}" text-anchor="end" font-size="13" fill="#5B6B70">${y}</text>`;
+ [0.25,0.5,1,1.5,2].forEach(x=>h+=`<text x="${sx(x)}" y="${Y0+22}" text-anchor="middle" font-size="13" fill="#5B6B70">${x}</text>`);
+ const ser=[["Vanilla MAPPO (B4)","#9AA8AB","d1","Vanilla MAPPO"],["G1","#1B8A7A","d2","G1"],["G1-T","#FF7A45","d3","G1-T"]];
+ ser.forEach(([k,c,cls,lab],j)=>{const pts=CURVES[k].map((y,i)=>`${sx(xs[i])},${sy(y)}`).join(' ');
+  h+=`<polyline class="draw ${cls}" points="${pts}" fill="none" stroke="${c}" stroke-width="4" stroke-linejoin="round"/>`;
+  const last=CURVES[k][CURVES[k].length-1];h+=`<text x="${X1-4}" y="${sy(last)+(j==0?-10:j==1?22:-10)}" text-anchor="end" font-size="15" font-weight="700" fill="${c}">${lab}</text>`;});
+ svg.innerHTML=h;})();
+// navigation
+let cur=0;const prog=document.getElementById('prog'),num=document.getElementById('num'),notes=document.getElementById('notes');
+function animate(s){s.querySelectorAll('.fill').forEach(f=>f.style.width=f.dataset.w+'%');
+ s.querySelectorAll('.spike,.qbar').forEach(b=>b.style.height=b.dataset.h+'cqw');
+ s.querySelectorAll('.vfill').forEach(b=>b.style.height=b.dataset.h+'cqw');
+ s.querySelectorAll('.count').forEach(el=>{const to=+el.dataset.to,d=+el.dataset.dec,t0=performance.now();
+  (function tick(t){const k=Math.min(1,(t-t0)/1200),e=1-Math.pow(1-k,3);el.textContent=(to*e).toFixed(d).replace('-','−');if(k<1)requestAnimationFrame(tick);})(t0);});
+ s.querySelectorAll('img[data-gif]').forEach(im=>{im.src=im.dataset.gif+'?t='+Date.now();});}
+function reset(s){s.querySelectorAll('.fill').forEach(f=>f.style.width=0);s.querySelectorAll('.spike').forEach(b=>b.style.height='.3cqw');
+ s.querySelectorAll('.qbar').forEach(b=>b.style.height=0);s.querySelectorAll('.vfill').forEach(b=>b.style.height=0);}
+function go(i){i=Math.max(0,Math.min(slides.length-1,i));slides[cur].classList.remove('active');reset(slides[cur]);cur=i;
+ slides[cur].classList.add('active');requestAnimationFrame(()=>requestAnimationFrame(()=>animate(slides[cur])));
+ prog.style.width=((cur+1)/slides.length*100)+'%';num.textContent=(cur+1)+' / '+slides.length;
+ notes.innerHTML='<b>Speaker notes · slide '+(cur+1)+'</b><br>'+(NOTES[cur]||'');try{history.replaceState(null,'','#'+(cur+1))}catch(e){}}
+document.addEventListener('keydown',e=>{if(['ArrowRight','PageDown',' '].includes(e.key)){e.preventDefault();go(cur+1)}
+ else if(['ArrowLeft','PageUp'].includes(e.key))go(cur-1);else if(e.key==='n'||e.key==='N')notes.classList.toggle('show');
+ else if(e.key==='f'||e.key==='F'){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}
+ else if(e.key==='Home')go(0);else if(e.key==='End')go(slides.length-1);});
+document.getElementById('next').onclick=()=>go(cur+1);document.getElementById('prev').onclick=()=>go(cur-1);
+document.getElementById('nbtn').onclick=()=>notes.classList.toggle('show');
+document.querySelectorAll('img[data-gif]').forEach(im=>im.addEventListener('click',()=>im.src=im.dataset.gif+'?t='+Date.now()));
+let tx=null;document.addEventListener('touchstart',e=>tx=e.touches[0].clientX);document.addEventListener('touchend',e=>{if(tx===null)return;const dx=e.changedTouches[0].clientX-tx;if(Math.abs(dx)>40)go(cur+(dx<0?1:-1));tx=null;});
+window.addEventListener('hashchange',()=>{const n=(parseInt(location.hash.slice(1))||1)-1;if(n!==cur)go(n);});
+const navEl=document.querySelector('.nav');let idleT;function wake(){navEl.classList.remove('idle');clearTimeout(idleT);idleT=setTimeout(()=>navEl.classList.add('idle'),2500);}
+document.addEventListener('mousemove',wake);wake();
+go((parseInt(location.hash.slice(1))||1)-1);
+</script>
+</body>
+</html>

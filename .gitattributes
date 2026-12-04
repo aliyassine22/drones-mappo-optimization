@@ -1,2 +1,5 @@
 # PDFs are binary here: Git for Windows' astextplain textconv hangs on them (and blocked provenance git diff).
 *.pdf -diff
+*.pptx -diff
+*.zip -diff
+*.gif -diff

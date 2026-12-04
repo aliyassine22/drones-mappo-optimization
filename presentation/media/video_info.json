@@ -1,0 +1,25 @@
+{
+ "missions": 40,
+ "mission_index": 16,
+ "mission_id": 20000016,
+ "b4_mean_capped_s": 20.9,
+ "g1t_mean_capped_s": 14.2,
+ "median_gap_s": 3.5,
+ "chosen_gap_s": 3.5,
+ "b4_s": 8.0,
+ "g1t_s": 4.5,
+ "rule": "mission whose B4 - G1-T gap is closest to the median gap",
+ "b4_checkpoint": "runs/present/b4_u0150.pt",
+ "g1t_checkpoint": "runs/exp008/g1t/seed0/final.pt",
+ "radio": "reliable",
+ "actions": "sampled",
+ "far_clip": {
+  "group": "target >= 12 m from report",
+  "group_size": 12,
+  "mission_id": 20000011,
+  "median_gap_s": 6.5,
+  "chosen_gap_s": 6.0,
+  "b4_s": 19.0,
+  "g1t_s": 13.0
+ }
+}
