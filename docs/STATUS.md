@@ -1,6 +1,9 @@
 # Status
 
-**Current (2026-12-03):** Best method **G1-T time-aligned objective: 12.56 s** (standard, validation, 4 seeds; −0.48 s vs G1, 4/4), the parent for later increments (D-018). G1 holds on the hard task (−10.05 s vs B4) and is non-inferior to the best CEM-tuned scripted policy under all four model mismatches. The private-reports variant makes communication matter and is the G3 test bed (D-019). All experiments EXP-001 to EXP-008 have passed QA (with notes). The paper is updated with all results (paper/PAPER_STATUS.md). **Next (needs the user):** G3 Communication Credit on the private variant: learned baselines plus G3, about $8–10, which needs the budget raised above $25 (about $22 spent). Owed: test-split evaluation (final), gradient-variance proxy, follow-ups in docs/OPEN_QUESTIONS.md.
+**Current (2026-12-04):** Best method **G1-T time-aligned objective: 12.56 s** (standard, validation, 4 seeds; −0.48 s vs G1, 4/4), the parent for later increments (D-018).
+- **EXP-010 ablation (QA PASS WITH NOTES):** the time cost alone reproduces the gain (−0.54 s vs G1, 4/4); γ = 1 alone was worse (+1.01 s).
+- **EXP-009 (QA PASS WITH NOTES):** G1-T was not shown to transfer to the hard task (+0.38 s [−0.43, +1.21], 1/4, inconclusive).
+- Modal spend for these two: about $6.15. G1 holds on the hard task (−10.05 s vs B4) and is non-inferior to the best CEM-tuned scripted policy under all four model mismatches. The private-reports variant makes communication matter and is the G3 test bed (D-019). All experiments EXP-001 to EXP-008 have passed QA (with notes). The paper is updated with all results (paper/PAPER_STATUS.md). **Next (needs the user):** G3 Communication Credit on the private variant: learned baselines plus G3, about $8–10, which needs the budget raised above $25 (about $22 spent). Owed: test-split evaluation (final), gradient-variance proxy, follow-ups in docs/OPEN_QUESTIONS.md.
 
 | Phase / increment | State | Gate | QA verdict | Date | Record |
 |---|---|---|---|---|---|
@@ -15,8 +18,8 @@
 | EXP-006 model mismatch (evaluation only) | results recorded | robustness check | PASS WITH NOTES, attempt 2 (docs/qa/QA-EXP006-2026-12-01-r2.md): 14/15 QA mutants caught (M11 design alternative), summary regenerates byte-identically, wording now non-inferiority; earlier FAIL: docs/qa/QA-EXP006-2026-12-01.md | 2026-12-01 | experiments/EXP-006-model-mismatch.md, results/exp006/ |
 | EXP-007 private-reports variant + radio gate | PASS (gate: communication matters; +5.07 s is a scripted radio-off penalty, ~1.3–1.6 s information value) | gate | PASS WITH NOTES (docs/qa/QA-EXP007-EXP008-2026-12-01.md) | 2026-12-01 | experiments/EXP-007-private-reports.md, results/exp007/ |
 | EXP-008 G1-T time-aligned objective | PASS, keep (−0.48 s vs G1, 4/4) | increment gate | PASS WITH NOTES (docs/qa/QA-EXP007-EXP008-2026-12-01.md) | 2026-12-01 | experiments/EXP-008-g1t-time-aligned.md, results/exp008/ |
-| EXP-009 G1-T on the hard task | awaiting QA: inconclusive (+0.38 s [−0.43, +1.21] vs G1 hard, 1/4); far-target cost | increment follow-up | pending | 2026-12-04 | experiments/EXP-009-g1t-hard-task.md |
-| EXP-010 G1-T ablation (γ = 1 vs time cost) | awaiting QA: the time-cost reward explains the gain (−0.54 s vs G1, 4/4); γ = 1 alone hurts (+1.01 s) | ablation | pending | 2026-12-04 | experiments/EXP-010-g1t-ablation.md |
+| EXP-009 G1-T on the hard task | PASS; inconclusive by rule (+0.38 s [−0.43, +1.21] vs G1 hard, 1/4); not shown to transfer at 2e6 steps | increment follow-up | PASS WITH NOTES (docs/qa/QA-EXP009-EXP010-2026-12-04.md) | 2026-12-04 | experiments/EXP-009-g1t-hard-task.md |
+| EXP-010 G1-T ablation (γ = 1 vs time cost) | PASS; one arm explains the gain: the time cost (−0.54 s vs G1, 4/4); γ = 1 alone was worse at 2e6 steps (+1.01 s) | ablation | PASS WITH NOTES (docs/qa/QA-EXP009-EXP010-2026-12-04.md) | 2026-12-04 | experiments/EXP-010-g1t-ablation.md |
 | Phase 4 EXP-001 pre-run readiness | PASS | pre-run check | PASS WITH NOTES (docs/qa/QA-phase4-exp001-prerun-2026-11-27-r2.md; earlier FAIL: docs/qa/QA-phase4-exp001-prerun-2026-11-27.md) | 2026-11-27 | experiments/EXP-001-baselines-standard.md, runs/smoke_e2e |
 
 ## Session log

@@ -126,8 +126,22 @@ docs/notes/literature-review-2022-2026.md (domain and per-gap related work), doc
 - **G1-T − G1 = −0.48 s [−0.89, −0.07], 4/4 → gain claim.** Detection −0.003 [−0.010, 0.004] (no change). Mode actions: −0.59 s [−1.02, −0.15], 4/4.
 - Duplicate rate 0.028; coverage 21.1. 245–257 updates.
 - By target distance from the report (mission-level, descriptive): 0–4 m −0.06 [−0.52, +0.41]; **4–8 m −0.80 [−1.24, −0.37]; 8–12 m −0.74 [−1.24, −0.22]**; ≥ 12 m +0.27 [−0.66, +1.25], with far-target detection **−0.029 [−0.048, −0.009]** (a possible cost).
-- The pre-registered mechanism (helping far targets) is **not supported**; the gain is mid-range. Attribute the gain to **γ = 1 and the time cost together** (neither tested alone).
+- The pre-registered mechanism (helping far targets) is **not supported**; the gain is mid-range. **Attribution: see EXP-010 below** (the time-cost reward alone reproduces the gain at 2e6 steps).
 - The motivation (pre-registered): G1 lost most time on targets ≥ 12 m from the report (24.5 s, detection 0.824) and near edges (22.5 s); misses cost 2.14 of its 13.05 s.
+
+## Results: G1-T ablation (EXP-010; QA PASS WITH NOTES), standard task, seeds 0–3, sampled
+- Arm A "γ = 1 only" (G1 reward q − c, γ = 1): 14.05 ± 0.24 s. Arm B "time cost only" (reward −c, γ = 0.995): 12.51 ± 0.16 s. (G1 13.05, G1-T 12.56.)
+- **B − G1 = −0.54 s [−0.94, −0.13], 4/4** (the time cost alone helps). **A − G1 = +1.01 s [+0.54, +1.49], 0/4** (γ = 1 alone was worse at 2e6 steps; arm A was still improving).
+- B − G1-T = −0.06 s [−0.45, +0.34], 2/4: not detectably different — **not equivalence** (the interval is about the size of the whole gain). A − G1-T = +1.49 s [+0.97, +2.01], 0/4. Mode actions agree.
+- Required wording: "At 2e6 steps, the per-step time-cost reward alone reproduces G1-T's gain; the extra effect of γ = 1 on top of it (+0.06 s [−0.34, +0.45]) is not detected; γ = 1 alone was worse." γ = 1 is what makes G1-T's expected return exactly the metric.
+- Detection unchanged in every contrast. B's distance profile mirrors G1-T's (4–12 m gains).
+
+## Results: G1-T on the hard task (EXP-009; QA PASS WITH NOTES), seeds 0–3, sampled
+- G1-T hard 26.71 ± 0.45 s, detection 0.689 ± 0.011, vs G1 hard 26.33 ± 0.28 s / 0.730 (EXP-004 runs, golden parent 158a0e3).
+- **G1-T hard − G1 hard = +0.38 s [−0.43, +1.21], 1/4 → inconclusive**: "not shown to transfer at 2e6 steps". Detection −0.040 [−0.060, −0.022] (0/4). Mode +0.18 [−0.60, +0.92].
+- Post hoc, mission-level (ignores seed variance): targets ≥ 12 m from the report (38% of hard missions) +1.25 s [+0.49, +2.00], detection −0.062.
+- Caveats that must travel with any statement: neither method converged (G1-T slopes −0.7 to −4.0 s per 100 updates, final entropy 0.75–0.80 vs G1 0.56–0.62); G1-T clip fraction 0.039–0.047 (just below the 0.05 band).
+- G1 stays the reference on the hard task; G1-T stays the best method on the standard task.
 
 ## Results: model mismatch (EXP-006; QA PASS WITH NOTES, attempt 2), evaluation only
 - Trained policies are evaluated in worlds where only the TRUE parameters change; every belief, policy and reward model still assumes the standard model. The CEM policies use the assumed radius.

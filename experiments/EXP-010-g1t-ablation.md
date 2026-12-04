@@ -60,7 +60,13 @@ Two-level bootstrap, sampled actions, capped time. There are two comparison runs
 - Runs: Modal T4, commit f5d53ff, seeds 0–3, 8 runs in one app, wall time 45 min, about $4.85.
 - Checkpoint sha256 equals `done.json` for 8/8 runs. Seed 3 of arm B was first downloaded truncated; it was re-downloaded and then matched.
 - Parents: G1 (EXP-002 runs, 515a5b0), G1-T (EXP-008 runs, a44b784), scripted b3bd823.
-- Tables: `results/exp010/vs_g1_{sampled,mode}`, `results/exp010/vs_g1t_{sampled,mode}`, `results/exp010/bins_*.md`.
+- Tables: `results/exp010/vs_g1_{sampled,mode}`, `results/exp010/vs_g1t_{sampled,mode}`, `results/exp010/bins_*.md`, `raw_files_sha256.txt`.
+- Distance bins: `python -m experiments.exp008_bins --root runs/exp010` with the following arguments:
+  - `--base g1 --new g1t_gamma0995 --title "EXP-010: time cost only − G1" --out results/exp010/bins_timecost_vs_g1.md`;
+  - `--base g1t --new g1t_gamma0995 --title "EXP-010: time cost only − G1-T" --out results/exp010/bins_timecost_vs_g1t.md`;
+  - `--base g1 --new g1_gamma1 --title "EXP-010: gamma 1 only − G1" --out results/exp010/bins_gamma1_vs_g1.md`.
+- The four comparison manifests record a dirty working tree at f5d53ff: untracked presentation files and the not-yet-committed record text. QA re-ran all comparisons and the `table.md` outputs are byte-identical.
+- QA: PASS WITH NOTES (docs/qa/QA-EXP009-EXP010-2026-12-04.md); notes 1, 3, 5, 6 and 7 applied in this record.
 
 | method (standard task) | capped time (s) | detection | duplicate rate | coverage | updates |
 |---|---|---|---|---|---|
@@ -105,15 +111,16 @@ Two-level bootstrap, sampled actions, capped time. There are two comparison runs
 - **Outcome: "one arm explains the gain".**
   - Arm B (the per-step time-cost reward, keeping γ = 0.995) helps alone (−0.54 s, 4/4) and is not detectably worse than G1-T.
   - Arm A (γ = 1 alone) does not help alone.
-- **G1-T's gain over G1 comes from the time-cost reward, not from removing the discount.** "Not detectably worse" is not equivalence, but B's point estimate is even slightly better than G1-T's.
-- **Removing the discount alone hurts (+1.0 s).** A plausible reading, not tested:
+- **At 2e6 steps, the time-cost reward alone reproduces G1-T's gain over G1** (B − G1 = −0.54 s [−0.94, −0.13], 4/4).
+- The extra effect of γ = 1 on top of the time cost is G1-T − B = +0.06 s [−0.34, +0.45]. It is not detected, but it cannot be ruled out either: the interval is about as wide as the whole gain.
+- **Removing the discount alone was worse at 2e6 steps** (+1.01 s [+0.54, +1.49], 0/4). Arm A was still improving at the end of training. A plausible reading, not tested:
   - With γ = 1, G1's reward q_t − c with c = 0.001 makes the objective P(found) − 0.001·E[steps]. That is almost pure "find it before the 100-step horizon", with very little pressure to find it early.
   - In G1, the discount supplied that urgency. In G1-T, the time cost supplies it, so γ = 1 does no harm there.
   - Arm A was still improving at the end of training, so part of its deficit may be slower learning.
-- **Consequence for the method description:** G1-T's gain should be attributed to the time-cost reward. G1-T's γ = 1 is what makes its expected return exactly the evaluation metric (−c·E[steps]), but it is not what gives the measured gain.
+- **Consequence for the method description:** at this budget, G1-T's gain is attributed to the time-cost reward. G1-T's γ = 1 makes its expected return exactly the evaluation metric (−c·E[steps]); no measurable gain from it was detected.
 - Arm B is a discounted variant of that identity: its return is −c Σ γ^t s_t.
 
 ## Decision
 - **G1-T stays the method and the parent** (D-018). This is an ablation, so nothing is swapped.
-- B performs as well, so it is not adopted: adopting it would be selection on the validation split. B is reported as an equally good variant.
-- **The paper and docs will now state:** the gain comes from the per-step time-cost reward, and γ = 1 alone hurts.
+- B is not detectably different from G1-T (−0.06 s [−0.45, +0.34], 2/4). This is not equivalence. B is not adopted, because that would be selection on the validation split.
+- **The paper and docs will now state:** "At 2e6 steps, the per-step time-cost reward alone reproduces G1-T's gain (−0.54 s [−0.94, −0.13] vs G1, 4/4). The extra effect of γ = 1 on top of it (+0.06 s [−0.34, +0.45]) is not detected. γ = 1 alone was worse (+1.01 s [+0.54, +1.49], 0/4; still improving)."

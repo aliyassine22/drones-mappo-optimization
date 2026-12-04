@@ -49,3 +49,6 @@ The simulator is CPU-bound and the network is small, so a large GPU would sit mo
 - Not measured: several runs sharing one GPU, other GPU types, the $30 monthly free credits.
 | 2026-11-28 | Old-account EXP-001 relaunch, stopped (3 updates) | - | about 0.03 | - |
 | 2026-11-28 | G1 pilot (2 attempts) + full G1 seeds 0-3 + u0070 snapshot evals (new account) | 2.2 | about 2.55 | about 22.45 of 25 |
+| 2026-12-04 | EXP-009 G1-T hard, seeds 0-3 (Modal T4, 24 min wall) | 2.5 | about 1.30 (runner estimate) | user reported $30 of credit before these runs |
+| 2026-12-04 | EXP-010 ablation, 8 runs (Modal T4, 45 min wall) | 5.0 | about 4.85 (runner estimate) | about 23.85 of the reported 30 |
+- Batches between 2026-11-29 and 2026-12-01 (EXP-003 to EXP-008) are costed in their EXP records.

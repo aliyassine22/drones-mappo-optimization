@@ -16,10 +16,12 @@ Capped time = seconds to first detection, with misses counted as 50 s (lower is 
 | B5–B7 (IPPO, entropy shaping, COMA baseline) | 22.20–23.10 s | 36.70–36.85 s | 0.734–0.748 |
 | **G1 Expected-Detection Reward** | **13.05 s** | **26.33 s** | **0.957** |
 | G2 Per-Drone Credit (inconclusive, not used) | 12.96–13.37 s | – | 0.954–0.958 |
-| **G1-T Time-Aligned Objective (best)** | **12.56 s** | – | 0.954 |
+| **G1-T Time-Aligned Objective (best)** | **12.56 s** | 26.71 s (not shown to beat G1) | 0.954 |
 
 - G1 − B4: −9.33 s [−10.52, −7.93] (standard) and −10.05 s [−10.98, −9.11] (hard), all 4 seeds agreeing. An exploratory compute-matched check and a 5 × 10⁶-step MAPPO run (one seed) suggest the gain is not just extra training.
 - G1-T − G1: −0.48 s [−0.89, −0.07], 4/4.
+- **Ablation (EXP-010):** at 2e6 steps, the per-step time cost alone reproduces this gain (−0.54 s [−0.94, −0.13] vs G1, 4/4). The extra effect of γ = 1 on top of it is not detected (+0.06 s [−0.34, +0.45]). γ = 1 alone was worse (+1.01 s, 0/4).
+- **Hard task (EXP-009):** G1-T was not shown to transfer (+0.38 s [−0.43, +1.21] vs G1, 1/4, inconclusive). It finds fewer far targets, and neither method had converged. G1 stays the hard-task reference.
 - **Model mismatch:** G1 is non-inferior to the best scripted policy when the true detection probability, scan radius, report noise or drift differs from the model.
 - **Communication:** on the standard and hard tasks, silencing the radio barely matters. In the "private reports" variant (each drone has its own report, shareable only by radio) it does: about 1.3–1.6 s of information value. This variant is the test bed for communication credit (G3).
 
@@ -27,7 +29,7 @@ Full records: `experiments/EXP-*.md`. Code names and their meanings: [docs/NAMES
 
 ## Method in one paragraph
 - **G1:** reward `q_t − c`, where `q_t` is the probability (product formula, exact particle posterior) that this step's scans detect the target. Discount `γ(1 − q_t)`. Training rollouts do not stop on a lucky detection. PPO losses are weighted by the survival probability.
-- **G1-T:** a per-step time cost with γ = 1, so the expected return equals −c × the expected capped time.
+- **G1-T:** a per-step time cost with γ = 1, so the expected return equals −c × the expected capped time. The ablation credits the measured gain to the time cost.
 
 Both keep the objective the same in expectation (a Rao–Blackwellization of the detection coin flip); removing most of its variance is the hypothesised mechanism (not measured).
 
@@ -39,7 +41,7 @@ Both keep the objective the same in expectation (a Rao–Blackwellization of the
 | `baselines/` | scripted references B1–B3 |
 | `algos/` | MAPPO trainer, critics, G1/G1-T/G2 terms (each behind a config flag, off by default) |
 | `eval/` | evaluation splits, crossed radio evaluation, two-level bootstrap, comparison tool with provenance checks |
-| `experiments/` | pre-registered experiment records (EXP-000 to EXP-008) and analysis scripts |
+| `experiments/` | pre-registered experiment records (EXP-000 to EXP-010) and analysis scripts |
 | `results/` | generated comparison tables, summaries and raw-file hashes |
 | `configs/` | YAML configs per method |
 | `cloud/modal_runs.py` | runs training and evaluation on Modal GPUs at a pinned commit |

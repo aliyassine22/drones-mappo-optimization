@@ -63,7 +63,8 @@ The evaluation metric, capped time, is linear in time, whereas G1's return~\eqre
 \end{split}
   \label{eq:g1t}
 \end{equation}
-with $\tau$ the first-detection step (for crash-free missions): the expected return is $-c$ times the expected capped number of steps, an exact identity under the belief (checked by a unit test). Since $\gamma$ and the reward change together, any effect is attributable to both jointly.
+with $\tau$ the first-detection step (for crash-free missions): the expected return is $-c$ times the expected capped number of steps, an exact identity under the belief (checked by a unit test). Because $\gamma$ and the reward change together, an ablation (Sec.~
+ef{sec:results-g1t}) tests each alone.
 
 \subsection{G2: Per-Drone Credit}\label{sec:method:g2}
 

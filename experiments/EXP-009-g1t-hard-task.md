@@ -53,7 +53,9 @@ NaNs, KL ≥ 0.03, entropy below 0.1 before half of training, or a checkpoint ha
 - Checkpoint sha256 equals `done.json` for 4/4 seeds.
 - Parent G1 hard: the EXP-004 runs and hard scripted references (commit 158a0e3, golden parent).
 - Comparison: `python -m eval.compare --root runs/exp009 --methods g1_hard g1t_hard --seeds 0 1 2 3 --baseline g1_hard --scripted runs/exp004/scripted --parent-commit 158a0e3…`.
-- Tables: `results/exp009/` (`compare_sampled`, `compare_mode`, `distance_bins.md`).
+- Tables: `results/exp009/` (`compare_sampled`, `compare_mode`, `distance_bins.md`, `raw_files_sha256.txt`).
+- Distance bins: `python -m experiments.exp008_bins --root runs/exp009 --base g1_hard --new g1t_hard --difficulty hard --title "EXP-009: G1-T hard − G1 hard" --out results/exp009/distance_bins.md`.
+- QA: PASS WITH NOTES (docs/qa/QA-EXP009-EXP010-2026-12-04.md); notes 2, 4, 5, 6 and 8 applied in this record.
 
 | method (hard task) | capped time (s) | detection | duplicate rate | coverage |
 |---|---|---|---|---|
@@ -67,14 +69,14 @@ NaNs, KL ≥ 0.03, entropy below 0.1 before half of training, or a checkpoint ha
 
 **Secondary (descriptive):**
 - Detection: −0.040 [−0.060, −0.022] (0/4 seeds favour G1-T). G1-T finds fewer targets.
-- By target distance from the report (mission-level, `distance_bins.md`):
+- By target distance from the report. This is post hoc: the bins were pre-registered as descriptive only. Mission-level bootstrap, ignoring seed variance (`distance_bins.md`):
 
 | distance | n | G1 | G1-T | difference [95%] | detection difference |
 |---|---|---|---|---|---|
 | 0–4 m | 98 | 16.90 | 17.17 | +0.26 [−1.90, +2.41] | −0.018 [−0.053, +0.017] |
 | 4–8 m | 220 | 19.17 | 18.27 | −0.90 [−2.18, +0.37] | −0.017 [−0.041, +0.006] |
 | 8–12 m | 304 | 22.79 | 23.06 | +0.27 [−0.66, +1.22] | −0.038 [−0.060, −0.017] |
-| ≥ 12 m | 378 | 35.78 | 37.03 | **+1.25 [+0.49, +2.00]** | **−0.062 [−0.083, −0.040]** |
+| ≥ 12 m | 378 | 35.78 | 37.03 | +1.25 [+0.49, +2.00] | −0.062 [−0.083, −0.040] |
 | edge (< 5 m) | 246 | 32.91 | 33.47 | +0.56 [−0.26, +1.39] | −0.062 [−0.087, −0.037] |
 
 - **Training was not finished for either method**, from the last 50 updates:
@@ -93,8 +95,8 @@ NaNs, KL ≥ 0.03, entropy below 0.1 before half of training, or a checkpoint ha
 - **Vs CEM (exploratory):** G1-T hard is within about 0.3 s of the best CEM-tuned policy, the same tie as G1.
 
 ## Interpretation
-- **The EXP-008 gain does not transfer to the hard task at this budget.** The pre-registered primary is inconclusive, and the point estimate favours G1.
-- **The far-target cost seen in EXP-008 is larger here.** On the standard task, G1-T detected fewer far targets (−0.029); on the hard task, far targets are 38% of missions (17% on the standard task) and G1-T loses 1.25 s and 6 points of detection on them. Its small mid-range gain (4–8 m, −0.90 s, interval includes 0) does not make up for it.
+- **The EXP-008 gain was not shown to transfer to the hard task at 2e6 steps:** +0.38 s [−0.43, +1.21], 1/4 seeds (inconclusive). The point estimate favours G1.
+- **The far-target cost seen in EXP-008 looks larger here** (post hoc, mission-level). On the standard task, G1-T detected fewer far targets (−0.029); on the hard task, far targets are 38% of missions (17% on the standard task) and G1-T loses 1.25 s and 6 points of detection on them. Its small mid-range gain (4–8 m, −0.90 s, interval includes 0) does not make up for it.
 - **A plausible reading (untested):**
   - G1-T's reward is a constant time cost, so the detection probability reaches the learner only through the survival discount.
   - When detection is rare (hard task: smaller scans, noisier report), that signal is weak, and the policy converges more slowly (higher entropy, steeper slopes).
@@ -106,4 +108,4 @@ NaNs, KL ≥ 0.03, entropy below 0.1 before half of training, or a checkpoint ha
 - **Inconclusive by the pre-registered rule.**
 - G1-T stays the parent on the standard task (EXP-008).
 - **G1 remains the reference on the hard task.**
-- Report this as a limit of G1-T's generality, not as a failure of G1.
+- Wording for the paper: "not shown to transfer at 2e6 steps (inconclusive)". The low clip fraction and the "not converged" caveat stay attached to every hard-task G1-T statement.

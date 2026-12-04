@@ -59,6 +59,7 @@ OQ-8 (B6 potential is zero at termination), OQ-10 (per-viewer resampling), OQ-11
 - EXP-005: a formal 5-seed B6/B7-vs-B4 comparison needs B5–B7 golden fingerprints for 158a0e3 in compare.GOLDEN_PARENTS; multi-seed long B4 runs are still owed.
 - EXP-006: the header assertion in test_rl_eval_evaluates_the_requested_variant is vacuous (the spy is what catches the mutant).
 - EXP-007: a test that B2 Greedy ignores received reports (QA mutant P15); a fair radio-off design for the scripted references (fixed sectors) when the paper reports their penalties; learned baselines and G3 on the private variant (budget).
-- EXP-008: separate γ = 1 from the time cost (ablation); compare.py mutants (the g1t label enforcing γ / time_cost / flags) survive; the possible far-target detection cost (−0.029) needs checking with a second analysis.
-- Still owed overall: G1/G1-T test-split evaluation (once, at the end); gradient-variance proxy (needs B4 final.pt on Modal); G1-T on the hard task.
+- EXP-008: ~~separate γ = 1 from the time cost~~ done in EXP-010: the time cost alone reproduces the gain, and γ = 1 alone was worse at 2e6 steps; compare.py mutants (the g1t label enforcing γ / time_cost / flags) survive; the possible far-target detection cost (−0.029) needs checking with a second analysis.
+- Still owed overall: G1/G1-T test-split evaluation (once, at the end); gradient-variance proxy (needs B4 final.pt on Modal); ~~G1-T on the hard task~~ done in EXP-009 (inconclusive; longer hard-task training for G1 and G1-T is owed).
+- EXP-009/010 QA notes: arm A (γ = 1 only) and hard-task G1-T were still improving, so a longer budget could change both readings; the comparison manifests record a dirty tree (tables verified byte-identical).
 

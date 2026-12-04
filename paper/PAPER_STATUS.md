@@ -1,4 +1,4 @@
-# Paper status (updated 2026-12-03)
+# Paper status (updated 2026-12-04)
 
 **Current draft:** `paper/main.pdf`, IEEE conference format (IEEEtran, two columns), **9 pages** including references. Build: `cd paper && tectonic -X compile main.tex`. No errors, undefined references or citations, overfull boxes, or `\pending` placeholders. Figures are at readable size (0.88–1.0 column width); the user accepted 9 pages for readability.
 
@@ -25,5 +25,5 @@ Every number comes from `paper/FACTS.md`, which is built only from QA-approved e
 1. **G3 Communication Credit** results on the private-reports variant (not run; needs budget).
 2. **Test-split evaluation** of the final method (G1-T), done once, at the end; all current numbers are on the validation split.
 3. **Gradient-variance measurement** (the mechanism behind G1 is still a hypothesis).
-4. G1-T on the hard task; an ablation separating γ = 1 from the time cost.
+4. ~~G1-T on the hard task; an ablation separating γ = 1 from the time cost~~ done (EXP-009, EXP-010) and in the paper. Owed: longer hard-task training.
 5. A final whole-paper read, author names and affiliations, and the target venue's page limit (the paper is at 9 pages).
