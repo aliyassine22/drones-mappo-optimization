@@ -56,5 +56,64 @@ Two-level bootstrap, sampled actions, capped time. There are two comparison runs
 - NaNs, KL ≥ 0.03, or a checkpoint hash that differs from `done.json`.
 - Arm A's γ = 1 is new for the q − c reward; if its training is unstable (KL, value loss), report that instead of a comparison.
 
-## Results
-(pending)
+## Results (awaiting QA)
+- Runs: Modal T4, commit f5d53ff, seeds 0–3, 8 runs in one app, wall time 45 min, about $4.85.
+- Checkpoint sha256 equals `done.json` for 8/8 runs. Seed 3 of arm B was first downloaded truncated; it was re-downloaded and then matched.
+- Parents: G1 (EXP-002 runs, 515a5b0), G1-T (EXP-008 runs, a44b784), scripted b3bd823.
+- Tables: `results/exp010/vs_g1_{sampled,mode}`, `results/exp010/vs_g1t_{sampled,mode}`, `results/exp010/bins_*.md`.
+
+| method (standard task) | capped time (s) | detection | duplicate rate | coverage | updates |
+|---|---|---|---|---|---|
+| G1 (γ 0.995, reward q − c) | 13.05 ± 0.11 | 0.957 | 0.033 | 22.3 | 247–250 |
+| **A: γ = 1 only** (reward q − c) | 14.05 ± 0.24 | 0.952 | 0.050 | 23.8 | 228–241 |
+| **B: time cost only** (γ 0.995, reward −c) | **12.51 ± 0.16** | 0.955 | 0.026 | 21.0 | 249–257 |
+| G1-T (γ 1, reward −c) | 12.56 ± 0.23 | 0.954 | 0.028 | 21.1 | 245–257 |
+
+**Pre-registered contrasts** (sampled actions, capped time, two-level bootstrap; "seeds agreeing" counts seeds on the improving side):
+
+| contrast | difference [95%] | seeds agreeing | reading |
+|---|---|---|---|
+| A − G1 | **+1.01 [+0.54, +1.49]** | 0/4 | A does **not** help alone; it is worse than G1 on every seed |
+| B − G1 | **−0.54 [−0.94, −0.13]** | **4/4** | B **helps alone** |
+| A − G1-T | **+1.49 [+0.97, +2.01]** | 0/4 | A is detectably worse than G1-T |
+| B − G1-T | −0.06 [−0.45, +0.34] | 2/4 | B is **not detectably worse** than G1-T |
+
+- Mode actions give the same pattern:
+  - A − G1 = +0.75 [+0.29, +1.22], 0/4;
+  - B − G1 = −0.60 [−1.03, −0.18], 4/4;
+  - A − G1-T = +1.34 [+0.83, +1.84], 0/4;
+  - B − G1-T = −0.01 [−0.41, +0.39], 1/4.
+- Detection does not differ in any contrast (all intervals include 0).
+
+**Secondary, by target distance (descriptive, mission-level):**
+- **B vs G1 mirrors G1-T vs G1** (EXP-008):
+  - 4–8 m: −0.81 [−1.24, −0.39];
+  - 8–12 m: −0.88 [−1.42, −0.34];
+  - ≥ 12 m: +0.20 [−0.77, +1.24], with far-target detection −0.020 [−0.043, +0.002].
+- **B vs G1-T:** no bin differs; every interval includes 0.
+- **A vs G1** is slower in most bins:
+  - 0–4 m: +0.94 [+0.31, +1.56];
+  - 8–12 m: +1.89 [+1.36, +2.40];
+  - edge: +2.09 [+1.34, +2.79].
+
+**PPO diagnostics:**
+- KL is 0.0042–0.0049, and explained variance 0.97–0.99. No NaNs and no entropy collapse.
+- B seed 2 has a mean clip fraction of 0.049, at the band edge (as G1-T seed 2 had).
+- Arm A is still improving over its last 50 updates (−0.8 to −1.8 s per 100 updates). G1, G1-T and B are about flat (−0.9 to +1.0).
+
+## Interpretation (by the pre-registered rule)
+- **Outcome: "one arm explains the gain".**
+  - Arm B (the per-step time-cost reward, keeping γ = 0.995) helps alone (−0.54 s, 4/4) and is not detectably worse than G1-T.
+  - Arm A (γ = 1 alone) does not help alone.
+- **G1-T's gain over G1 comes from the time-cost reward, not from removing the discount.** "Not detectably worse" is not equivalence, but B's point estimate is even slightly better than G1-T's.
+- **Removing the discount alone hurts (+1.0 s).** A plausible reading, not tested:
+  - With γ = 1, G1's reward q_t − c with c = 0.001 makes the objective P(found) − 0.001·E[steps]. That is almost pure "find it before the 100-step horizon", with very little pressure to find it early.
+  - In G1, the discount supplied that urgency. In G1-T, the time cost supplies it, so γ = 1 does no harm there.
+  - Arm A was still improving at the end of training, so part of its deficit may be slower learning.
+- **Consequence for the method description:** G1-T's gain should be attributed to the time-cost reward. G1-T's γ = 1 is what makes its expected return exactly the evaluation metric (−c·E[steps]), but it is not what gives the measured gain.
+- Arm B is a discounted variant of that identity: its return is −c Σ γ^t s_t.
+
+## Decision
+- **G1-T stays the method and the parent** (D-018). This is an ablation, so nothing is swapped.
+- B performs as well, so it is not adopted: adopting it would be selection on the validation split. B is reported as an equally good variant.
+- **The paper and docs will now state:** the gain comes from the per-step time-cost reward, and γ = 1 alone hurts.

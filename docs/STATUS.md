@@ -15,8 +15,8 @@
 | EXP-006 model mismatch (evaluation only) | results recorded | robustness check | PASS WITH NOTES, attempt 2 (docs/qa/QA-EXP006-2026-12-01-r2.md): 14/15 QA mutants caught (M11 design alternative), summary regenerates byte-identically, wording now non-inferiority; earlier FAIL: docs/qa/QA-EXP006-2026-12-01.md | 2026-12-01 | experiments/EXP-006-model-mismatch.md, results/exp006/ |
 | EXP-007 private-reports variant + radio gate | PASS (gate: communication matters; +5.07 s is a scripted radio-off penalty, ~1.3–1.6 s information value) | gate | PASS WITH NOTES (docs/qa/QA-EXP007-EXP008-2026-12-01.md) | 2026-12-01 | experiments/EXP-007-private-reports.md, results/exp007/ |
 | EXP-008 G1-T time-aligned objective | PASS, keep (−0.48 s vs G1, 4/4) | increment gate | PASS WITH NOTES (docs/qa/QA-EXP007-EXP008-2026-12-01.md) | 2026-12-01 | experiments/EXP-008-g1t-time-aligned.md, results/exp008/ |
-| EXP-009 G1-T on the hard task | pre-registered, running (D-020) | increment follow-up | pending | 2026-12-04 | experiments/EXP-009-g1t-hard-task.md |
-| EXP-010 G1-T ablation (γ = 1 vs time cost) | pre-registered, queued after EXP-009 (D-020) | ablation | pending | 2026-12-04 | experiments/EXP-010-g1t-ablation.md |
+| EXP-009 G1-T on the hard task | awaiting QA: inconclusive (+0.38 s [−0.43, +1.21] vs G1 hard, 1/4); far-target cost | increment follow-up | pending | 2026-12-04 | experiments/EXP-009-g1t-hard-task.md |
+| EXP-010 G1-T ablation (γ = 1 vs time cost) | awaiting QA: the time-cost reward explains the gain (−0.54 s vs G1, 4/4); γ = 1 alone hurts (+1.01 s) | ablation | pending | 2026-12-04 | experiments/EXP-010-g1t-ablation.md |
 | Phase 4 EXP-001 pre-run readiness | PASS | pre-run check | PASS WITH NOTES (docs/qa/QA-phase4-exp001-prerun-2026-11-27-r2.md; earlier FAIL: docs/qa/QA-phase4-exp001-prerun-2026-11-27.md) | 2026-11-27 | experiments/EXP-001-baselines-standard.md, runs/smoke_e2e |
 
 ## Session log
