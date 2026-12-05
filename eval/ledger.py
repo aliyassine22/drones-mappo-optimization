@@ -20,7 +20,7 @@ TEST_SPLITS = ("test_fast", "test_bullet")
 # Header fields copied into every ledger line.
 KEEP = ("kind", "method", "policy", "seed", "run_dir", "checkpoint", "split", "id_first", "id_last",
         "missions", "limit", "full_split", "actions", "physics", "difficulty", "particles", "batch",
-        "device")
+        "device", "drones")
 
 
 class LedgerRefusal(SystemExit):

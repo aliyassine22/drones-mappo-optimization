@@ -1,7 +1,7 @@
 """Evaluate a trained actor on a seed split under all five radio conditions.
 
 Usage: python -m eval.rl_eval RUN_DIR --split validation --actions sampled|mode
-       [--checkpoint PATH] [--device cpu|cuda] [--limit N] [--batch N]
+       [--checkpoint PATH] [--device cpu|cuda] [--limit N] [--batch N] [--drones N]
        [--i-know-this-reuses-test]
 Writes RUN_DIR/eval_<split>_<actions>.json (header + summary) and .npz (per-mission, per-radio
 arrays), and appends to the evaluation ledger. Test splits: full split only, once per checkpoint
@@ -19,6 +19,9 @@ import torch
 
 from algos.critics import Actor
 from algos.mappo import ActorPolicy
+from algos.scalable import IdFreeActor
+from sim.constants import DRONES
+from sim.team import check as check_drones
 from eval import ledger
 from eval.run_matrix import Outcome, run_crossed
 from eval.splits import SPLITS, split_ids
@@ -94,23 +97,39 @@ def id_header(split: str, ids, limit) -> dict:
             "full_split": len(ids) == high - low}
 
 
-def load_actor(checkpoint, device="cpu") -> Actor:
+def id_free(state: dict) -> bool:
+    """Whether a checkpoint's actor has no drone-ID input (flag actor.no_drone_id)."""
+    return bool(((state.get("cfg") or {}).get("flags") or {}).get("actor.no_drone_id", False))
+
+
+def load_actor(checkpoint, device="cpu", drones: int = DRONES):
+    """The checkpoint's actor: `Actor`, or `IdFreeActor` for runs with actor.no_drone_id.
+
+    An actor with a drone-ID input exists only for the original team and is refused for any
+    other `drones`.
+    """
     state = torch.load(checkpoint, map_location=device, weights_only=False)
-    actor = Actor().to(device)
+    free = id_free(state)
+    if check_drones(drones) != DRONES and not free:
+        raise SystemExit(f"{checkpoint}: this actor takes a {DRONES}-wide drone ID and cannot act "
+                         f"for {drones} drones (only actor.no_drone_id runs can)")
+    actor = (IdFreeActor if free else Actor)().to(device)
     actor.load_state_dict(state["actor"])
     return actor.eval()
 
 
 def evaluate(checkpoint, ids, greedy: bool = True, device="cpu", physics="fast",
-             difficulty="standard", batch: int = 100, particles: int = 2048) -> dict:
+             difficulty="standard", batch: int = 100, particles: int = 2048,
+             drones: int = DRONES) -> dict:
     """Crossed evaluation of a checkpoint. Returns {radio: Outcome}.
 
-    `greedy=True` takes the mode action, `False` samples from the policy.
+    `greedy=True` takes the mode action, `False` samples from the policy. `drones` is the team
+    size of the evaluation (scalable teams), which may differ from the training team size.
     """
-    actor = load_actor(checkpoint, device)
+    actor = load_actor(checkpoint, device, drones)
     return run_crossed(ids, lambda n: ActorPolicy(actor, n, particles=particles, device=device,
                                                   greedy=greedy),
-                       physics=physics, difficulty=difficulty, batch=batch)
+                       physics=physics, difficulty=difficulty, batch=batch, drones=drones)
 
 
 def resolve_checkpoint(run: Path, checkpoint) -> Path:
@@ -138,7 +157,7 @@ def run_settings(run: Path, checkpoint: Path, device: str) -> dict:
             raise SystemExit(f"checkpoint {key}={saved[key]!r} differs from config.json "
                              f"{key}={cfg[key]!r}")
     return {"method": cfg["method"], "seed": cfg.get("seed"), "difficulty": cfg["difficulty"],
-            "particles": int(cfg["particles"])}
+            "particles": int(cfg["particles"]), "train_drones": int(cfg.get("drones", DRONES))}
 
 
 def main(argv=None) -> None:
@@ -156,6 +175,9 @@ def main(argv=None) -> None:
                         choices=["cpu", "cuda"])
     parser.add_argument("--limit", type=int)
     parser.add_argument("--batch", type=int, default=100)
+    parser.add_argument("--drones", type=int, default=None,
+                        help="team size of the evaluation (default: the run's training team size); "
+                             "other sizes need an actor.no_drone_id run")
     parser.add_argument("--i-know-this-reuses-test", dest="reuse_test", action="store_true")
     args = parser.parse_args(argv)
     from eval.provenance import file_sha256, write_manifest
@@ -174,18 +196,19 @@ def main(argv=None) -> None:
                              f"{DIFFICULTIES[args.env_variant].belief!r} model, but the run was "
                              f"trained on {settings['difficulty']!r}")
         settings = {**settings, "difficulty": args.env_variant}
+    drones = check_drones(settings["train_drones"] if args.drones is None else args.drones)
     sha = file_sha256(checkpoint)
     ids = np.array(split_ids(args.split))[:args.limit]
     header = {"kind": "rl", "run_dir": str(run.resolve()), "checkpoint": str(checkpoint.resolve()),
               "checkpoint_sha256": sha, **id_header(args.split, ids, args.limit),
               "actions": args.actions, "physics": physics_for(args.split), **settings,
-              "batch": args.batch, "device": args.device,
+              "drones": drones, "batch": args.batch, "device": args.device,
               "timestamp_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(
                   timespec="seconds")}
     entry = ledger.begin(header, key=sha, reuse_test=args.reuse_test)
     results = evaluate(checkpoint, ids, greedy=args.actions == "mode", device=args.device,
                        physics=header["physics"], difficulty=settings["difficulty"],
-                       batch=args.batch, particles=settings["particles"])
+                       batch=args.batch, particles=settings["particles"], drones=drones)
     stem = f"eval_{args.split}_{args.actions}"
     header["provenance"] = write_manifest(run, f"eval_{args.split}_{args.actions}",
                                           {"device": args.device, "checkpoint_sha256": sha})

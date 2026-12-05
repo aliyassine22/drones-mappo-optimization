@@ -36,17 +36,17 @@ Both keep the objective the same in expectation (a Rao–Blackwellization of the
 ## Repository layout
 | path | content |
 |---|---|
-| `sim/` | vectorised environment, quadrotor flight model, lossy radio, task variants (standard, hard, model-mismatch, private reports) |
+| `sim/` | vectorised environment, quadrotor flight model, lossy radio, task variants (standard, hard, model-mismatch, private reports); team size (`sim/team.py`, default 3) |
 | `belief/` | particle-filter beliefs (global and per drone), rendering to network inputs |
 | `baselines/` | scripted references B1–B3 |
-| `algos/` | MAPPO trainer, critics, G1/G1-T/G2 terms (each behind a config flag, off by default) |
+| `algos/` | MAPPO trainer, critics, G1/G1-T/G2 terms, size-free networks for scalable teams (`algos/scalable.py`); each behind a config flag, off by default |
 | `eval/` | evaluation splits, crossed radio evaluation, two-level bootstrap, comparison tool with provenance checks |
-| `experiments/` | pre-registered experiment records (EXP-000 to EXP-010) and analysis scripts |
+| `experiments/` | pre-registered experiment records (EXP-000 to EXP-011) and analysis scripts |
 | `results/` | generated comparison tables, summaries and raw-file hashes |
 | `configs/` | YAML configs per method |
 | `cloud/modal_runs.py` | runs training and evaluation on Modal GPUs at a pinned commit |
 | `paper/` | IEEE paper draft (LaTeX), figures (SVG sources plus PDF), facts sheet, bibliography |
-| `docs/` | implementation guide, status, decisions, open questions, QA reports |
+| `docs/` | implementation guide, status, decisions, open questions, QA reports; scalable-teams plan (`docs/SCALABLE_TEAMS_PLAN.md`) |
 | `tests/` | about 300 tests, including golden fingerprints that prove each flag-off path reproduces its parent bit for bit |
 
 ## How to run
@@ -57,6 +57,7 @@ python -m algos.train --config configs/g1_expected_detection.yaml --seed 0 --out
 python -m eval.rl_eval runs/g1/seed0 --split validation --actions sampled
 python -m eval.compare --root <dir> --methods b4 g1 --seeds 0 1 2 3 --baseline b4 --actions sampled --scripted <dir>/scripted --out <out>
 modal run cloud/modal_runs.py --exp exp_name --runs g1t:0,g1t:1          # cloud (one app per batch)
+python -m eval.rl_eval runs/g1t_noid/seed0 --split validation --actions sampled --drones 5   # other team size
 cd paper && tectonic -X compile main.tex                                  # paper PDF
 ```
 

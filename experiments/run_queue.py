@@ -29,7 +29,8 @@ CONFIGS = {"b4": "configs/b4_mappo.yaml", "b5": "configs/b5_ippo.yaml",
            "g1t": "configs/g1t_time_aligned.yaml",
            "g1t_hard": "configs/g1t_time_aligned_hard.yaml",           # EXP-009
            "g1_gamma1": "configs/g1_gamma1.yaml",                      # EXP-010 arm A
-           "g1t_gamma0995": "configs/g1t_gamma0995.yaml"}              # EXP-010 arm B
+           "g1t_gamma0995": "configs/g1t_gamma0995.yaml",              # EXP-010 arm B
+           "g1t_noid": "configs/g1t_noid.yaml"}                        # EXP-011 (scalable teams)
 ACTIONS = ("sampled", "mode")
 REPO = Path(__file__).resolve().parents[1]
 

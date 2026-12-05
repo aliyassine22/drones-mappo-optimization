@@ -22,6 +22,13 @@ WEIGHTS = Path(__file__).resolve().parent / "weights"
 CELLS = GRID * GRID
 
 
+def require_original_team(env) -> None:
+    """The CEM-tuned policies are inference-only ports tuned for the original 3-drone team (their
+    sectors and strips are built for three drones). Refuse any other team size (scalable teams)."""
+    if getattr(env, "drones", DRONES) != DRONES:
+        raise ValueError(f"CEM-tuned policies support only {DRONES} drones, not {env.drones}")
+
+
 class LocalSearch:
     """Waypoint search with a decaying evidence map per drone (six parameters)."""
 
@@ -48,6 +55,7 @@ class LocalSearch:
         return 0.0
 
     def __call__(self, env) -> np.ndarray:
+        require_original_team(env)
         scale, radius, penalty, travel, width, decay = self.weights
         xy = env.flight.pos[..., :2]
         d2 = ((xy[:, :, None] - CENTERS) ** 2).sum(-1)
@@ -82,6 +90,7 @@ class Transit(LocalSearch):
         self.last = np.full((n, DRONES, 2), -100.0)
 
     def __call__(self, env) -> np.ndarray:
+        require_original_team(env)
         previous = self.scanned
         xy = env.flight.pos[..., :2]
         self.last[previous] = xy[previous]
@@ -134,6 +143,7 @@ class BeliefSearch:
         self.base = base
 
     def __call__(self, env) -> np.ndarray:
+        require_original_team(env)
         travel, edge, footprint, memory, power = self.params
         xy = env.flight.pos[..., :2]
         dist = np.linalg.norm(xy[:, :, None] - CENTERS, axis=-1)
@@ -182,6 +192,7 @@ class ReportSweep:
         self.depth = depth
 
     def __call__(self, env) -> np.ndarray:
+        require_original_team(env)
         s = self.spacing
         row = (self.index // 2) % 8
         col = np.where(row % 2 == 0, self.index % 2, 1 - self.index % 2)

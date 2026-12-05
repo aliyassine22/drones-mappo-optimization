@@ -4,7 +4,7 @@ from __future__ import annotations
 import numpy as np
 import torch
 
-from belief.particles import GLOBAL, VIEWERS, ParticleBelief
+from belief.particles import GLOBAL, ParticleBelief
 from sim.constants import CELL, DRONES, GRID, HORIZON, cell_index
 
 SCAN_DECAY = 17.0  # steps; the freshness constant of the old greedy baseline (OQ-11)
@@ -17,12 +17,13 @@ CRITIC_CHANNELS = 1 + DRONES + DRONES + 1
 
 
 def grids(belief: ParticleBelief, t: int) -> torch.Tensor:
-    """Weight histograms (M, VIEWERS, 14, 14). Entries sum to 1 per viewer."""
+    """Weight histograms (M, viewers, 14, 14). Entries sum to 1 per viewer."""
     cell = torch.clamp((belief.positions(t) / CELL).long(), 0, GRID - 1)
     index = cell[..., 0] + GRID * cell[..., 1]
-    out = torch.zeros((belief.m, VIEWERS, CELLS), dtype=belief.dtype, device=belief.device)
+    v = belief.viewers
+    out = torch.zeros((belief.m, v, CELLS), dtype=belief.dtype, device=belief.device)
     out.scatter_add_(2, index, belief.weights())
-    return out.view(belief.m, VIEWERS, GRID, GRID)
+    return out.view(belief.m, v, GRID, GRID)
 
 
 def _one_hot(xy: np.ndarray) -> np.ndarray:
@@ -63,3 +64,26 @@ def critic_obs(positions: np.ndarray, t: int, belief: ParticleBelief,
                                dtype=belief.dtype, device=belief.device)
     time = torch.full_like(position[:, :1], t / HORIZON)
     return torch.cat([g[:, [GLOBAL]], g[:, 1:], position, time], dim=1)
+
+
+# Pooled critic (scalable teams, flag critic.pooled): the same information as `critic_obs`, but
+# with a fixed number of channels for any team size and invariant to the order of the drones.
+POOLED_CRITIC_CHANNELS = 5      # global belief, mean and max local belief, drone count, time
+POOLED_BELIEF_CHANNELS = 3      # the first three are probability grids (log1p-rescaled)
+
+
+def critic_obs_pooled(positions: np.ndarray, t: int, belief: ParticleBelief,
+                      belief_grids: torch.Tensor | None = None) -> torch.Tensor:
+    """(M, POOLED_CRITIC_CHANNELS, 14, 14): global belief, mean and max over the drones' local
+    beliefs, the number of drones in each cell, and time.
+
+    Like `critic_obs` it uses the global belief but never the true target, and no network
+    channels (links, message ages, belief gaps; reserved for G5).
+    """
+    g = grids(belief, t) if belief_grids is None else belief_grids
+    local = g[:, 1:]
+    count = torch.as_tensor(_one_hot(np.asarray(positions)[..., :2]).sum(1, keepdims=True),
+                            dtype=belief.dtype, device=belief.device)
+    time = torch.full_like(count, t / HORIZON)
+    return torch.cat([g[:, [GLOBAL]], local.mean(1, keepdim=True), local.amax(1, keepdim=True),
+                      count, time], dim=1)

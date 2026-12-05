@@ -1,7 +1,8 @@
 """Evaluate the scripted references B1-B3 on a seed split under all five radio conditions.
 
 Usage: python -m eval.scripted_eval --split validation --out DIR [--policies NAME ...]
-       [--limit N] [--batch N] [--difficulty standard|hard|private] [--i-know-this-reuses-test]
+       [--limit N] [--batch N] [--difficulty standard|hard|private] [--drones N]
+       [--i-know-this-reuses-test]
 Writes DIR/eval_<split>_<policy>.json and .npz in the same format as eval.rl_eval, on the same
 missions and radios (run_crossed), and appends to the evaluation ledger.
 """
@@ -22,6 +23,7 @@ from eval.rl_eval import id_header, physics_for, write_results
 from eval.run_matrix import run_crossed
 from eval.splits import SPLITS, split_ids
 from sim.constants import DRONES
+from sim.team import check as check_drones
 
 BASELINES = Path(__file__).resolve().parents[1] / "baselines"
 
@@ -43,7 +45,7 @@ class Random:
         self.n, self.rng = n, np.random.default_rng(seed)
 
     def __call__(self, env) -> np.ndarray:
-        return self.rng.integers(0, 9, (self.n, DRONES))
+        return self.rng.integers(0, 9, (self.n, env.drones))
 
 
 # name: (factory, files whose content defines the policy)
@@ -58,6 +60,8 @@ POLICIES = {
     "random": (Random, []),
 }
 DEFAULT = [p for p in POLICIES if p != "random"]
+CEM_POLICIES = ("b3_transit", "b3_lookahead", "b3_miss_likelihood")   # 3 drones only
+TEAM_DEFAULT = [p for p in DEFAULT if p not in CEM_POLICIES]          # any team size
 
 
 def policy_key(name: str) -> tuple:
@@ -69,9 +73,16 @@ def policy_key(name: str) -> tuple:
 
 
 def evaluate_policy(name: str, split: str, out, limit=None, batch: int = 100,
-                    difficulty: str = "standard", reuse_test: bool = False) -> dict:
-    """Crossed evaluation of one scripted policy; writes eval_<split>_<name>.json/.npz."""
+                    difficulty: str = "standard", reuse_test: bool = False,
+                    drones: int = DRONES) -> dict:
+    """Crossed evaluation of one scripted policy; writes eval_<split>_<name>.json/.npz.
+
+    `drones` (scalable teams): team size. CEM-tuned policies (b3_*) exist only for 3 drones.
+    """
     from eval.provenance import write_manifest
+    drones = check_drones(drones)
+    if drones != DRONES and name in CEM_POLICIES:
+        raise SystemExit(f"{name} is tuned for {DRONES} drones only; not evaluated with {drones}")
     if limit is not None and split in ledger.TEST_SPLITS:
         raise SystemExit(f"--limit is not allowed on {split}: test splits are evaluated whole")
     out = Path(out)
@@ -80,12 +91,13 @@ def evaluate_policy(name: str, split: str, out, limit=None, batch: int = 100,
     header = {"kind": "scripted", "policy": name, "method": name, "policy_sha256": key,
               "policy_files": files, **id_header(split, ids, limit),
               "actions": "seeded random" if name == "random" else "deterministic",
-              "physics": physics_for(split), "difficulty": difficulty, "batch": batch,
+              "physics": physics_for(split), "difficulty": difficulty, "drones": drones,
+              "batch": batch,
               "timestamp_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(
                   timespec="seconds")}
     entry = ledger.begin(header, key=key, reuse_test=reuse_test)
     results = run_crossed(ids, POLICIES[name][0], physics=header["physics"], batch=batch,
-                          difficulty=difficulty)
+                          difficulty=difficulty, drones=drones)
     stem = f"eval_{split}_{name}"
     header["provenance"] = write_manifest(out, f"scripted_{split}_{name}", {"device": "cpu"})
     doc = write_results(out, stem, results, header)
@@ -99,15 +111,18 @@ def main(argv=None) -> None:
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--split", required=True, choices=[s for s in SPLITS if s != "train"])
     parser.add_argument("--out", required=True)
-    parser.add_argument("--policies", nargs="+", default=DEFAULT, choices=list(POLICIES))
+    parser.add_argument("--policies", nargs="+", default=None, choices=list(POLICIES),
+                        help="default: all references (B1-B3) for 3 drones; B1 and B2 otherwise")
     parser.add_argument("--limit", type=int)
     parser.add_argument("--batch", type=int, default=100)
     parser.add_argument("--difficulty", default="standard", choices=list(DIFFICULTIES))
+    parser.add_argument("--drones", type=int, default=DRONES)
     parser.add_argument("--i-know-this-reuses-test", dest="reuse_test", action="store_true")
     args = parser.parse_args(argv)
-    for name in args.policies:
+    policies = args.policies or (DEFAULT if args.drones == DRONES else TEAM_DEFAULT)
+    for name in policies:
         doc = evaluate_policy(name, args.split, args.out, args.limit, args.batch,
-                              args.difficulty, args.reuse_test)
+                              args.difficulty, args.reuse_test, args.drones)
         row = doc["summary"]["all"]
         print(f"{name:20s} " + "  ".join(f"{k} {v:.3f}" for k, v in row.items()), flush=True)
 

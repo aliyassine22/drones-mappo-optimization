@@ -30,7 +30,10 @@ METRICS = {"capped_s": ("capped_s", "lower"), "detection": ("found", "higher"),
            "coverage": ("coverage", "higher")}
 CLAIMED = ("capped_s", "detection")     # pre-registered comparisons (EXP-001)
 MATCH = ("split", "split_range", "id_first", "id_last", "missions", "full_split", "physics",
-         "difficulty")
+         "difficulty", "drones")
+# Header fields added later; a header without one predates it and used this value (scalable
+# teams: every evaluation before D-021 ran the original 3-drone team).
+HEADER_DEFAULTS = {"drones": 3}
 RL_MATCH = MATCH + ("actions", "batch", "device")   # sampled numbers depend on batch and device
 # Training-config keys that may differ between the compared runs. Everything else (budget, lr,
 # gamma, lam, clip, epochs, minibatches, entropy schedule, value_coef, max_grad_norm, particles,
@@ -49,7 +52,7 @@ CONFIG_METHOD = {"b4": "mappo", "b5": "ippo", "b6": "shaping", "b7": "coma", "g1
                  "g2_wi05": "mappo", "g2_wi10": "mappo",
                  "b4_hard": "mappo", "b5_hard": "ippo", "b6_hard": "shaping", "b7_hard": "coma",
                  "g1_hard": "mappo", "g1t": "mappo", "g1t_hard": "mappo", "g1_gamma1": "mappo",
-                 "g1t_gamma0995": "mappo"}
+                 "g1t_gamma0995": "mappo", "g1t_noid": "mappo"}
 # Research flags that must be on for each label (all other flags off). QA G1 r2: a label cannot
 # silently hold a run with other flags.
 LABEL_FLAGS = {"b4": (), "b5": (), "b6": (), "b7": (), "g1": ("reward.expected_detection",),
@@ -60,14 +63,17 @@ LABEL_FLAGS = {"b4": (), "b5": (), "b6": (), "b7": (), "g1": ("reward.expected_d
                "g1t": ("reward.expected_detection", "reward.time_aligned"),
                "g1t_hard": ("reward.expected_detection", "reward.time_aligned"),
                "g1_gamma1": ("reward.expected_detection",),
-               "g1t_gamma0995": ("reward.expected_detection", "reward.time_aligned")}
+               "g1t_gamma0995": ("reward.expected_detection", "reward.time_aligned"),
+               # Scalable teams (D-021): G1-T with the ID-free actor (EXP-011).
+               "g1t_noid": ("reward.expected_detection", "reward.time_aligned", "actor.no_drone_id")}
 LABEL_SETTINGS = {"g2_wi05": {"credit_w_individual": 0.5}, "g2_wi10": {"credit_w_individual": 1.0},
                   "g1t": {"gamma": 1.0, "time_cost": 0.01},
                   "g1t_hard": {"gamma": 1.0, "time_cost": 0.01},
                   "g1_gamma1": {"gamma": 1.0},
-                  "g1t_gamma0995": {"gamma": 0.995, "time_cost": 0.01}}
+                  "g1t_gamma0995": {"gamma": 0.995, "time_cost": 0.01},
+                  "g1t_noid": {"gamma": 1.0, "time_cost": 0.01}}
 # Config fields added after EXP-001; a config.json without one predates it and used this default.
-LATER_FIELDS = {"credit_w_team": 1.0, "credit_w_individual": 1.0, "time_cost": 0.01}
+LATER_FIELDS = {"credit_w_team": 1.0, "credit_w_individual": 1.0, "time_cost": 0.01, "drones": 3}
 # Parent commits accepted by --parent-commit, each with the golden fingerprint proving that the
 # newer code reproduces it with the newer flags off.
 GOLDEN_PARENTS = {
@@ -168,11 +174,14 @@ def expected_files(root: Path, methods, seeds, split, actions, scripted: Path, p
 def check_same(items: list, keys) -> None:
     """Refuse evaluations whose headers differ on `keys` or that ran on other missions."""
     (name0, h0, a0), rest = items[0], items[1:]
+
+    def get(h, k):
+        return h.get(k, HEADER_DEFAULTS.get(k))
     for name, h, a in rest:
-        diff = [k for k in keys if h.get(k) != h0.get(k)]
+        diff = [k for k in keys if get(h, k) != get(h0, k)]
         if diff:
             raise CompareError(f"{name} differs from {name0} in " + ", ".join(
-                f"{k}: {h.get(k)!r} vs {h0.get(k)!r}" for k in diff))
+                f"{k}: {get(h, k)!r} vs {get(h0, k)!r}" for k in diff))
         if not np.array_equal(a["ids"], a0["ids"]) or list(a["radios"]) != list(a0["radios"]):
             raise CompareError(f"{name} was evaluated on other missions or radios than {name0}")
 
@@ -301,7 +310,10 @@ def compare(args) -> dict:
     h0 = next(iter(rl.values()))[0]
     radios = [str(r) for r in next(iter(rl.values()))[1]["radios"]]
     boot = {"resamples": args.resamples, "seed": args.bootstrap_seed}
-    out = {"setting": {k: h0.get(k) for k in RL_MATCH + ("split_range",)},
+    setting = {k: h0.get(k, HEADER_DEFAULTS.get(k)) for k in RL_MATCH + ("split_range",)}
+    if setting["drones"] == HEADER_DEFAULTS["drones"]:
+        del setting["drones"]          # original team: summaries stay byte-identical to earlier ones
+    out = {"setting": setting,
            "git_commits": git_commits,
            "methods": {}, "scripted": {}, "differences": {}, "scripted_vs_baseline": {},
            "diagnostics": {f"{m}/seed{s}": d for (m, s), d in logs.items()},
@@ -357,7 +369,9 @@ def table(s: dict, baseline: str) -> str:
     st = s["setting"]
     lines = [f"# Comparison ({st['split']} {st['id_first']}-{st['id_last']}, {st['missions']} "
              f"missions x {len(s['radios'])} radios, {st['physics']}, {st['difficulty']}, "
-             f"actions {st['actions']})", ""]
+             f"actions {st['actions']}"
+             # Team size only when it is not the original 3, so earlier tables stay byte-identical.
+             + (f", {st['drones']} drones" if st.get("drones", 3) != 3 else "") + ")", ""]
     if s.get("git_commits"):
         lines += ["Code: git commit " + ", ".join(s["git_commits"]), ""]
     if not st["full_split"]:

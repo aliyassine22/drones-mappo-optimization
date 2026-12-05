@@ -1,0 +1,9 @@
+# EXP-011 (scalable teams, D-021): G1-T with the ID-free shared actor. Only change vs
+# configs/g1t_time_aligned.yaml: flag actor.no_drone_id. Trained with the original 3 drones.
+method: mappo
+gamma: 1.0
+time_cost: 0.01
+flags:
+  reward.expected_detection: true
+  reward.time_aligned: true
+  actor.no_drone_id: true

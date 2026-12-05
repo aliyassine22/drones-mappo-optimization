@@ -9,6 +9,7 @@ settings. No two containers write the same file.
     modal run cloud/modal_runs.py --exp exp002 --runs g1:0,g1:1,g1:2,g1:3
     modal run cloud/modal_runs.py --exp exp002_pilot --runs g1:900 --stop-after 10 --no-eval
     modal run cloud/modal_runs.py --exp exp002 --status-only
+    modal run cloud/modal_runs.py --exp exp011 --transfer g1t_noid:2,4,5,6   # scalable teams
     modal volume get drone-marl-runs <exp> <local dir>
 
 COMMIT must be committed locally (it need not be pushed). Cost rules: docs/COMPUTE.md.
@@ -139,18 +140,20 @@ def eval_snapshot(exp: str, method: str, seed: int, snapshot: str, out_exp: str)
 
 @app.function(cpu=CORES, memory=GIB * 1024, timeout=4 * 3600, volumes={"/vol": volume},
               retries=modal.Retries(max_retries=1, initial_delay=10.0))
-def scripted(exp: str, difficulty: str) -> dict:
-    """Scripted references (B1-B3) on the validation split for one task variant (CPU only)."""
+def scripted(exp: str, difficulty: str, drones: int = 3) -> dict:
+    """Scripted references on the validation split for one task variant (CPU only): B1-B3 for
+    the original 3 drones, B1 and B2 for other team sizes (CEM-tuned B3 is 3-drone only)."""
     import os
     out = Path("/vol") / exp / "scripted"
     out.mkdir(parents=True, exist_ok=True)
     env = {**os.environ, "DRONE_EVAL_LEDGER": str(out / "eval_ledger.jsonl")}
     cmd = ["python", "-u", "-m", "eval.scripted_eval", "--split", "validation", "--out", str(out),
-           "--difficulty", difficulty]
+           "--difficulty", difficulty, "--drones", str(drones)]
     print("$", " ".join(cmd), flush=True)
     rc = subprocess.run(cmd, cwd=REPO, env=env).returncode
     volume.commit()
-    return {"scripted": difficulty, "rc": rc, "files": sorted(p.name for p in out.glob("*.npz"))}
+    return {"scripted": difficulty, "drones": drones, "rc": rc,
+            "files": sorted(p.name for p in out.glob("*.npz"))}
 
 
 @app.function(gpu="T4", cpu=CORES, memory=GIB * 1024, max_containers=MAX_GPUS, timeout=3600, volumes={"/vol": volume})
@@ -174,6 +177,35 @@ def eval_variant(src: str, method: str, seed: int, variant: str, out_exp: str) -
     return {"method": method, "seed": seed, "variant": variant, "rc": rc}
 
 
+@app.function(gpu="T4", cpu=CORES, memory=GIB * 1024, max_containers=MAX_GPUS, timeout=3600,
+              volumes={"/vol": volume})
+def eval_transfer(exp: str, method: str, seed: int, drones: int) -> dict:
+    """Scalable teams (EXP-011): evaluate a finished run's final checkpoint with another team size,
+    in a separate copy of the run directory (<exp>/n<drones>/<method>/seed<k>), sampled and mode
+    actions. The training run itself is never modified."""
+    import os
+    import shutil
+    volume.reload()
+    src = Path("/vol") / exp / f"{method}_seed{seed}" / method / f"seed{seed}"
+    dst = Path("/vol") / exp / f"n{drones}" / method / f"seed{seed}"
+    dst.mkdir(parents=True, exist_ok=True)
+    for name in ("config.json", "manifest_train.json", "log.jsonl", "final.pt"):
+        shutil.copyfile(src / name, dst / name)
+    env = {**os.environ, "DRONE_EVAL_LEDGER": str(dst / "eval_ledger.jsonl")}
+    rcs = {}
+    for actions in ("sampled", "mode"):
+        if (dst / f"eval_validation_{actions}.json").exists():
+            rcs[actions] = "exists"
+            continue
+        cmd = ["python", "-u", "-m", "eval.rl_eval", str(dst), "--split", "validation", "--actions",
+               actions, "--device", "cuda", "--drones", str(drones)]
+        print("$", " ".join(cmd), flush=True)
+        rcs[actions] = subprocess.run(cmd, cwd=REPO, env=env).returncode
+    volume.commit()
+    return {"method": method, "seed": seed, "drones": drones, "rc": rcs,
+            "commit": os.environ["DRONE_COMMIT"]}
+
+
 @app.function(volumes={"/vol": volume}, timeout=300)
 def status(exp: str) -> str:
     volume.reload()
@@ -192,9 +224,27 @@ def status(exp: str) -> str:
 @app.local_entrypoint()
 def main(exp: str, runs: str = "", stop_after: int = 0, no_eval: bool = False,
          status_only: bool = False, snapshot: str = "", out_exp: str = "", budget: int = 0,
-         scripted_difficulty: str = "", mismatch: bool = False):
+         scripted_difficulty: str = "", mismatch: bool = False, transfer: str = "",
+         seeds: str = "0,1,2,3"):
     if status_only:
         print(status.remote(exp))
+        return
+    if transfer:
+        # Scalable teams: "<method>:<n>,<n>,..." evaluates <exp>/<method>_seed<k> at each team
+        # size, plus the scripted references (B1, B2) at each size in <exp>/n<n>/scripted.
+        method, sizes = transfer.split(":")
+        sizes = [int(n) for n in sizes.split(",") if n]
+        seed_list = [int(k) for k in seeds.split(",") if k]
+        jobs = [(exp, method, k, n) for n in sizes for k in seed_list]
+        print(f"commit {COMMIT}; transfer {method} seeds {seed_list} -> sizes {sizes} ({len(jobs)} evals)")
+        start = time.time()
+        scs = [scripted.spawn(f"{exp}/n{n}", "standard", n) for n in sizes]
+        results = list(eval_transfer.starmap(jobs))
+        for r in results:
+            print(json.dumps(r))
+        for sc in scs:
+            print(json.dumps(sc.get()))
+        print(f"wall {(time.time() - start) / 60:.1f} min")
         return
     if mismatch:
         from sim.constants import MISMATCH

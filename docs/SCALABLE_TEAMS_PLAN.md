@@ -1,0 +1,52 @@
+# Scalable teams: plan (branch `feat/scalable-teams`)
+
+Status: **S0 in progress** (2026-12-05). Decisions D-021 to D-024. Literature: [docs/notes/literature-scalable-marl-2026-12-05.md](notes/literature-scalable-marl-2026-12-05.md).
+
+## Goal
+Make the trained search policy work with a different number of drones than it was trained with (and, in a later stage, a larger map), and measure what that gives. Research question: **does an expected-detection MAPPO policy (G1-T) trained with 3 drones transfer to 2, 4, 5 and 6 drones, and does training on mixed team sizes do better?**
+
+## Rules (same as the rest of the project)
+- One research change per flag, default off. With every new option off, the code reproduces its parents bit for bit: the golden fingerprints in `tests/data/` (B4 b3bd823, G1 4c17303, G1-T a44b784, hard 158a0e3, standard/hard fff77cd, private) and the old-repository equivalence test must pass unchanged.
+- `ENV_VERSION` stays 1.0: the default 3-drone world is unchanged; other team sizes are a new, recorded setting (`drones` in every config, evaluation header and ledger line).
+- Every experiment is pre-registered in `experiments/` before launch, piloted, run on seeds 0–3 (D-010), evaluated on the validation split only, compared with `eval.compare`, and gated by the qa-reviewer (max 3 attempts). Null results are recorded. **No test split is used** in this extension without asking the user.
+- Merge into `main` only after QA PASS and the user's agreement.
+
+## Design
+### Environment and beliefs: team size is a parameter (`drones`, default 3)
+| Part | Rule | Why |
+|---|---|---|
+| `sim/team.py` (new) | `starts(n)`: evenly spaced along y = 8 m, centred on x = 21, spacing min(9, 36/(n−1)) m (n = 3 gives the old (12, 8), (21, 8), (30, 8)); `links(n)`: directed pairs in the old order | One place for team-size rules |
+| Detectors (`scenario.py`) | The old (100, 3) draw from the mission stream is kept as is; drones 4+ draw from a separate stream `SeedSequence([seed, 703])`; n < 3 uses the first n columns | 3-drone missions unchanged; teams are **nested** (drone i has the same detector draws in every team size), so comparisons across team sizes are paired |
+| Radio traces (`radio.py`) | Links among drones 0–2 come from the old 3-drone trace; every other link (a, b) from `SeedSequence([seed, 701, a, b])` with the same per-link rule | Same reasons; each link still loses exactly 25 of 100 slots |
+| Private reports | Drones 0–2 from the old stream; drones 4+ from `SeedSequence([seed, 702, 1])` | Same reasons |
+| Beliefs (`belief/particles.py`) | N + 1 viewers; per-viewer random streams already keyed by viewer | Unchanged for n = 3 |
+| Scripted references | Sweep: sectors of width 42/n (identical for n = 3); Greedy and Radio-aware Greedy: sector width 42/n (already); **CEM-tuned (B3) refuse n ≠ 3** (inference-only ports tuned for 3 drones) | No silent misuse of a 3-drone policy |
+
+Map size stays 42 m in S0/S1. It becomes a parameter in S2, with its own infrastructure gate.
+
+### Networks: two flags, one change each
+| Flag | Change | Used first in |
+|---|---|---|
+| `actor.no_drone_id` | The shared actor drops its 3-wide drone-ID one-hot; otherwise the same network. It then runs for any number of drones. | EXP-011 |
+| `critic.pooled` | Critic input of fixed width for any team size: global belief, mean and max of the local beliefs, drone-count map, time (5 channels instead of 8). Value per mission, invariant to drone order. | EXP-012 |
+
+Without `actor.no_drone_id` (and `critic.pooled` for the critic) a run with `drones != 3` is refused. The G1/G1-T reward code is unchanged: q_t is already a product over the scanning drones.
+
+### Evaluation
+- `eval.rl_eval --drones N` evaluates a checkpoint with N drones (refused for actors that need the drone ID when N ≠ 3); `eval.scripted_eval --drones N`.
+- Headers and ledger lines record `drones`; `eval.compare` refuses mixing team sizes (a missing field means 3, as in every earlier record).
+- Modal: `eval_transfer` (copy of a finished run evaluated at another team size) and `scripted --drones N`.
+
+## Stages
+| Stage | Content | Gate | Budget |
+|---|---|---|---|
+| **S0** | Infrastructure above + tests | Gate S0 (QA) | none (CPU) |
+| **S1a, EXP-011** | Train G1-T with `actor.no_drone_id` at 3 drones; Gate 1: non-inferior to G1-T; then zero-shot evaluation at 2, 4, 5, 6 drones against Sweep and the Greedy references at the same team size | EXP-011 QA | about $3–4 |
+| S1b, EXP-012 | Mixed team sizes in training (`critic.pooled`), vs EXP-011 | QA | about $4–6 |
+| EXP-013 | G2 Per-Drone Credit at 6 drones (credit dilution) | QA | about $3–5 |
+| S2 | Map size (fully convolutional or drone-centred inputs; horizon scaled), constant-density and fixed-team sweeps; G1 as a check arm | own gates | later |
+
+## Log
+- 2026-12-05: plan agreed with the user (defaults: G1-T base, S0 + S1a now, team sizes {2, 3, 4, 5, 6}); branch created from `e89ba02`; nothing pushed from the test-split work yet.
+- 2026-12-05: S0 code written (sim/team.py, scenario/radio/env/beliefs take `drones`, algos/scalable.py, flags, rl_eval/scripted_eval `--drones`, compare team-size checks, Modal `--transfer`); tests/test_scalable_teams.py; EXP-011 pre-registered with experiments/exp011_transfer.py.
+- 2026-12-05: **the stored golden fingerprints do not reproduce on this machine even at the untouched base commit e89ba02** (training losses differ in the 4th–7th significant digit after the first update; rollouts identical; deterministic run to run). So Gate S0 proves the 3-drone paths unchanged by a same-machine base-vs-branch comparison (experiments/s0_equivalence.py), in addition to the test suite.

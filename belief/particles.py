@@ -30,11 +30,12 @@ from scipy.special import log_ndtr, ndtr, ndtri
 
 from sim.constants import (CENTERS, DETECTION_PROBABILITY, DIFFICULTIES, DRONES, HORIZON,
                            REPORT_HIGH, REPORT_LOW)
+from sim.team import check
 
 DRIFT_LIMIT = 0.095
 DRIFT_SIGMA = 0.04
 GLOBAL = 0
-VIEWERS = 1 + DRONES
+VIEWERS = 1 + DRONES    # viewers of the default 3-drone team; instances use `self.viewers`
 _MISS_LOG = math.log(1.0 - DETECTION_PROBABILITY)
 X0_LOW, X0_HIGH = 2.0, 40.0   # clip bounds of the initial target position (scenario)
 PRIVATE_STREAM = 906          # particle draws of the private variant, one stream per viewer
@@ -121,16 +122,23 @@ class ParticleBelief:
     `"prior"` draws them uniformly and weights by the likelihood (guide 6.1 literally). Both
     represent the same distribution, but the second starts with a low ESS (OQ-13).
 
-    Difficulty `private`: pass `report=None` and `reports` (M, DRONES, 2), the private
+    Difficulty `private`: pass `report=None` and `reports` (M, drones, 2), the private
     reports (module docstring). `from_env` picks the right inputs for a VecSearch.
+
+    `drones` (scalable teams): the team size, so there are 1 + drones viewers. Viewer v's random
+    streams are keyed by v, so the viewers of the original three drones draw exactly as before.
     """
 
     def __init__(self, report, estimated_drift, seeds, n: int = 2048, device="cpu",
                  dtype=torch.float32, resample: bool = True, ess_fraction: float = 0.25,
                  jitter_x: float = 0.3, jitter_d: float = 0.005,
                  drift_sampling: str = "posterior", difficulty: str = "standard",
-                 reports=None) -> None:
+                 reports=None, drones: int = DRONES) -> None:
         self.m, self.n = len(seeds), n
+        self.drones = check(drones if reports is None else np.shape(reports)[1])
+        if reports is not None and drones != self.drones:
+            raise ValueError(f"reports are for {self.drones} drones, but drones={drones}")
+        self.viewers = 1 + self.drones
         self.device, self.dtype = torch.device(device), dtype
         self.resample = resample
         self.ess_fraction = ess_fraction
@@ -143,10 +151,10 @@ class ParticleBelief:
             raise ValueError("`reports` is required for difficulty 'private', and only there")
         self.resample_log: list[ResampleEvent] = []
         self._rngs = [[np.random.default_rng(np.random.SeedSequence([int(s), 905, 1 + v]))
-                       for v in range(VIEWERS)] for s in seeds]
+                       for v in range(self.viewers)] for s in seeds]
         estimate = np.asarray(estimated_drift, float)
         # (mission, receiver, source, stamp): records already applied.
-        self._seen = torch.zeros((self.m, DRONES, DRONES, HORIZON + 1), dtype=torch.bool)
+        self._seen = torch.zeros((self.m, self.drones, self.drones, HORIZON + 1), dtype=torch.bool)
         if self.private:
             self._init_private(np.asarray(reports, float), estimate, seeds, drift_sampling)
             return
@@ -164,19 +172,19 @@ class ParticleBelief:
             logw = -((estimate[:, None] - d) ** 2).sum(-1) / (2 * DRIFT_SIGMA ** 2)
 
         def per_viewer(a):
-            return self._tensor(a)[:, None].repeat(1, VIEWERS, *([1] * (a.ndim - 1)))
+            return self._tensor(a)[:, None].repeat(1, self.viewers, *([1] * (a.ndim - 1)))
 
-        self.x0, self.d = per_viewer(x0), per_viewer(d)      # (M, VIEWERS, N, 2)
-        self.logw = per_viewer(logw)                         # (M, VIEWERS, N)
+        self.x0, self.d = per_viewer(x0), per_viewer(d)      # (M, viewers, N, 2)
+        self.logw = per_viewer(logw)                         # (M, viewers, N)
         self.logw -= torch.logsumexp(self.logw, -1, keepdim=True)
 
     def _init_private(self, reports, estimate, seeds, drift_sampling) -> None:
         """Per-viewer importance draws given the reports each viewer holds (EXP-007)."""
         m, n = self.m, self.n
-        x0, d = np.empty((m, VIEWERS, n, 2)), np.empty((m, VIEWERS, n, 2))
-        logw = np.empty((m, VIEWERS, n))
+        x0, d = np.empty((m, self.viewers, n, 2)), np.empty((m, self.viewers, n, 2))
+        logw = np.empty((m, self.viewers, n))
         for i, s in enumerate(seeds):
-            for v in range(VIEWERS):
+            for v in range(self.viewers):
                 held = reports[i] if v == GLOBAL else reports[i, v - 1:v]
                 mean, scale = held.mean(0), self.sigma / math.sqrt(len(held))
                 centre, spread = private_proposal(mean, scale, self.sigma)
@@ -189,19 +197,20 @@ class ParticleBelief:
             logw += -((estimate[:, None, None] - d) ** 2).sum(-1) / (2 * DRIFT_SIGMA ** 2)
         self.x0, self.d, self.logw = self._tensor(x0), self._tensor(d), self._tensor(logw)
         self.logw -= torch.logsumexp(self.logw, -1, keepdim=True)
-        self.reports = self._tensor(reports)                                 # (M, DRONES, 2)
+        self.reports = self._tensor(reports)                                 # (M, drones, 2)
         # (mission, receiver, source): reports held; each drone holds its own from the start.
-        self._report_seen = torch.eye(DRONES, dtype=torch.bool).repeat(m, 1, 1)
+        self._report_seen = torch.eye(self.drones, dtype=torch.bool).repeat(m, 1, 1)
 
     @classmethod
     def from_env(cls, env, seeds=None, **kw) -> "ParticleBelief":
         """Belief for a VecSearch's missions: the public report, or the private reports."""
         seeds = env.ids if seeds is None else seeds
         name = env.difficulty.belief       # the assumed model (differs only in mismatch variants)
+        drones = getattr(env, "drones", DRONES)
         if env.private:
             return cls(None, env.estimated_drift, seeds, difficulty=name,
-                       reports=env.scenario.private_reports, **kw)
-        return cls(env.report, env.estimated_drift, seeds, difficulty=name, **kw)
+                       reports=env.scenario.private_reports, drones=drones, **kw)
+        return cls(env.report, env.estimated_drift, seeds, difficulty=name, drones=drones, **kw)
 
     def _tensor(self, a) -> torch.Tensor:
         # Copies, so read-only NumPy views are safe.
@@ -209,15 +218,15 @@ class ParticleBelief:
 
     # ---- trajectories and weights -------------------------------------------------
     def positions(self, t) -> torch.Tensor:
-        """Particle positions after t steps, (M, VIEWERS, N, 2); same rule as the target."""
+        """Particle positions after t steps, (M, viewers, N, 2); same rule as the target."""
         return torch.clamp(self.x0 + self.d * t, 1.0, 41.0)
 
     def weights(self) -> torch.Tensor:
-        """Normalized weights (M, VIEWERS, N)."""
+        """Normalized weights (M, viewers, N)."""
         return torch.exp(self.logw)
 
     def ess(self) -> torch.Tensor:
-        """Effective sample size per mission and viewer, (M, VIEWERS)."""
+        """Effective sample size per mission and viewer, (M, viewers)."""
         return 1.0 / (self.weights() ** 2).sum(-1)
 
     # ---- updates ------------------------------------------------------------------
@@ -231,7 +240,7 @@ class ParticleBelief:
         mission = torch.as_tensor(np.asarray(mission), dtype=torch.long, device=self.device)
         viewer = torch.as_tensor(np.asarray(viewer), dtype=torch.long, device=self.device)
         xy, stamp = self._tensor(np.asarray(xy)), self._tensor(np.asarray(stamp))
-        rows = mission * VIEWERS + viewer
+        rows = mission * self.viewers + viewer
         x0 = self.x0.view(-1, self.n, 2)
         d = self.d.view(-1, self.n, 2)
         logw = self.logw.view(-1, self.n)
@@ -263,7 +272,8 @@ class ParticleBelief:
             return
         key = tuple(torch.as_tensor(np.asarray(k)) for k in
                     (delivered.mission, delivered.dst, delivered.src, delivered.stamp))
-        flat = ((key[0] * DRONES + key[1]) * DRONES + key[2]) * (HORIZON + 1) + key[3]
+        k = self.drones
+        flat = ((key[0] * k + key[1]) * k + key[2]) * (HORIZON + 1) + key[3]
         # A record listed twice in one call is also applied only once.
         _, first = np.unique(flat.numpy(), return_index=True)
         keep = np.zeros(len(flat), bool)
@@ -289,7 +299,7 @@ class ParticleBelief:
             raise ValueError("reports are delivered only in the private variant")
         key = tuple(torch.as_tensor(np.asarray(k), dtype=torch.long)
                     for k in (delivered.mission, delivered.dst, delivered.src))
-        flat = ((key[0] * DRONES + key[1]) * DRONES + key[2]).numpy()
+        flat = ((key[0] * self.drones + key[1]) * self.drones + key[2]).numpy()
         _, first = np.unique(flat, return_index=True)
         keep = np.zeros(len(flat), bool)
         keep[first] = True
@@ -299,7 +309,7 @@ class ParticleBelief:
         mission, dst, src = (k[torch.as_tensor(keep)] for k in key)
         self._report_seen[mission, dst, src] = True
         mission, dst, src = (k.to(self.device) for k in (mission, dst, src))
-        rows = mission * VIEWERS + 1 + dst
+        rows = mission * self.viewers + 1 + dst
         x0 = self.x0.view(-1, self.n, 2)
         logw = self.logw.view(-1, self.n)
         report = self.reports[mission, src]                                  # (events, 2)
@@ -312,12 +322,12 @@ class ParticleBelief:
         """Probability that at least one drone detects in step t, before the miss update.
 
         Uses the product formula, so overlapping footprints are handled exactly.
-        `scans` is (M, DRONES) bool and `positions` (M, DRONES, 2 or 3).
+        `scans` is (M, drones) bool and `positions` (M, drones, 2 or 3).
         """
         z = self._tensor(np.asarray(positions)[..., :2])
         scan = torch.as_tensor(np.asarray(scans), device=self.device)
         pos = torch.clamp(self.x0[:, viewer] + self.d[:, viewer] * t, 1.0, 41.0)
-        d2 = ((pos[:, None] - z[:, :, None]) ** 2).sum(-1)                       # (M, DRONES, N)
+        d2 = ((pos[:, None] - z[:, :, None]) ** 2).sum(-1)                       # (M, drones, N)
         hit = (d2 <= self.radius ** 2) & scan[:, :, None]
         miss = torch.where(hit, 1.0 - DETECTION_PROBABILITY, 1.0).prod(dim=1)    # (M, N)
         return (self.weights()[:, viewer] * (1.0 - miss)).sum(-1)
