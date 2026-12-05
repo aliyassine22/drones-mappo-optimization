@@ -121,7 +121,7 @@ def main(argv=None) -> None:
     s = summarise(Path(args.root), args.sizes, args.seeds, args.actions)
     text = table(s, args.actions, args.seeds)
     if args.exploratory:
-        text = "**EXPLORATORY: not the pre-registered seed set.**
+        text = "**EXPLORATORY: not the pre-registered seed set.**" + "
 
 " + text
     print(text)
