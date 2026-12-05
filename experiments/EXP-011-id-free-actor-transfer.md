@@ -43,6 +43,10 @@
 ## Pilot
 Seed 900 (pilot-only), 10 updates, local GPU, no evaluation: checks that the run starts, PPO diagnostics are in range and nothing is NaN. Not a result.
 
+## Pilot (not a result)
+- 2026-12-05, commit e3b7f94, local RTX 3050 Ti, seed 900, 10 updates, `python -m algos.train --config configs/g1t_noid.yaml --seed 900 --out runs/exp011_pilot/g1t_noid/seed900 --device cuda --stop-after-updates 10`.
+- Healthy: training detection 0.22 → 0.61, capped time 44.1 → 30.3 s; KL 0.004–0.007; clip fraction 0.019 → 0.082 (in the 0.05–0.3 band from update 4); entropy 2.19 → 1.95; explained variance 0.73 → 0.94; no NaN; 3 + 7.7 s per update.
+
 ## Deviations (all before any EXP-011 run)
 - 2026-12-05, after Gate S0 QA attempt 1 (docs/qa/QA-S0-scalable-teams-2026-12-05.md): H2's reference changed from B2r alone to the best of B1/B2/B2r per size (B2r is not always the strongest: on 200 missions B2 beat it at 6 drones and Sweep tied it at 5); g1t_noid − g1 added to Gate 1's reported contrasts with a note on the margin; nesting wording corrected (starts are re-spaced per team size).
 
