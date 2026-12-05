@@ -23,7 +23,7 @@
 **Gate 1 (non-inferiority at 3 drones).** Metric: capped time to first detection (s). Δ₁ = g1t_noid − g1t, two-level bootstrap (missions within seeds; 10,000 resamples, seed 0), seeds 0–3, via `eval.compare --methods g1t g1t_noid --baseline g1t --parent-commit a44b784 b3bd823`.
 - **Non-inferior** iff the upper end of the 95% interval of Δ₁ is below **+0.5 s** (about G1-T's own gain over G1).
 - Otherwise: "removing the drone ID costs performance"; the transfer results are still reported, labelled with that cost, and EXP-012 must address it before any scaling claim.
-- Also reported: the usual claim rule in the other direction (gain: interval below 0 and 4/4 seeds), detection, PPO diagnostics (KL, clip fraction, entropy, explained variance against the Gate 4 bands), and **g1t_noid − g1** (G1, EXP-002 runs, parent 515a5b0) with the same two-level bootstrap.
+- Also reported: the usual claim rule in the other direction (gain: interval below 0 and 4/4 seeds), detection, PPO diagnostics (KL, clip fraction, entropy, explained variance against the Gate 4 bands), and **g1t_noid − g1** (G1, EXP-002 runs, parent 515a5b0) with the same two-level bootstrap: `python -m eval.compare --root runs/exp011/compare_g1 --methods g1 g1t_noid --seeds 0 1 2 3 --baseline g1 --actions sampled --scripted runs/exp001/scripted --parent-commit 515a5b0 b3bd823 --out results/exp011/vs_g1_sampled` (run directories copied/linked under one root).
 - Note on the margin (Gate S0 QA): +0.5 s is about G1-T's whole gain over G1 (−0.48 s), so "non-inferior to G1-T" alone cannot show that the ID-free actor keeps G1-T's advantage over G1; the g1t_noid − g1 contrast is reported for that. A tighter margin would be underpowered with 4 seeds.
 
 **Transfer (H2, per team size n ∈ {2, 4, 5, 6}).** Reference R(n) = the best of B1 Sweep, B2 Greedy and B2r Radio-aware Greedy at size n (lowest mean capped time over the full split). Δₙ = g1t_noid(n) − R(n) in capped time, mission-level paired bootstrap of the seed-mean (10,000 resamples, seed 0), computed by `python -m experiments.exp011_transfer --root runs/exp011 --sizes 2 4 5 6`.
@@ -33,8 +33,8 @@
 **Descriptive (not part of the rules):** capped time and detection of g1t_noid against team size 2–6 (does adding drones help a policy trained with 3?), the gap to Sweep and Greedy at each size, per-radio results, duplicate-scan rate (more drones, more overlap), mode-action results.
 
 ## What would count against the setup
-- Any change to the 3-drone code paths: Gate S0 checks golden-parent equivalence on one machine (experiments/s0_equivalence.py) and the full test suite.
-- Leakage at other team sizes (S0 tests: radio-off local belief uses only own scans with 5 drones).
+- Any change to the 3-drone code paths: Gate S0 checked same-machine base-vs-branch equivalence (experiments/s0_equivalence.py, 46/46 at 0691017 vs e89ba02) and the full suite; the 6 golden-fingerprint tests are machine-specific and ignored on this laptop (D-025).
+- Leakage at other team sizes: S0 tests cover the radio-off local belief with 5 drones and, with real deliveries (scattered, burst25, reliable), each drone's belief against an oracle built from its own scans plus the records delivered to it; QA additionally checked n = 2, 5, 6 on the standard and private variants.
 - A transfer evaluation that loaded a checkpoint other than the run's `final.pt` (hashes against `done.json`).
 
 ## Budget

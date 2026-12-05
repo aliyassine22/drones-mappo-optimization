@@ -26,6 +26,7 @@ from eval.rl_eval import read_results
 
 REFERENCES = ("b1_sweep", "b2_greedy", "b2_radio_greedy")
 METHOD = "g1t_noid"
+PREREGISTERED_SEEDS = [0, 1, 2, 3]
 
 
 def load_size(root: Path, n: int, seeds, actions: str) -> tuple:
@@ -111,9 +112,18 @@ def main(argv=None) -> None:
     ap.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2, 3])
     ap.add_argument("--actions", default="sampled", choices=["sampled", "mode"])
     ap.add_argument("--out")
+    ap.add_argument("--exploratory", action="store_true",
+                    help="allow seeds other than the pre-registered 0-3 (output marked exploratory)")
     args = ap.parse_args(argv)
+    if sorted(args.seeds) != PREREGISTERED_SEEDS and not args.exploratory:
+        raise SystemExit(f"EXP-011 pre-registers seeds {PREREGISTERED_SEEDS}; got {args.seeds} "
+                         "(use --exploratory for anything else)")
     s = summarise(Path(args.root), args.sizes, args.seeds, args.actions)
     text = table(s, args.actions, args.seeds)
+    if args.exploratory:
+        text = "**EXPLORATORY: not the pre-registered seed set.**
+
+" + text
     print(text)
     if args.out:
         out = Path(args.out)

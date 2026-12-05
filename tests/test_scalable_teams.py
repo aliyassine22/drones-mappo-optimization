@@ -449,3 +449,9 @@ def test_compare_table_names_the_team_size_only_when_not_three():
     assert "drones" not in compare.table(s, "b4").splitlines()[0]
     s["setting"] = {**st, "drones": 5}
     assert compare.table(s, "b4").splitlines()[0].endswith("actions sampled, 5 drones)")
+
+
+def test_exp011_transfer_refuses_other_seed_sets(tmp_path):
+    from experiments import exp011_transfer as tr
+    with pytest.raises(SystemExit, match="pre-registers seeds"):
+        tr.main(["--root", str(tmp_path), "--sizes", "2", "--seeds", "0", "1", "2"])

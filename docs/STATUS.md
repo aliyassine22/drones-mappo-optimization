@@ -20,7 +20,7 @@
 | EXP-008 G1-T time-aligned objective | PASS, keep (−0.48 s vs G1, 4/4) | increment gate | PASS WITH NOTES (docs/qa/QA-EXP007-EXP008-2026-12-01.md) | 2026-12-01 | experiments/EXP-008-g1t-time-aligned.md, results/exp008/ |
 | EXP-009 G1-T on the hard task | PASS; inconclusive by rule (+0.38 s [−0.43, +1.21] vs G1 hard, 1/4); not shown to transfer at 2e6 steps | increment follow-up | PASS WITH NOTES (docs/qa/QA-EXP009-EXP010-2026-12-04.md) | 2026-12-04 | experiments/EXP-009-g1t-hard-task.md |
 | EXP-010 G1-T ablation (γ = 1 vs time cost) | PASS; one arm explains the gain: the time cost (−0.54 s vs G1, 4/4); γ = 1 alone was worse at 2e6 steps (+1.01 s) | ablation | PASS WITH NOTES (docs/qa/QA-EXP009-EXP010-2026-12-04.md) | 2026-12-04 | experiments/EXP-010-g1t-ablation.md |
-| S0 scalable-teams infrastructure (branch feat/scalable-teams) | awaiting QA, attempt 2 | Gate S0 | attempt 1 FAIL (docs/qa/QA-S0-scalable-teams-2026-12-05.md) | 2026-12-05 | docs/SCALABLE_TEAMS_PLAN.md, tests/test_scalable_teams.py, results/s0/ |
+| S0 scalable-teams infrastructure (branch feat/scalable-teams) | PASS | Gate S0 | PASS WITH NOTES, attempt 2 (docs/qa/QA-S0-scalable-teams-2026-12-05-r2.md; earlier FAIL: docs/qa/QA-S0-scalable-teams-2026-12-05.md) | 2026-12-05 | docs/SCALABLE_TEAMS_PLAN.md, tests/test_scalable_teams.py, results/s0/ |
 | Phase 4 EXP-001 pre-run readiness | PASS | pre-run check | PASS WITH NOTES (docs/qa/QA-phase4-exp001-prerun-2026-11-27-r2.md; earlier FAIL: docs/qa/QA-phase4-exp001-prerun-2026-11-27.md) | 2026-11-27 | experiments/EXP-001-baselines-standard.md, runs/smoke_e2e |
 
 ## Session log
@@ -34,7 +34,8 @@
 - **Golden tests in a clean environment (option a):** Modal CPU, Python 3.12, numpy 1.26.3, scipy 1.13.1, torch 2.5.1+cpu (cloud/modal_goldens.py): the same 6 fail at e89ba02 and at the branch. They do not reproduce anywhere available now.
 - **PowerShell retry (user's suggestion):** the same 6 fail with identical numbers, so the shell is not the cause; torch CPU-kernel settings (AVX2/default) do not change it either.
 - **User decision D-025:** the golden fingerprints are machine-specific (two collaborators, separate laptops; most likely recorded on the other one); they are ignored on this laptop. Gate S0 attempt 2 uses the same-machine equivalence plus the rest of the suite.
-- **Next:** Gate S0 QA attempt 2.
+- **Gate S0 attempt 2: PASS WITH NOTES** (docs/qa/QA-S0-scalable-teams-2026-12-05-r2.md): suite 363 pass + the 6 D-025 goldens; equivalence 46/46 at 0691017; all attempt-1 mutants caught. Notes 2 (record wording, g1t_noid − g1 command) and 3 (seed guard in exp011_transfer) applied before any EXP-011 result; notes 4–5 (PPO/KL normalisation tests at n ≠ 3, private-variant test at n ≠ 3, 5-drone resampling test) owed before EXP-012.
+- **Next:** EXP-011 pilot, then the EXP-011 runs.
 
 ### 2026-11-24 — Phase 0
 - **Changed:** wrote `docs/notes/mappo.md` and `docs/OPEN_QUESTIONS.md` (OQ-1 to OQ-5). No project code.
