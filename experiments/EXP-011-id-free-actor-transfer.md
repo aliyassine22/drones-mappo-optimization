@@ -49,6 +49,7 @@ Seed 900 (pilot-only), 10 updates, local GPU, no evaluation: checks that the run
 
 ## Deviations (all before any EXP-011 run)
 - 2026-12-05, after Gate S0 QA attempt 1 (docs/qa/QA-S0-scalable-teams-2026-12-05.md): H2's reference changed from B2r alone to the best of B1/B2/B2r per size (B2r is not always the strongest: on 200 missions B2 beat it at 6 drones and Sweep tied it at 5); g1t_noid − g1 added to Gate 1's reported contrasts with a note on the margin; nesting wording corrected (starts are re-spaced per team size).
+- 2026-12-05, before any EXP-011 result: **parents re-trained at the EXP-011 commit.** The EXP-008 (G1-T) and EXP-002 (G1) run files are not on this Modal account (the volume `drone-marl-runs` was created by the EXP-011 launch) and not in the repository (only their summaries and hashes). User: "use modal and get the runs". So G1-T (`g1t`) and G1 (`g1`), seeds 0–3, and the 3-drone scripted references are run again on Modal T4, pinned to the same commit as the g1t_noid runs (61791fc, `DRONE_COMMIT`), into `exp011/`. Gate 1 and the g1t_noid − g1 contrast use these same-commit parents (no `--parent-commit` needed); the EXP-008/EXP-002 numbers (12.56 s, 13.05 s) are reported alongside as context. With the flags off, this code reproduces the earlier configurations (Gate S0 equivalence); GPU training is not bit-deterministic, so the re-trained parents will differ slightly from the originals. Extra cost about $4 (EXP-011 total about $8 of the $30).
 
 ## Results
 (not yet run)
