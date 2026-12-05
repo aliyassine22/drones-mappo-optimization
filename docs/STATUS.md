@@ -1,7 +1,5 @@
 # Status
 
-**Waiting for user (2026-12-05):** accept the 6 golden-fingerprint test failures as environment drift (D-025) so Gate S0 can be re-reviewed; see the 2026-12-05 session log.
-
 **Current (2026-12-04):** Best method **G1-T time-aligned objective: 12.56 s** (standard, validation, 4 seeds; −0.48 s vs G1, 4/4), the parent for later increments (D-018).
 - **EXP-010 ablation (QA PASS WITH NOTES):** the time cost alone reproduces the gain (−0.54 s vs G1, 4/4); γ = 1 alone was worse (+1.01 s).
 - **EXP-009 (QA PASS WITH NOTES):** G1-T was not shown to transfer to the hard task (+0.38 s [−0.43, +1.21], 1/4, inconclusive).
@@ -34,7 +32,9 @@
 - **Gate S0 attempt 1: FAIL** (docs/qa/QA-S0-scalable-teams-2026-12-05.md). The 3-drone code is unchanged (QA's own differential check 87/87, plus 46/46). Blocking: (1) transfer evaluations did not copy done.json, so the checkpoint check never ran; (2) no test of 5-drone beliefs with real deliveries (a dedup-key mutant survived); (3) the H2 rule tests could not fail; (4) the 6 golden tests fail.
 - **Fixed:** done.json copied and required; oracle belief test at 5 drones with scattered/burst25/reliable; H2 tests with an interval crossing 0, a worse seed and a missing done.json (all QA mutants now caught); pre-registration corrected before any run (H2 reference = best of B1/B2/B2r; g1t_noid − g1 reported; start wording). Modal scripts use the shared git directory (worktrees).
 - **Golden tests in a clean environment (option a):** Modal CPU, Python 3.12, numpy 1.26.3, scipy 1.13.1, torch 2.5.1+cpu (cloud/modal_goldens.py): the same 6 fail at e89ba02 and at the branch. They do not reproduce anywhere available now.
-- **Waiting for user:** accept the 6 golden failures as environment drift (option b, to be recorded as D-025), so Gate S0 can be re-reviewed (attempt 2).
+- **PowerShell retry (user's suggestion):** the same 6 fail with identical numbers, so the shell is not the cause; torch CPU-kernel settings (AVX2/default) do not change it either.
+- **User decision D-025:** the golden fingerprints are machine-specific (two collaborators, separate laptops; most likely recorded on the other one); they are ignored on this laptop. Gate S0 attempt 2 uses the same-machine equivalence plus the rest of the suite.
+- **Next:** Gate S0 QA attempt 2.
 
 ### 2026-11-24 — Phase 0
 - **Changed:** wrote `docs/notes/mappo.md` and `docs/OPEN_QUESTIONS.md` (OQ-1 to OQ-5). No project code.
