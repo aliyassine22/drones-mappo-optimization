@@ -20,14 +20,16 @@
 | EXP-008 G1-T time-aligned objective | PASS, keep (−0.48 s vs G1, 4/4) | increment gate | PASS WITH NOTES (docs/qa/QA-EXP007-EXP008-2026-12-01.md) | 2026-12-01 | experiments/EXP-008-g1t-time-aligned.md, results/exp008/ |
 | EXP-009 G1-T on the hard task | PASS; inconclusive by rule (+0.38 s [−0.43, +1.21] vs G1 hard, 1/4); not shown to transfer at 2e6 steps | increment follow-up | PASS WITH NOTES (docs/qa/QA-EXP009-EXP010-2026-12-04.md) | 2026-12-04 | experiments/EXP-009-g1t-hard-task.md |
 | EXP-010 G1-T ablation (γ = 1 vs time cost) | PASS; one arm explains the gain: the time cost (−0.54 s vs G1, 4/4); γ = 1 alone was worse at 2e6 steps (+1.01 s) | ablation | PASS WITH NOTES (docs/qa/QA-EXP009-EXP010-2026-12-04.md) | 2026-12-04 | experiments/EXP-010-g1t-ablation.md |
-| S0 scalable-teams infrastructure (branch feat/scalable-teams) | in progress | Gate S0 | — | 2026-12-05 | docs/SCALABLE_TEAMS_PLAN.md |
+| S0 scalable-teams infrastructure (branch feat/scalable-teams) | awaiting QA | Gate S0 | — | 2026-12-05 | docs/SCALABLE_TEAMS_PLAN.md, tests/test_scalable_teams.py, results/s0/ |
 | Phase 4 EXP-001 pre-run readiness | PASS | pre-run check | PASS WITH NOTES (docs/qa/QA-phase4-exp001-prerun-2026-11-27-r2.md; earlier FAIL: docs/qa/QA-phase4-exp001-prerun-2026-11-27.md) | 2026-11-27 | experiments/EXP-001-baselines-standard.md, runs/smoke_e2e |
 
 ## Session log
 
 ### 2026-12-05 — Scalable teams, S0 started
 - **User:** agreed the scalable-teams plan with its defaults (D-021 to D-023) and $30 of new Modal credit (D-024). Branch `feat/scalable-teams` from `e89ba02`; nothing new was pushed to `origin/main` (test-split work not pushed yet).
-- **Next:** S0 infrastructure and tests, then Gate S0 QA.
+- **Changed (61c188d):** team size as a parameter (sim/team.py; scenario, radio, env, beliefs), `algos/scalable.py` (flags `actor.no_drone_id`, `critic.pooled`), `--drones` in rl_eval/scripted_eval, compare and ledger record the team size, Modal `--transfer`; EXP-011 pre-registered; literature review in docs/notes.
+- **Run:** tests/test_scalable_teams.py 39 pass. Full suite: the same 6 golden-fingerprint tests fail as on the untouched base commit e89ba02 on this machine (CPU floating-point differences in training losses; rollouts identical), nothing else. Same-machine base-vs-branch equivalence (experiments/s0_equivalence.py): 46/46 fingerprints identical (training of B4-B7, G1, G1-T, G2, hard, private; scripted references on 5 variants; actor evaluation).
+- **Next:** Gate S0 QA.
 
 ### 2026-11-24 — Phase 0
 - **Changed:** wrote `docs/notes/mappo.md` and `docs/OPEN_QUESTIONS.md` (OQ-1 to OQ-5). No project code.
