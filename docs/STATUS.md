@@ -1,5 +1,7 @@
 # Status
 
+**Waiting for user (2026-12-05):** accept the 6 golden-fingerprint test failures as environment drift (D-025) so Gate S0 can be re-reviewed; see the 2026-12-05 session log.
+
 **Current (2026-12-04):** Best method **G1-T time-aligned objective: 12.56 s** (standard, validation, 4 seeds; −0.48 s vs G1, 4/4), the parent for later increments (D-018).
 - **EXP-010 ablation (QA PASS WITH NOTES):** the time cost alone reproduces the gain (−0.54 s vs G1, 4/4); γ = 1 alone was worse (+1.01 s).
 - **EXP-009 (QA PASS WITH NOTES):** G1-T was not shown to transfer to the hard task (+0.38 s [−0.43, +1.21], 1/4, inconclusive).
@@ -20,7 +22,7 @@
 | EXP-008 G1-T time-aligned objective | PASS, keep (−0.48 s vs G1, 4/4) | increment gate | PASS WITH NOTES (docs/qa/QA-EXP007-EXP008-2026-12-01.md) | 2026-12-01 | experiments/EXP-008-g1t-time-aligned.md, results/exp008/ |
 | EXP-009 G1-T on the hard task | PASS; inconclusive by rule (+0.38 s [−0.43, +1.21] vs G1 hard, 1/4); not shown to transfer at 2e6 steps | increment follow-up | PASS WITH NOTES (docs/qa/QA-EXP009-EXP010-2026-12-04.md) | 2026-12-04 | experiments/EXP-009-g1t-hard-task.md |
 | EXP-010 G1-T ablation (γ = 1 vs time cost) | PASS; one arm explains the gain: the time cost (−0.54 s vs G1, 4/4); γ = 1 alone was worse at 2e6 steps (+1.01 s) | ablation | PASS WITH NOTES (docs/qa/QA-EXP009-EXP010-2026-12-04.md) | 2026-12-04 | experiments/EXP-010-g1t-ablation.md |
-| S0 scalable-teams infrastructure (branch feat/scalable-teams) | awaiting QA | Gate S0 | — | 2026-12-05 | docs/SCALABLE_TEAMS_PLAN.md, tests/test_scalable_teams.py, results/s0/ |
+| S0 scalable-teams infrastructure (branch feat/scalable-teams) | awaiting QA, attempt 2 | Gate S0 | attempt 1 FAIL (docs/qa/QA-S0-scalable-teams-2026-12-05.md) | 2026-12-05 | docs/SCALABLE_TEAMS_PLAN.md, tests/test_scalable_teams.py, results/s0/ |
 | Phase 4 EXP-001 pre-run readiness | PASS | pre-run check | PASS WITH NOTES (docs/qa/QA-phase4-exp001-prerun-2026-11-27-r2.md; earlier FAIL: docs/qa/QA-phase4-exp001-prerun-2026-11-27.md) | 2026-11-27 | experiments/EXP-001-baselines-standard.md, runs/smoke_e2e |
 
 ## Session log
@@ -29,7 +31,10 @@
 - **User:** agreed the scalable-teams plan with its defaults (D-021 to D-023) and $30 of new Modal credit (D-024). Branch `feat/scalable-teams` from `e89ba02`; nothing new was pushed to `origin/main` (test-split work not pushed yet).
 - **Changed (61c188d):** team size as a parameter (sim/team.py; scenario, radio, env, beliefs), `algos/scalable.py` (flags `actor.no_drone_id`, `critic.pooled`), `--drones` in rl_eval/scripted_eval, compare and ledger record the team size, Modal `--transfer`; EXP-011 pre-registered; literature review in docs/notes.
 - **Run:** tests/test_scalable_teams.py 39 pass. Full suite: the same 6 golden-fingerprint tests fail as on the untouched base commit e89ba02 on this machine (CPU floating-point differences in training losses; rollouts identical), nothing else. Same-machine base-vs-branch equivalence (experiments/s0_equivalence.py): 46/46 fingerprints identical (training of B4-B7, G1, G1-T, G2, hard, private; scripted references on 5 variants; actor evaluation).
-- **Next:** Gate S0 QA.
+- **Gate S0 attempt 1: FAIL** (docs/qa/QA-S0-scalable-teams-2026-12-05.md). The 3-drone code is unchanged (QA's own differential check 87/87, plus 46/46). Blocking: (1) transfer evaluations did not copy done.json, so the checkpoint check never ran; (2) no test of 5-drone beliefs with real deliveries (a dedup-key mutant survived); (3) the H2 rule tests could not fail; (4) the 6 golden tests fail.
+- **Fixed:** done.json copied and required; oracle belief test at 5 drones with scattered/burst25/reliable; H2 tests with an interval crossing 0, a worse seed and a missing done.json (all QA mutants now caught); pre-registration corrected before any run (H2 reference = best of B1/B2/B2r; g1t_noid − g1 reported; start wording). Modal scripts use the shared git directory (worktrees).
+- **Golden tests in a clean environment (option a):** Modal CPU, Python 3.12, numpy 1.26.3, scipy 1.13.1, torch 2.5.1+cpu (cloud/modal_goldens.py): the same 6 fail at e89ba02 and at the branch. They do not reproduce anywhere available now.
+- **Waiting for user:** accept the 6 golden failures as environment drift (option b, to be recorded as D-025), so Gate S0 can be re-reviewed (attempt 2).
 
 ### 2026-11-24 — Phase 0
 - **Changed:** wrote `docs/notes/mappo.md` and `docs/OPEN_QUESTIONS.md` (OQ-1 to OQ-5). No project code.

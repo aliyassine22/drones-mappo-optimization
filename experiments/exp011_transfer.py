@@ -5,10 +5,13 @@ Usage: python -m experiments.exp011_transfer --root runs/exp011 --sizes 2 4 5 6 
 
 Reads <root>/n<k>/g1t_noid/seed<s>/eval_validation_<actions>.npz and
 <root>/n<k>/scripted/eval_validation_<policy>.npz. For each team size it applies the
-pre-registered H2 rule (experiments/EXP-011-id-free-actor-transfer.md): the 95% interval of the
-mission-level paired bootstrap of (seed-mean learned - B2r) lies below 0 AND every seed's mean
-capped time is below B2r's. It refuses evaluations whose team size, missions, radios, split or
-actions differ from what is expected, and checkpoints that do not match the run's done.json.
+pre-registered H2 rule (experiments/EXP-011-id-free-actor-transfer.md, amended before any run
+after Gate S0 QA attempt 1): the reference is the best of B1 Sweep, B2 Greedy and B2r Radio-aware
+Greedy at that size (lowest mean capped time); the learned policy transfers iff the 95% interval
+of the mission-level paired bootstrap of (seed-mean learned - reference) lies below 0 AND every
+seed's mean capped time is below the reference's. It refuses evaluations whose team size,
+missions, radios, split or actions differ from what is expected, a missing done.json, and
+checkpoints that do not match it.
 """
 from __future__ import annotations
 
@@ -22,7 +25,6 @@ from eval.bootstrap import paired_difference
 from eval.rl_eval import read_results
 
 REFERENCES = ("b1_sweep", "b2_greedy", "b2_radio_greedy")
-RULE_REFERENCE = "b2_radio_greedy"
 METHOD = "g1t_noid"
 
 
@@ -32,8 +34,10 @@ def load_size(root: Path, n: int, seeds, actions: str) -> tuple:
     for s in seeds:
         d = root / f"n{n}" / METHOD / f"seed{s}"
         header, arrays = read_results(d / f"eval_validation_{actions}.npz")
-        done = json.loads((d / "done.json").read_text(encoding="utf-8")) if (d / "done.json").exists() else None
-        if done is not None and done["final_sha256"] != header["checkpoint_sha256"]:
+        if not (d / "done.json").exists():
+            raise SystemExit(f"{d}: done.json missing; cannot check the evaluated checkpoint")
+        done = json.loads((d / "done.json").read_text(encoding="utf-8"))
+        if done["final_sha256"] != header["checkpoint_sha256"]:
             raise SystemExit(f"{d}: evaluated checkpoint does not match done.json")
         learned[s] = (header, arrays)
     for p in REFERENCES:
@@ -74,7 +78,9 @@ def summarise(root: Path, sizes, seeds, actions: str, resamples: int = 10_000) -
                                     "diff": i.mean, "low": i.low, "high": i.high,
                                     "seeds_better": int(sum(per_seed[k].mean() < ref.mean()
                                                             for k in range(len(seeds))))}
-        r = row["references"][RULE_REFERENCE]
+        best = min(REFERENCES, key=lambda p: row["references"][p]["capped_s"])
+        r = row["references"][best]
+        row["best_reference"] = best
         row["transfers"] = bool(r["high"] < 0 and r["seeds_better"] == len(seeds))
         out[n] = row
     return out
@@ -84,14 +90,15 @@ def table(s: dict, actions: str, seeds) -> str:
     lines = [f"# EXP-011 transfer: {METHOD} trained with 3 drones ({actions} actions, seeds "
              f"{', '.join(map(str, seeds))}; validation 1000 missions x 5 radios)", "",
              "| drones | learned capped s (seed SD) | detection | Sweep | Greedy | Radio-aware Greedy | "
-             "learned - B2r [95%] | seeds better | transfers (H2) |",
-             "|---|---|---|---|---|---|---|---|---|"]
+             "best reference | learned - best [95%] | seeds better | transfers (H2) |",
+             "|---|---|---|---|---|---|---|---|---|---|"]
     for n, row in s.items():
         L, R = row["learned"], row["references"]
-        b = R[RULE_REFERENCE]
+        b = R[row["best_reference"]]
         lines.append(f"| {n} | {L['capped_s']:.2f} ({L['capped_s_seed_sd']:.2f}) | {L['detection']:.3f} | "
                      f"{R['b1_sweep']['capped_s']:.2f} | {R['b2_greedy']['capped_s']:.2f} | "
-                     f"{b['capped_s']:.2f} | {b['diff']:+.2f} [{b['low']:+.2f}, {b['high']:+.2f}] | "
+                     f"{R['b2_radio_greedy']['capped_s']:.2f} | {row['best_reference']} | "
+                     f"{b['diff']:+.2f} [{b['low']:+.2f}, {b['high']:+.2f}] | "
                      f"{b['seeds_better']}/{len(L['per_seed'])} | {'yes' if row['transfers'] else 'no'} |")
     return "\n".join(lines) + "\n"
 

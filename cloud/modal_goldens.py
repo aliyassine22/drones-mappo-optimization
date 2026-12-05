@@ -19,6 +19,16 @@ from pathlib import Path
 import modal
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def _git_dir() -> Path:
+    """The repository's git directory. In a git worktree `.git` is a file, so use the common
+    directory, which holds every commit (needed to check out a commit in the image)."""
+    out = subprocess.run(["git", "rev-parse", "--git-common-dir"], cwd=ROOT, capture_output=True,
+                         text=True, check=True).stdout.strip()
+    return (ROOT / out).resolve()
+
+
 GOLDEN_TESTS = [
     "tests/test_g1.py::test_flag_off_reproduces_b4_of_commit_b3bd823_bit_for_bit",
     "tests/test_g1t.py::test_g1t_reproduces_its_golden_fingerprint_from_a44b784",
@@ -34,7 +44,8 @@ image = (
     .pip_install("numpy==1.26.3", "scipy==1.13.1", "PyYAML==6.0.2", "gymnasium==1.4.0",
                  "pettingzoo==1.27.0", "pybullet==3.2.7", "pytest==8.3.5")
     .pip_install("torch==2.5.1", index_url="https://download.pytorch.org/whl/cpu")
-    .add_local_dir(str(ROOT / ".git"), "/root/git/.git", copy=True)
+    .add_local_dir(str(_git_dir()) if modal.is_local() else "/nonexistent", "/root/git/.git",
+                   copy=True)
 )
 app = modal.App("drone-marl-goldens", image=image)
 
@@ -45,7 +56,7 @@ def goldens(commit: str) -> dict:
     import scipy
     import torch
     work = f"/root/c_{commit}"
-    subprocess.run(["git", "clone", "-q", "/root/git", work], check=True)
+    subprocess.run(["git", "clone", "-q", "--no-hardlinks", "/root/git", work], check=True)
     subprocess.run(["git", "-C", work, "checkout", "-q", "-f", commit], check=True)
     head = subprocess.run(["git", "-C", work, "rev-parse", "HEAD"], capture_output=True,
                           text=True, check=True).stdout.strip()

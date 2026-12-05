@@ -16,7 +16,7 @@ Make the trained search policy work with a different number of drones than it wa
 | Part | Rule | Why |
 |---|---|---|
 | `sim/team.py` (new) | `starts(n)`: evenly spaced along y = 8 m, centred on x = 21, spacing min(9, 36/(n−1)) m (n = 3 gives the old (12, 8), (21, 8), (30, 8)); `links(n)`: directed pairs in the old order | One place for team-size rules |
-| Detectors (`scenario.py`) | The old (100, 3) draw from the mission stream is kept as is; drones 4+ draw from a separate stream `SeedSequence([seed, 703])`; n < 3 uses the first n columns | 3-drone missions unchanged; teams are **nested** (drone i has the same detector draws in every team size), so comparisons across team sizes are paired |
+| Detectors (`scenario.py`) | The old (100, 3) draw from the mission stream is kept as is; drones 4+ draw from a separate stream `SeedSequence([seed, 703])` (drone-major); n < 3 uses the first n columns | 3-drone missions unchanged; teams are **nested** (drone i has the same detector draws in every team size; starts are re-spaced per size), so comparisons across team sizes are paired |
 | Radio traces (`radio.py`) | Links among drones 0–2 come from the old 3-drone trace; every other link (a, b) from `SeedSequence([seed, 701, a, b])` with the same per-link rule | Same reasons; each link still loses exactly 25 of 100 slots |
 | Private reports | Drones 0–2 from the old stream; drones 4+ from `SeedSequence([seed, 702, 1])` | Same reasons |
 | Beliefs (`belief/particles.py`) | N + 1 viewers; per-viewer random streams already keyed by viewer | Unchanged for n = 3 |

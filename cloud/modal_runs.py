@@ -28,6 +28,14 @@ ROOT = Path(__file__).resolve().parents[1]
 REPO = "/root/repo"
 
 
+def _git_dir() -> Path:
+    """The repository's git directory. In a git worktree `.git` is a file, so use the common
+    directory, which holds every commit (needed to check out a commit in the image)."""
+    out = subprocess.run(["git", "rev-parse", "--git-common-dir"], cwd=ROOT, capture_output=True,
+                         text=True, check=True).stdout.strip()
+    return (ROOT / out).resolve()
+
+
 def _local_commit() -> str:
     return subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True,
                           text=True, check=True).stdout.strip()
@@ -42,7 +50,7 @@ image = (
     .apt_install("git", "build-essential")
     .pip_install("numpy==2.4.6", "scipy==1.16.3", "torch==2.14.1", "gymnasium==1.4.0",
                  "pettingzoo==1.27.0", "pybullet==3.2.7", "PyYAML")
-    .add_local_dir(str(ROOT / ".git"), f"{REPO}/.git", copy=True)
+    .add_local_dir(str(_git_dir()) if modal.is_local() else "/nonexistent", f"{REPO}/.git", copy=True)
     .run_commands(
         f"cd {REPO} && git checkout -f {COMMIT} && git reset --hard {COMMIT}",
         f"cd {REPO} && test \"$(git rev-parse HEAD)\" = {COMMIT}",
@@ -189,7 +197,8 @@ def eval_transfer(exp: str, method: str, seed: int, drones: int) -> dict:
     src = Path("/vol") / exp / f"{method}_seed{seed}" / method / f"seed{seed}"
     dst = Path("/vol") / exp / f"n{drones}" / method / f"seed{seed}"
     dst.mkdir(parents=True, exist_ok=True)
-    for name in ("config.json", "manifest_train.json", "log.jsonl", "final.pt"):
+    # done.json travels with final.pt so experiments/exp011_transfer.py can check the hash.
+    for name in ("config.json", "manifest_train.json", "log.jsonl", "final.pt", "done.json"):
         shutil.copyfile(src / name, dst / name)
     env = {**os.environ, "DRONE_EVAL_LEDGER": str(dst / "eval_ledger.jsonl")}
     rcs = {}

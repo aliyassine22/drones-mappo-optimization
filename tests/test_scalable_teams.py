@@ -161,6 +161,53 @@ def test_radio_off_local_belief_uses_only_own_scans_with_five_drones():
     assert torch.allclose(outs[0], outs[1], atol=1e-6)
 
 
+@pytest.mark.parametrize("radio", ["scattered", "burst25", "reliable"])
+def test_lossy_radio_local_beliefs_equal_own_scans_plus_delivered_records_with_five_drones(radio):
+    """EXP-011 transfer path: with 5 drones and real deliveries, each drone's local belief equals
+    an oracle built with apply_misses only, from its own scans plus the records delivered to it,
+    each (src, stamp) applied once at the cell centre (independent of apply_records)."""
+    from sim.constants import CENTERS
+    ids, n = IDS[:3], 5
+    env = VecSearch(ids, [radio] * len(ids), drones=n)
+    belief = ParticleBelief.from_env(env, n=256, resample=False)
+    oracle = ParticleBelief.from_env(env, n=256, resample=False)
+    seen, delivered_total = set(), 0
+    rng = np.random.default_rng(2)
+    while env.active.any() and env.t < 40:
+        _, _, _, info = env.step(rng.choice([0, 2, 4, 6, 8], (len(ids), n)))
+        belief.update(info, env.t)
+        rows, drones = np.nonzero(info["scans"])
+        oracle.apply_misses(rows, 1 + drones, info["positions"][rows, drones, :2],
+                            np.full(len(rows), env.t))
+        d = info["delivered"]
+        delivered_total += len(d.stamp)
+        keep = []
+        for k in range(len(d.stamp)):
+            key = (int(d.mission[k]), int(d.dst[k]), int(d.src[k]), int(d.stamp[k]))
+            if key not in seen:
+                seen.add(key)
+                keep.append(k)
+        keep = np.array(keep, int)
+        if len(keep):
+            oracle.apply_misses(d.mission[keep], 1 + d.dst[keep], CENTERS[d.cell[keep]],
+                                d.stamp[keep])
+    assert delivered_total > 0 and max(k[1] for k in seen) >= 3      # drones 3+ receive records
+    assert torch.allclose(belief.weights()[:, 1:], oracle.weights()[:, 1:], atol=1e-6)
+
+
+def test_pooled_channels_are_mean_and_max_of_local_beliefs_and_extra_reports_differ():
+    env = VecSearch(IDS, ["scattered"] * len(IDS), drones=4)
+    env.step(np.full((len(IDS), 4), 8))
+    belief = ParticleBelief.from_env(env, n=256)
+    g = grids(belief, env.t)
+    state = critic_obs_pooled(env.flight.pos, env.t, belief, g)
+    assert torch.equal(state[:, 0], g[:, 0])
+    assert torch.allclose(state[:, 1], g[:, 1:].mean(1)) and torch.equal(state[:, 2], g[:, 1:].amax(1))
+    s = make_scenario(IDS, private=True, drones=5)
+    assert not np.allclose(s.private_reports[:, 3], s.private_reports[:, 0])
+    assert not np.allclose(s.private_reports[:, 4], s.private_reports[:, 3])
+
+
 # ---- networks -----------------------------------------------------------------------------
 @pytest.mark.parametrize("n", (1, 2, 3, 6))
 def test_id_free_actor_is_permutation_equivariant_and_per_drone(n):
@@ -327,31 +374,70 @@ def _fake_eval(path, n, capped, seed=None, actions="sampled", sha="x"):
     write_results(path.parent, path.stem, results, header)
 
 
+def _transfer_case(tmp_path, n, learned, refs, done=True):
+    """Write a fake EXP-011 layout for team size n: learned (4, radios, missions) capped times,
+    refs {policy: (radios, missions)}."""
+    for s in range(4):
+        d = tmp_path / f"n{n}" / "g1t_noid" / f"seed{s}"
+        _fake_eval(d / "eval_validation_sampled.npz", n, learned[s], seed=s, sha=f"s{s}")
+        if done:
+            (d / "done.json").write_text(json.dumps({"final_sha256": f"s{s}"}), encoding="utf-8")
+    for p, v in refs.items():
+        _fake_eval(tmp_path / f"n{n}" / "scripted" / f"eval_validation_{p}.npz", n, v)
+
+
 def test_exp011_transfer_rule(tmp_path):
     from experiments import exp011_transfer as tr
     rng = np.random.default_rng(0)
-    m = 200
-    for n, learned_offset in ((2, -3.0), (4, +1.0)):
-        base = rng.uniform(10, 30, (5, m))
-        for s in range(4):
-            d = tmp_path / f"n{n}" / "g1t_noid" / f"seed{s}"
-            _fake_eval(d / "eval_validation_sampled.npz", n, base + learned_offset, seed=s, sha=f"s{s}")
-            (d / "done.json").write_text(json.dumps({"final_sha256": f"s{s}"}), encoding="utf-8")
-        for p in tr.REFERENCES:
-            _fake_eval(tmp_path / f"n{n}" / "scripted" / f"eval_validation_{p}.npz", n, base)
-    s = tr.summarise(tmp_path, [2, 4], [0, 1, 2, 3], "sampled", resamples=500)
-    assert s[2]["transfers"] and not s[4]["transfers"]
-    assert s[2]["references"]["b2_radio_greedy"]["seeds_better"] == 4
+    m = 300
+    base = rng.uniform(10, 30, (5, m))
+    worse = {"b1_sweep": base + 5, "b2_greedy": base, "b2_radio_greedy": base + 2}
+    # n2: clearly better than the best reference (b2_greedy here) on every seed -> transfers.
+    _transfer_case(tmp_path, 2, np.stack([base - 3] * 4), worse)
+    # n3: better than B2r but not than the best reference -> does not transfer.
+    _transfer_case(tmp_path, 3, np.stack([base + 1] * 4), worse)
+    # n4: mean below 0 but the interval crosses 0 (tiny noisy gain) -> does not transfer.
+    noise = rng.normal(0, 15, (5, m))
+    noise -= noise.mean()                       # mean gain exactly 0.1 s, standard error about 0.4 s
+    _transfer_case(tmp_path, 4, np.stack([base - 0.1 + noise] * 4), worse)
+    # n5: large mean gain, but one seed is worse than the reference -> does not transfer.
+    seeds5 = np.stack([base - 4, base - 4, base - 4, base + 1])
+    _transfer_case(tmp_path, 5, seeds5, worse)
+    s = tr.summarise(tmp_path, [2, 3, 4, 5], [0, 1, 2, 3], "sampled", resamples=500)
+    assert all(s[n]["best_reference"] == "b2_greedy" for n in (2, 3, 4, 5))
+    assert s[2]["transfers"] and s[2]["references"]["b2_greedy"]["seeds_better"] == 4
+    assert not s[3]["transfers"] and s[3]["references"]["b2_radio_greedy"]["diff"] < 0
+    r4 = s[4]["references"]["b2_greedy"]
+    assert r4["diff"] < 0 and r4["low"] < 0 < r4["high"] and r4["seeds_better"] == 4
+    assert not s[4]["transfers"]
+    r5 = s[5]["references"]["b2_greedy"]
+    assert r5["high"] < 0 and r5["seeds_better"] == 3 and not s[5]["transfers"]
     assert "| 2 |" in tr.table(s, "sampled", [0, 1, 2, 3])
-    # A team-size mismatch is refused.
+
+
+def test_exp011_transfer_refuses_bad_inputs(tmp_path):
+    from experiments import exp011_transfer as tr
+    rng = np.random.default_rng(1)
+    base = rng.uniform(10, 30, (5, 50))
+    refs = {p: base for p in tr.REFERENCES}
+    _transfer_case(tmp_path, 4, np.stack([base] * 4), refs)
     _fake_eval(tmp_path / "n4" / "scripted" / "eval_validation_b1_sweep.npz", 3, base)
     with pytest.raises(SystemExit, match="drones"):
         tr.summarise(tmp_path, [4], [0, 1, 2, 3], "sampled", resamples=100)
-    # A checkpoint that does not match done.json is refused.
+    _transfer_case(tmp_path, 2, np.stack([base] * 4), refs)
     (tmp_path / "n2" / "g1t_noid" / "seed1" / "done.json").write_text(
         json.dumps({"final_sha256": "other"}), encoding="utf-8")
     with pytest.raises(SystemExit, match="done.json"):
         tr.summarise(tmp_path, [2], [0, 1, 2, 3], "sampled", resamples=100)
+    _transfer_case(tmp_path, 5, np.stack([base] * 4), refs, done=False)
+    with pytest.raises(SystemExit, match="done.json missing"):
+        tr.summarise(tmp_path, [5], [0, 1, 2, 3], "sampled", resamples=100)
+
+
+def test_modal_transfer_copies_done_json():
+    text = open("cloud/modal_runs.py", encoding="utf-8").read()
+    body = text[text.index("def eval_transfer"):text.index("def status")]
+    assert '"done.json"' in body
 
 
 def test_compare_table_names_the_team_size_only_when_not_three():

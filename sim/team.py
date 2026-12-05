@@ -1,11 +1,12 @@
 """Team-size rules (scalable teams, docs/SCALABLE_TEAMS_PLAN.md, D-021).
 
 The default team of `sim.constants.DRONES` (3) drones is the original task and every rule here
-reproduces it exactly. Larger and smaller teams are **nested**: drone i gets the same start, the
-same detector draws and, for links among drones 0-2, the same radio trace in every team size, so
-results for different team sizes are paired by mission. Quantities of drones and links outside
-the original three come from separate random streams (keys in this module), never from the
-streams of the original mission.
+reproduces it exactly. Larger and smaller teams are **nested**: drone i gets the same detector
+draws, the same private report and, for links among drones 0-2, the same radio trace in every
+team size, so results for different team sizes are paired by mission. Start positions are the
+exception: they are re-spaced along the start line for each team size (`starts`). Quantities
+of drones and links outside the original three come from separate random streams (keys in this
+module), never from the streams of the original mission.
 """
 from __future__ import annotations
 
