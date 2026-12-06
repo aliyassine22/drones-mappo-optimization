@@ -26,7 +26,10 @@ import numpy as np
 from eval.bootstrap import paired_difference
 from eval.rl_eval import read_results
 
+from eval.compare import SIZE_FREE_FLAGS
+
 REFERENCES = ("b1_sweep", "b2_greedy", "b2_radio_greedy")
+FT_BUDGET, FT_FREEZE = 300_000, 5
 ARMS = {"Z": "g1t_sf", "F": "g1t_sf_ft"}
 PREREGISTERED_SEEDS = [0, 1, 2, 3]
 
@@ -67,9 +70,25 @@ def load_rung(root: Path, n: int, size: int, seeds, actions: str) -> tuple:
                 raise SystemExit(f"{d}: evaluated checkpoint does not match done.json")
             if header["actions"] != actions or header.get("seed") != s:
                 raise SystemExit(f"{d}: actions {header['actions']} / seed {header.get('seed')}")
+            if arm == "Z":
+                # the zero-shot copy is the source run's final.pt (Gate S2 QA attempt 3, note 2)
+                src = root / ARMS["Z"] / f"seed{s}" / "done.json"
+                if not src.exists():
+                    raise SystemExit(f"{src} missing: cannot check the zero-shot copy {d}")
+                if json.loads(src.read_text(encoding="utf-8"))["final_sha256"] != done["final_sha256"]:
+                    raise SystemExit(f"{d}: not the source run's final.pt ({src})")
             if arm == "F":
+                cfg = json.loads((d / "config.json").read_text(encoding="utf-8"))
+                # the pre-registered fine-tune configuration (Gate S2 QA attempt 3, note 3)
+                expect = {"budget": FT_BUDGET, "actor_freeze_updates": FT_FREEZE,
+                          "drones": n, "size": size}
+                wrong = {k: cfg.get(k) for k, v in expect.items() if cfg.get(k) != v}
+                on = sorted(k for k, v in (cfg.get("flags") or {}).items() if v)
+                if wrong or on != sorted(SIZE_FREE_FLAGS):
+                    raise SystemExit(f"{d}: fine-tune config differs from the pre-registration: "
+                                     f"{wrong or ''} flags {on}")
                 # fine-tune seed k must start from source seed k (Gate S2 QA attempt 2, blocker 1)
-                init = json.loads((d / "config.json").read_text(encoding="utf-8")).get("init_sha256")
+                init = cfg.get("init_sha256")
                 src = base / ARMS["Z"] / f"seed{s}" / "done.json"
                 want = json.loads(src.read_text(encoding="utf-8"))["final_sha256"]
                 if init != want:

@@ -532,7 +532,13 @@ def _rung(root, n, size, z, f, refs):
             _write_eval(d / "eval_validation_sampled.npz", n, size, vals[s], seed=s, sha=f"{label}{s}")
             (d / "done.json").write_text(json.dumps({"final_sha256": f"{label}{s}"}))
             if label == "g1t_sf_ft":                    # fine-tune seed s starts from source seed s
-                (d / "config.json").write_text(json.dumps({"init_sha256": f"g1t_sf{s}"}))
+                (d / "config.json").write_text(json.dumps({
+                    "init_sha256": f"g1t_sf{s}", "budget": 300_000, "actor_freeze_updates": 5,
+                    "drones": n, "size": size, "flags": dict(SF)}))
+            if label == "g1t_sf":                       # the source run the zero-shot copy came from
+                src = root / "g1t_sf" / f"seed{s}"
+                src.mkdir(parents=True, exist_ok=True)
+                (src / "done.json").write_text(json.dumps({"final_sha256": f"g1t_sf{s}"}))
     for p, v in refs.items():
         _write_eval(base / "scripted" / f"eval_validation_{p}.npz", n, size, v)
 
@@ -584,8 +590,8 @@ def test_exp012_transfer_refuses_a_fine_tune_from_another_source_seed(tmp_path):
     _rung(tmp_path, 4, 48, np.stack([base] * 4), np.stack([base - 1] * 4),
           {p: base + 1 for p in et.REFERENCES})
     et.summarise(tmp_path, [(4, 48)], [0, 1, 2, 3], "sampled", resamples=50)
-    (tmp_path / "n4_s48" / "g1t_sf_ft" / "seed0" / "config.json").write_text(
-        json.dumps({"init_sha256": "g1t_sf3"}))                    # started from seed 3
+    cfg = tmp_path / "n4_s48" / "g1t_sf_ft" / "seed0" / "config.json"
+    cfg.write_text(json.dumps({**json.loads(cfg.read_text()), "init_sha256": "g1t_sf3"}))
     with pytest.raises(SystemExit, match="init_sha256"):
         et.summarise(tmp_path, [(4, 48)], [0, 1, 2, 3], "sampled", resamples=50)
 
@@ -667,3 +673,24 @@ def test_run_field_exemption_is_only_for_exp012_labels():
     with pytest.raises(compare.CompareError):
         compare.check_configs({"g1t/seed0": {**base, "drones": 3},
                                "g1t_noid/seed0": {**base, "drones": 5}})
+
+
+
+def test_exp012_transfer_uses_the_seed_mean_and_checks_z_and_f_provenance(tmp_path):
+    """Gate S2 QA attempt 3: N12 (seed-mean, not one seed), note 2 (Z copy = source final.pt),
+    note 3 (fine-tune config as pre-registered)."""
+    from experiments import exp012_transfer as et
+    base = np.full((5, 30), 30.0) + np.arange(30)
+    refs = {p: base for p in et.REFERENCES}
+    seeds = np.stack([base - 8, base - 1, base - 1, base - 2])   # mean -3, seed 0 alone -8
+    _rung(tmp_path, 4, 48, seeds, seeds, refs)
+    s = et.summarise(tmp_path, [(4, 48)], [0, 1, 2, 3], "sampled", resamples=200)
+    assert abs(s["4@48"]["arms"]["Z"]["diff"] - (-3.0)) < 1e-9
+    (tmp_path / "g1t_sf" / "seed1" / "done.json").write_text(json.dumps({"final_sha256": "other"}))
+    with pytest.raises(SystemExit, match="source run"):
+        et.summarise(tmp_path, [(4, 48)], [0, 1, 2, 3], "sampled", resamples=50)
+    _rung(tmp_path, 4, 48, seeds, seeds, refs)
+    cfg = tmp_path / "n4_s48" / "g1t_sf_ft" / "seed2" / "config.json"
+    cfg.write_text(json.dumps({**json.loads(cfg.read_text()), "budget": 400_000}))
+    with pytest.raises(SystemExit, match="pre-registration"):
+        et.summarise(tmp_path, [(4, 48)], [0, 1, 2, 3], "sampled", resamples=50)
