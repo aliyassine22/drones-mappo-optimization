@@ -3,7 +3,11 @@ detection, duplicate rate (duplicate scans / searches per radio, eval.compare's 
 the rung as reference) and capped time per radio; plus B4 training curves (last logged update).
 
 Usage: python -m experiments.exp014_descriptive --root runs/exp012 [--actions sampled]
-       [--out results/exp014/descriptive_sampled.md]
+       [--out results/exp014/descriptive_sampled.md] [--cem-out results/exp014/cem_descriptive.md]
+
+--cem-out: chosen CEM finalist and width w per rung, start vs chosen capped time on the 1000
+training selection missions (from the search log), and the share of validation missions with the
+band shift or the equal-width fallback active (Gate B note 3; report at t = 0).
 """
 from __future__ import annotations
 
@@ -68,17 +72,49 @@ def table(root: Path, actions: str = "sampled") -> str:
     return "\n".join(head + lines + curves) + "\n"
 
 
+def cem_table() -> str:
+    from baselines.cem_policies import band_bounds, retuned_weights_path
+    from eval.splits import split_ids
+    from sim.scenario import make_scenario
+    ids = np.array(list(split_ids("validation")))
+    lines = ["# EXP-014 CEM descriptives (validation missions; shift/fallback from the report at t = 0)",
+             "", "| rung | chosen finalist | width w (m) | start capped s (1000 training) | "
+             "chosen capped s | shift active | equal-width fallback |",
+             "|---|---|---|---|---|---|---|"]
+    for n, size in RUNGS:
+        path = retuned_weights_path(n, size)
+        log = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
+        w = float(np.load(path)[4])  # weights: scale, radius, penalty, travel, width, decay
+        rx = make_scenario(ids, size=size).report[:, 0][:, None]
+        k = np.arange(n - 1)
+        raw = (rx[..., None] + 2 * w * (k - (n - 2) / 2))[:, 0]
+        b = band_bounds(rx, np.full((len(ids), 1), w), n, size)[:, 0]
+        wide = (raw[:, -1] - raw[:, 0]) > size - 6
+        shift = (np.abs(b - raw).max(1) > 1e-9) & ~wide
+        fc = log["finalist_capped_s"]
+        lines.append(f"| {n}/{size} | {log['chosen']} | {w:.2f} | {fc[0]:.2f} | {fc[log['chosen']]:.2f} | "
+                     f"{shift.mean():.3f} | {wide.mean():.3f} |")
+    return "
+".join(lines) + "
+"
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--root", required=True)
     ap.add_argument("--actions", default="sampled", choices=["sampled", "mode"])
     ap.add_argument("--out")
+    ap.add_argument("--cem-out")
     args = ap.parse_args(argv)
     text = table(Path(args.root), args.actions)
     print(text)
     if args.out:
         Path(args.out).write_text(text, encoding="utf-8")
+    if args.cem_out:
+        cem = cem_table()
+        print(cem)
+        Path(args.cem_out).write_text(cem, encoding="utf-8")
 
 
 if __name__ == "__main__":
