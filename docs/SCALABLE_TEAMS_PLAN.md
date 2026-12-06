@@ -43,11 +43,12 @@ Without `actor.no_drone_id` (and `critic.pooled` for the critic) a run with `dro
 | **S0** | Infrastructure above + tests | Gate S0 (QA) | none (CPU) |
 | **S1a, EXP-011** | Train G1-T with `actor.no_drone_id` at 3 drones; Gate 1: non-inferior to G1-T; then zero-shot evaluation at 2, 4, 5, 6 drones against Sweep and the Greedy references at the same team size | EXP-011 QA | about $3–4 |
 | S1b, EXP-012 | Mixed team sizes in training (`critic.pooled`), vs EXP-011 | QA | about $4–6 |
-| EXP-013 | G2 Per-Drone Credit at 6 drones (credit dilution) | QA | about $3–5 |
-| S2 | Map size (fully convolutional or drone-centred inputs; horizon scaled), constant-density and fixed-team sweeps; G1 as a check arm | own gates | later |
+| S2 | Map size (fully convolutional or drone-centred inputs; horizon scaled), constant-density and fixed-team sweeps; G1 as a check arm | own gates | after EXP-012 |
+| EXP-013 (deprioritised, D-026) | G2 Per-Drone Credit at 6 drones (credit dilution) | QA | only if budget and time remain after S2 |
 
 ## Log
 - 2026-12-05: plan agreed with the user (defaults: G1-T base, S0 + S1a now, team sizes {2, 3, 4, 5, 6}); branch created from `e89ba02`; nothing pushed from the test-split work yet.
 - 2026-12-05: S0 code written (sim/team.py, scenario/radio/env/beliefs take `drones`, algos/scalable.py, flags, rl_eval/scripted_eval `--drones`, compare team-size checks, Modal `--transfer`); tests/test_scalable_teams.py; EXP-011 pre-registered with experiments/exp011_transfer.py.
 - 2026-12-05: **the stored golden fingerprints do not reproduce on this machine even at the untouched base commit e89ba02** (training losses differ in the 4th–7th significant digit after the first update; rollouts identical; deterministic run to run). So Gate S0 proves the 3-drone paths unchanged by a same-machine base-vs-branch comparison (experiments/s0_equivalence.py), in addition to the test suite.
 - 2026-12-05: Gate S0 attempt 1 FAIL, fixed (81ed432). D-025: the 6 golden tests are machine-specific (recorded on the other collaborator's laptop) and ignored here; same-machine equivalence replaces them as the gate.
+- 2026-12-06: D-026: EXP-013 is not a priority (user). Order after EXP-011: owed S0 tests, EXP-012, then S2 (map size).
