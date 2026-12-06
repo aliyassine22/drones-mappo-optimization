@@ -21,9 +21,16 @@
 | EXP-009 G1-T on the hard task | PASS; inconclusive by rule (+0.38 s [−0.43, +1.21] vs G1 hard, 1/4); not shown to transfer at 2e6 steps | increment follow-up | PASS WITH NOTES (docs/qa/QA-EXP009-EXP010-2026-12-04.md) | 2026-12-04 | experiments/EXP-009-g1t-hard-task.md |
 | EXP-010 G1-T ablation (γ = 1 vs time cost) | PASS; one arm explains the gain: the time cost (−0.54 s vs G1, 4/4); γ = 1 alone was worse at 2e6 steps (+1.01 s) | ablation | PASS WITH NOTES (docs/qa/QA-EXP009-EXP010-2026-12-04.md) | 2026-12-04 | experiments/EXP-010-g1t-ablation.md |
 | S0 scalable-teams infrastructure (branch feat/scalable-teams) | PASS | Gate S0 | PASS WITH NOTES, attempt 2 (docs/qa/QA-S0-scalable-teams-2026-12-05-r2.md; earlier FAIL: docs/qa/QA-S0-scalable-teams-2026-12-05.md) | 2026-12-05 | docs/SCALABLE_TEAMS_PLAN.md, tests/test_scalable_teams.py, results/s0/ |
+| EXP-011 ID-free actor + team-size transfer (S1a) | results recorded: Gate 1 non-inferior (+0.09 s [−0.27, +0.44] vs G1-T, margin +0.5); transfers zero-shot at 2, 4, 5, 6 drones (−5.5 to −7.5 s vs best heuristic, 4/4) | increment gate | awaiting QA | 2026-12-06 | experiments/EXP-011-id-free-actor-transfer.md, results/exp011/ |
 | Phase 4 EXP-001 pre-run readiness | PASS | pre-run check | PASS WITH NOTES (docs/qa/QA-phase4-exp001-prerun-2026-11-27-r2.md; earlier FAIL: docs/qa/QA-phase4-exp001-prerun-2026-11-27.md) | 2026-11-27 | experiments/EXP-001-baselines-standard.md, runs/smoke_e2e |
 
 ## Session log
+
+### 2026-12-06 — EXP-011 results (awaiting QA)
+- **Run (Modal, commit 61791fc):** g1t_noid, and re-trained parents g1t and g1 (deviation: the EXP-008/002 runs are not on this Modal account), seeds 0–3; transfer evaluations at 2/4/5/6 drones (sampled + mode); scripted references at 2–6 drones. The 3-drone scripted job's local client lost its Modal heartbeat, but all six policies had finished on the volume; they reproduce EXP-001 exactly.
+- **Result:** Gate 1 non-inferior (sampled +0.087 [−0.269, +0.441]; mode +0.002 [−0.406, +0.416]); g1t_noid − g1 −0.30 s (4/4, interval crosses 0); H2 transfers at all four sizes in both action rules. Descriptive: duplicate rate rises away from the trained size (0.028 at 3, 0.134 at 4, 0.179 at 6). Cost about $8.6 of $30.
+- **User:** EXP-013 is not a priority (D-026): order is owed S0 tests, EXP-012, S2.
+- **Next:** EXP-011 QA (qa-reviewer). Nothing after it starts before PASS.
 
 ### 2026-12-05 — Scalable teams, S0 started
 - **User:** agreed the scalable-teams plan with its defaults (D-021 to D-023) and $30 of new Modal credit (D-024). Branch `feat/scalable-teams` from `e89ba02`; nothing new was pushed to `origin/main` (test-split work not pushed yet).

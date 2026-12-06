@@ -52,4 +52,8 @@ The simulator is CPU-bound and the network is small, so a large GPU would sit mo
 | 2026-12-04 | EXP-009 G1-T hard, seeds 0-3 (Modal T4, 24 min wall) | 2.5 | about 1.30 (runner estimate) | user reported $30 of credit before these runs |
 | 2026-12-04 | EXP-010 ablation, 8 runs (Modal T4, 45 min wall) | 5.0 | about 4.85 (runner estimate) | about 23.85 of the reported 30 |
 | 2026-12-05 | New credit for the scalable stages (D-024) | - | - | 30.00 |
+| 2026-12-05 | EXP-011 g1t_noid, seeds 0-3 + 3-drone eval (Modal T4, 45 min wall) | 2.9 | about 2.49 (runner estimate) | about 27.5 left |
+| 2026-12-05 | EXP-011 transfer evals 2/4/5/6 drones + scripted at those sizes (T4 + CPU, 14.5 min wall) | under 1 | about 0.6-0.8 (estimate: up to 4 T4 in parallel) | about 26.8 left |
+| 2026-12-06 | EXP-011 re-trained parents g1t, g1, seeds 0-3 (Modal T4, 93 min wall) | 5.9 | about 5.09 (runner estimate) | about 21.7 left |
+| 2026-12-06 | EXP-011 3-drone scripted references (Modal CPU) | - | under 0.3 | about 21.4 left (EXP-011 total about 8.6) |
 - Batches between 2026-11-29 and 2026-12-01 (EXP-003 to EXP-008) are costed in their EXP records.

@@ -52,13 +52,57 @@ Seed 900 (pilot-only), 10 updates, local GPU, no evaluation: checks that the run
 - 2026-12-05, before any EXP-011 result: **parents re-trained at the EXP-011 commit.** The EXP-008 (G1-T) and EXP-002 (G1) run files are not on this Modal account (the volume `drone-marl-runs` was created by the EXP-011 launch) and not in the repository (only their summaries and hashes). User: "use modal and get the runs". So G1-T (`g1t`) and G1 (`g1`), seeds 0–3, and the 3-drone scripted references are run again on Modal T4, pinned to the same commit as the g1t_noid runs (61791fc, `DRONE_COMMIT`), into `exp011/`. Gate 1 and the g1t_noid − g1 contrast use these same-commit parents (no `--parent-commit` needed); the EXP-008/EXP-002 numbers (12.56 s, 13.05 s) are reported alongside as context. With the flags off, this code reproduces the earlier configurations (Gate S0 equivalence); GPU training is not bit-deterministic, so the re-trained parents will differ slightly from the originals. Extra cost about $4 (EXP-011 total about $8 of the $30).
 
 ## Results
-(not yet run)
+All runs and evaluations at commit 61791fc (manifests `git_dirty: false`), Modal T4 (training, RL evaluation) and CPU (scripted). Validation split, 1000 missions × 5 radios, full split. Every evaluated checkpoint's sha256 equals its run's `done.json` (checked for all 24 three-drone and 32 transfer evaluations). Raw-file hashes: results/exp011/raw_files_sha256.txt.
+
+**Runs.** g1t_noid, g1t, g1: seeds 0–3, 246–255 updates each, all completed (`done.json`). PPO diagnostics (results/exp011/vs_g1t_sampled/table.md): mean KL 0.0042–0.0047; mean clip fraction 0.048–0.055; explained variance 0.97–0.99 at the end; entropy 2.19 → 0.50–0.53. The only Gate 4 flag is a mean clip fraction just under 0.05 (0.048–0.049) in g1t seeds 2, 3 and g1t_noid seed 0, the same pattern in parent and child; not a failure of the run.
+
+**3-drone scripted references (re-run at 61791fc)** reproduce EXP-001 exactly: Sweep 27.593, Greedy 21.720, Lookahead (B3) 14.011 s (EXP-001 ledger values 27.5935, 21.72, 14.0107).
+
+**Gate 1 (non-inferiority at 3 drones), primary = sampled actions** (`python -m eval.compare --root runs/exp011 --methods g1t g1t_noid --seeds 0 1 2 3 --baseline g1t --actions sampled --scripted runs/exp011/scripted --out results/exp011/vs_g1t_sampled`):
+
+| actions | g1t (s) | g1t_noid (s) | Δ₁ = g1t_noid − g1t [95%] | upper < +0.5 s? | detection Δ |
+|---|---|---|---|---|---|
+| sampled (primary) | 12.600 ± 0.132 | 12.687 ± 0.128 | **+0.087 [−0.269, +0.441]**, 1/4 seeds lower | **yes** | +0.001 [−0.006, +0.007] |
+| mode | 12.625 ± 0.144 | 12.627 ± 0.250 | +0.002 [−0.406, +0.416], 2/4 | yes | 0.000 [−0.007, +0.007] |
+
+Gain claim (interval below 0 and 4/4): no, in both action rules.
+
+**g1t_noid − g1** (same-commit G1 parents; `--methods g1 g1t_noid --baseline g1`, results/exp011/vs_g1_*): sampled −0.299 [−0.725, +0.132], 4/4 seeds lower; mode −0.446 [−0.942, +0.042], 4/4. Neither interval is below 0, so no gain over G1 is claimed.
+
+**Context (exploratory, not pre-registered):** the re-trained parents at 61791fc give g1t 12.60 s and g1 12.99 s (EXP-008/EXP-002 originals: 12.56 and 13.05 s); g1t − g1 = −0.386 [−0.822, +0.054], 4/4 (results/exp011/context_g1t_vs_g1_sampled). So the same-commit re-run of G1-T vs G1 also falls just short of the claim rule that EXP-008 met (−0.48 [−0.89, −0.07]): the G1-T advantage is about 0.4 s and near the resolution of 4 seeds.
+
+**Transfer (H2), sampled primary** (`python -m experiments.exp011_transfer --root runs/exp011 --sizes 2 4 5 6 --actions sampled --out results/exp011/transfer_sampled.md`):
+
+| drones | g1t_noid capped s (seed SD) | detection | Sweep | Greedy | Radio-aware Greedy | best reference | Δₙ [95%] | seeds better | transfers |
+|---|---|---|---|---|---|---|---|---|---|
+| 2 | 18.29 (0.41) | 0.891 | 34.74 | 26.05 | 25.74 | B2r | −7.45 [−8.50, −6.39] | 4/4 | **yes** |
+| 4 | 12.15 (0.22) | 0.966 | 22.60 | 19.33 | 19.14 | B2r | −6.99 [−7.85, −6.17] | 4/4 | **yes** |
+| 5 | 11.27 (0.29) | 0.977 | 19.07 | 17.05 | 16.98 | B2r | −5.71 [−6.57, −4.87] | 4/4 | **yes** |
+| 6 | 10.09 (0.25) | 0.983 | 16.52 | 15.58 | 15.93 | B2 | −5.49 [−6.42, −4.55] | 4/4 | **yes** |
+
+Mode actions (results/exp011/transfer_mode.md): −7.20 [−8.29, −6.14], −7.06 [−7.91, −6.23], −5.71 [−6.58, −4.86], −5.42 [−6.35, −4.48]; transfers at all four sizes.
+
+**Descriptive** (`python -m experiments.exp011_descriptive --root runs/exp011`, results/exp011/descriptive_by_team_size.md, sampled):
+
+| drones | capped s | detection | duplicate rate | radio off − reliable (s) |
+|---|---|---|---|---|
+| 2 | 18.29 | 0.891 | 0.067 | +1.04 |
+| 3 (trained) | 12.69 | 0.954 | 0.028 | +0.42 |
+| 4 | 12.15 | 0.966 | 0.134 | +0.93 |
+| 5 | 11.27 | 0.977 | 0.098 | +0.82 |
+| 6 | 10.09 | 0.983 | 0.179 | +0.95 |
+
+**Cost** (runner estimates, container minutes × T4 rate, image builds excluded): g1t_noid training + 3-drone evaluation $2.49; g1t and g1 parents $5.09; transfer evaluations and scripted references at 2/4/5/6 drones (14.5 min wall, up to 4 T4) about $0.6–0.8; 3-drone scripted references (CPU) under $0.3. **Total about $8.6** of the $30 (D-024).
 
 ## Interpretation
-(not yet run)
+- **Gate 1: removing the drone ID costs no measurable performance at 3 drones.** The upper end of the interval (+0.44 s sampled, +0.42 s mode) is below the pre-registered +0.5 s margin. As the margin note says, this margin is about G1-T's whole gain over G1, so non-inferiority alone does not show that the ID-free actor keeps G1-T's advantage. The g1t_noid − g1 contrast (−0.30 s sampled, 4/4, interval crossing 0) is in the right direction but not a claim; the same-commit g1t − g1 contrast (−0.39 s, also crossing 0) shows that 4 seeds cannot resolve differences of this size here. The safe reading: the ID-free actor performs like G1-T within about ±0.4 s.
+- **Transfer: supported at all four sizes** by the pre-registered rule, in both action rules, by 5.5–7.5 s against the best untuned scripted reference at each size. Caveat: at other team sizes the references are B1/B2 heuristics only; the CEM-tuned B3 policies (14.0–14.9 s at 3 drones, about 1.3 s behind the learned policy there) exist only for 3 drones. So "transfers" means "clearly better than the available heuristics", not "as good as a policy tuned for that size".
+- **Adding drones helps a policy trained with 3**, monotonically (18.3 → 12.7 → 12.2 → 11.3 → 10.1 s; detection 0.89 → 0.98), but the trained size is special: going from 3 to 4 drones gains only 0.54 s while the duplicate rate rises from 0.028 to 0.134 (6 drones: 0.179), and the radio-off penalty doubles (0.42 → 0.93 s at 4). The policy coordinates well with 3 drones and only partly with other sizes: drones overlap more and rely more on the radio. This is the gap EXP-012 (training on mixed team sizes, pooled critic) is meant to close.
+- Map size is fixed (42 m) at every team size; larger teams on the same map are denser. Map scaling is S2 (D-021, D-026).
 
 ## Decision
-(not yet run)
+- **Keep `actor.no_drone_id`** for the scalable stages: non-inferior to G1-T at 3 drones (Gate 1 passed), and it transfers zero-shot to 2, 4, 5 and 6 drones (H2 supported at all sizes). G1-T remains the 3-drone parent for non-scalable work (D-018); no change to the best-method line.
+- **Next:** the tests owed from Gate S0 (QA notes 4–5) before EXP-012; then EXP-012 (mixed team sizes with `critic.pooled`, compared with this EXP-011 actor at every size, with the duplicate rate as a pre-registered secondary outcome); then S2 (map size). EXP-013 deprioritised (D-026).
 
 ## QA
 (not yet run)
