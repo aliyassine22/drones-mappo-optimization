@@ -1,0 +1,113 @@
+{
+ "4@48": {
+  "F": {
+   "capped_s": 12.493275,
+   "seed_sd": 0.12214418733611515,
+   "detection": 0.97545
+  },
+  "B4": {
+   "capped_s": 14.961975,
+   "seed_sd": 0.2210911030171345,
+   "detection": 0.9523999999999999
+  },
+  "best_heuristic": {
+   "policy": "b2_radio_greedy",
+   "capped_s": 21.9189
+  },
+  "CEM": {
+   "capped_s": 13.4423,
+   "detection": 0.9772
+  },
+  "F_vs_B4": {
+   "diff": -2.4686999999999983,
+   "low": -2.94975125,
+   "high": -2.0022181249999997,
+   "F_seeds_better": 4,
+   "B4_seeds_better": 0,
+   "F_better": true,
+   "B4_better": false
+  },
+  "F_vs_CEM": {
+   "diff": -0.9490250000000001,
+   "low": -1.5439781249999998,
+   "high": -0.3608212500000001,
+   "F_seeds_better": 4,
+   "F_better": true,
+   "CEM_better": false
+  }
+ },
+ "5@54": {
+  "F": {
+   "capped_s": 12.39435,
+   "seed_sd": 0.12170777844219091,
+   "detection": 0.98575
+  },
+  "B4": {
+   "capped_s": 15.72805,
+   "seed_sd": 0.5009107006243728,
+   "detection": 0.9573499999999999
+  },
+  "best_heuristic": {
+   "policy": "b2_radio_greedy",
+   "capped_s": 22.6867
+  },
+  "CEM": {
+   "capped_s": 12.9025,
+   "detection": 0.9876
+  },
+  "F_vs_B4": {
+   "diff": -3.3336999999999986,
+   "low": -3.9981012499999995,
+   "high": -2.6913106250000003,
+   "F_seeds_better": 4,
+   "B4_seeds_better": 0,
+   "F_better": true,
+   "B4_better": false
+  },
+  "F_vs_CEM": {
+   "diff": -0.50815,
+   "low": -1.0566275,
+   "high": 0.030103750000000006,
+   "F_seeds_better": 4,
+   "F_better": false,
+   "CEM_better": false
+  }
+ },
+ "6@60": {
+  "F": {
+   "capped_s": 13.181725,
+   "seed_sd": 0.15921083244134657,
+   "detection": 0.99015
+  },
+  "B4": {
+   "capped_s": 16.37755,
+   "seed_sd": 1.1016066615024926,
+   "detection": 0.97665
+  },
+  "best_heuristic": {
+   "policy": "b2_greedy",
+   "capped_s": 23.865
+  },
+  "CEM": {
+   "capped_s": 13.3141,
+   "detection": 0.993
+  },
+  "F_vs_B4": {
+   "diff": -3.195825000000001,
+   "low": -4.27501625,
+   "high": -2.219030625000001,
+   "F_seeds_better": 4,
+   "B4_seeds_better": 0,
+   "F_better": true,
+   "B4_better": false
+  },
+  "F_vs_CEM": {
+   "diff": -0.132375,
+   "low": -0.650305625,
+   "high": 0.3879312499999999,
+   "F_seeds_better": 3,
+   "F_better": false,
+   "CEM_better": false
+  }
+ }
+}

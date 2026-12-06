@@ -39,5 +39,45 @@ CEM tuning: CPU on the laptop, $0. B4: 3 rungs × seeds × about $0.7–1.3 per 
 2. Gate B QA (this record + code).
 3. B4 pilots (cost); user decides B4 seeds; CEM tuning (local); B4 runs (Modal); CEM evaluation; analysis; EXP-014 QA.
 
-## Results / Interpretation / Decision / QA
-(not yet run)
+## Run record
+- **Seeds (user, D-031):** B4 seeds 0–3 at every rung, after the pilots (seed 900, 10 updates per rung, about $0.19).
+- **CEM tuning:** local CPU at 44f8a11 (Gate B closed). Weights and logs committed in 7b3cd9c before any validation evaluation of `b3_lookahead_rt` at the rungs. The 60 m log records commit 07e5a6e, a docs-only commit (D-031) after 44f8a11; no code differs. Validation evaluation (`eval.scripted_eval --policies b3_lookahead_rt`) at 7b3cd9c, full split, the rung's weight file listed in each header.
+- **B4:** Modal T4, `modal run --detach cloud/modal_runs.py --exp exp012 --rung-runs b4_sf --rungs 4@48,5@54,6@60 --seeds 0,1,2,3`, `DRONE_COMMIT` = 44f8a11 for all 12 runs; every run reports train / sampled / mode exit code 0. 2.00–2.01e6 actual steps (166–200 updates). 154 min wall, about $8.47 (runner estimate).
+- **Input checks passed** (`exp014_baselines`): B4 config equal to `configs/b4_sf.yaml` at the rung, seed, checkpoint sha = `done.json`, full validation split, same missions and radios as F; CEM header lists `weights/lookahead-n<k>-s<L>.npy`. File hashes: `results/exp014/raw_files_sha256.txt`.
+
+## Results
+Validation, 1000 missions × 5 radios, capped time (s). `results/exp014/baselines_{sampled,mode}.md` (+ `.json`). F's numbers are EXP-012's.
+
+**Sampled actions (primary):**
+
+| rung | F (seed SD) | B4 (seed SD) | re-tuned CEM | best untuned heuristic | F − B4 [95%, two-level] | F better / B4 better | F − CEM [95%, missions] | F seeds < CEM | F better / CEM better |
+|---|---|---|---|---|---|---|---|---|---|
+| 4 / 48 m | 12.60 (0.08) | 15.74 (0.10) | 13.44 | 21.92 (B2r) | −3.14 [−3.62, −2.65] | **yes** / no | −0.84 [−1.45, −0.24] | 4 / 4 | **yes** / no |
+| 5 / 54 m | 12.47 (0.19) | 16.53 (0.32) | 12.90 | 22.69 (B2r) | −4.07 [−4.68, −3.47] | **yes** / no | −0.43 [−0.98, +0.09] | 4 / 4 | no / no |
+| 6 / 60 m | 13.21 (0.23) | 17.49 (0.51) | 13.31 | 23.86 (B2) | −4.27 [−4.95, −3.62] | **yes** / no | −0.10 [−0.63, +0.42] | 3 / 4 | no / no |
+
+Detection: F 0.975 / 0.986 / 0.990; B4 0.949 / 0.960 / 0.974; CEM 0.977 / 0.988 / 0.993. All 4 F seeds are below B4's seed mean at every rung.
+
+**Mode actions (secondary):** F − B4 −2.47 [−2.95, −2.00], −3.33 [−4.00, −2.69], −3.20 [−4.28, −2.22], F better at all rungs; F − CEM −0.95 [−1.54, −0.36] (F better), −0.51 [−1.06, +0.03], −0.13 [−0.65, +0.39] (no difference shown). Same decisions as sampled at every rung.
+
+**Decisions (6, no multiplicity correction):** F better than B4 at 4/48, 5/54 and 6/60, so **"F beats vanilla MAPPO" holds at all three rungs**. F better than the re-tuned CEM at 4/48 only; at 5/54 and 6/60 no difference shown. **"F beats CEM" overall is not supported.** CEM is not better than F at any rung.
+
+**Descriptive (not decision rules)** (`results/exp014/descriptive_sampled.md`, `results/exp014/cem_descriptive.md`):
+- **CEM tuning helped** (1000 training missions, start → chosen): 13.32 → 12.90 (48 m), 15.02 → 13.05 (54 m), 16.09 → 13.12 (60 m). The re-tuned CEM is 8.5–10.5 s faster than the best untuned heuristic at each rung.
+- **Gate B note 3:** chosen width w = 3.41 / 2.99 / 2.96 m. With these widths the band shift is active in 0 of the 1000 validation missions and the equal-width fallback in 0, at every rung (computed from the report at t = 0). The plateau above w = (L − 6)/(2(n − 2)) was not reached.
+- **Duplicate rate:** F 0.071 / 0.103 / 0.133; B4 0.195 / 0.187 / 0.289; CEM 0.020 / 0.056 / 0.044; Sweep 0.019 / 0.108 / 0.056.
+- **Per radio:** F's capped time is lowest under every radio condition except `off` (no radio), where CEM is faster at every rung (48 m: F 13.78 vs CEM 13.65; 54 m 13.47 vs 12.74; 60 m 14.40 vs 13.38). B4 degrades most without radio (18.6 / 19.5 / 20.8 s). F's advantage over CEM comes from the conditions with communication.
+- **B4 training:** the learning rate anneals linearly to 0 over the budget (base.yaml schedule), so the last updates have KL ≈ 0 by construction. Training detection at the end is 0.93–0.99, entropy 0.77–1.15.
+
+## Interpretation
+- **F vs B4.** At a fixed budget, fine-tuning the 3-drone G1-T policy for 3e5 steps beats vanilla MAPPO trained from scratch at the rung for 2e6 steps by 3.1–4.3 s (sampled). The gap grows with the rung. Per the pre-registration this compares two complete methods: reward, pre-training and budget accounting all differ, and B4 is not converged. It does not show that pre-training alone, or the reward alone, causes the gap.
+- **F vs CEM.** The re-tuned CEM is the strong baseline. F is ahead at 48 m (−0.84 s); at 54 and 60 m the point estimates still favour F (−0.43, −0.10 s), but the intervals cross 0, and at 60 m one F seed is slower than CEM. The difference narrows as the team and map grow. F's lead is in the radio conditions; without radio CEM is faster at every rung, which matches CEM using only the public report and its own scans.
+- **Caveats.** F's source failed Gate S (EXP-012), so all F results carry that label. Validation split only; no test-split result. 4 seeds per learned arm; CEM is one deterministic policy tuned on training missions.
+
+## Decision
+- Record: F beats vanilla MAPPO (B4 reward, size-free networks, 2e6 steps from scratch) at all three rungs. F beats the re-tuned CEM at 4/48 only; at 5/54 and 6/60 no difference is shown.
+- Claims for the paper: "fine-tuned transfer outperforms rung-trained vanilla MAPPO at every rung" and "matches or beats a CEM-tuned scripted policy, ahead at 4 drones / 48 m". Not claimed: "beats CEM" at 5 or 6 drones.
+- Next steps are the user's decision. Possible: a longer F fine-tune at 54/60 m, a no-radio analysis of F vs CEM, or test-split confirmation (needs the user's permission).
+
+## QA
+(awaiting QA)
