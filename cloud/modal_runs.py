@@ -101,6 +101,8 @@ def run_one(exp: str, method: str, seed: int, stop_after: int, do_eval: bool,
         if stop_after:
             # Pilot: train only, stop after a few updates (not part of any result).
             out = root / method / f"seed{seed}"
+            import sys
+            sys.path.insert(0, REPO)       # `experiments` is not part of the installed package
             from experiments.run_queue import CONFIGS
             cfg = CONFIGS[method]
             cmd = ["python", "-u", "-m", "algos.train", "--config", cfg, "--seed", str(seed),
@@ -232,7 +234,9 @@ def run_rung(exp: str, method: str, seed: int, drones: int, size: int, stop_afte
     fine-tune starts from the source run <exp>/g1t_sf_seed<s>/g1t_sf/seed<s>/final.pt, whose
     sha256 is stored in the run's config.json. Resumes from checkpoint.pt after a preemption."""
     import os
+    import sys
     import torch
+    sys.path.insert(0, REPO)               # `experiments` is not part of the installed package
     from experiments.run_queue import CONFIGS
     volume.reload()
     commit = os.environ["DRONE_COMMIT"]
