@@ -46,5 +46,11 @@ Source ≈ $3; zero-shot evaluations ≈ $1; F + C, 3 rungs × 4 seeds ≈ $3–
 2. Infrastructure gate (QA), including the same-machine check that 3-drone, 42 m results with the new flags off are unchanged (D-025).
 3. Pilots, then S; Gate S; then Z, F, C, X; analysis; EXP-012 QA.
 
+## Pilots (not a result)
+- 2026-12-06, commit c7ae224, Modal T4, seed 900 (pilot-only), 10 updates, no evaluation: source `g1t_sf` at 3 drones / 42 m (`--runs g1t_sf:900 --stop-after 10 --no-eval`) and `g1t_sf_scratch` at 4/48, 5/54, 6/60 (`--rung-runs g1t_sf_scratch --rungs 4@48,5@54,6@60 --seeds 900 --stop-after 10`). (A first launch at 229c2af failed at import before training: `experiments` not on the container path; fixed in c7ae224.)
+- Healthy at every rung: training detection rose to 0.72 (42 m), 0.84 (48), 0.84 (54), 0.83 (60) within 10 updates; KL 0.003–0.009; explained variance 0.89–0.96; no NaN; crash ≤ 0.08. Clip fraction 0.05–0.09 at 42 m, 0.02–0.06 at the larger rungs (below the 0.05 band early in training; watched in the runs).
+- **Time per update (T4):** 9.7 s (42 m), about 20 s (48), 35 s (54), 49 s (60). Survival-weighted steps per early update: about 18k (42 m) to 25k (60 m).
+- **Cost estimate from the pilots** (T4 $0.84/h): S, 4 seeds, about $3 with evaluation; Z (zero-shot evaluations at 3 rungs × 4 seeds × 2 action rules) about $1.5; F and C (3e5 steps, about 15–25 updates per rung, plus evaluation) about $7.5 together; scripted references under $0.5; **X (2e6 steps at 6 drones / 60 m, about 150–200 updates × 49 s) about $2 per seed, $8 for 4 seeds**. Total **about $20**, against about $21 left (D-024): no margin. Per the budget rule above, the implementer asks the user before the runs (X is the only arm whose seed count could change; it is an additional observation, not a decision rule). Pilot spend $0.28.
+
 ## Results / Interpretation / Decision / QA
 (not yet run)

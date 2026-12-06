@@ -56,4 +56,5 @@ The simulator is CPU-bound and the network is small, so a large GPU would sit mo
 | 2026-12-05 | EXP-011 transfer evals 2/4/5/6 drones + scripted at those sizes (T4 + CPU, 14.5 min wall) | under 1 | about 0.6-0.8 (estimate: up to 4 T4 in parallel) | about 26.8 left |
 | 2026-12-06 | EXP-011 re-trained parents g1t, g1, seeds 0-3 (Modal T4, 93 min wall) | 5.9 | about 5.09 (runner estimate) | about 21.7 left |
 | 2026-12-06 | EXP-011 3-drone scripted references (Modal CPU) | - | under 0.3 | about 21.4 left (EXP-011 total about 8.6) |
+| 2026-12-06 | EXP-012 pilots: g1t_sf 42 m + scratch at 48/54/60 m, 10 updates each (Modal T4) | 0.2 | about 0.28 (runner estimate) | about 21.1 left |
 - Batches between 2026-11-29 and 2026-12-01 (EXP-003 to EXP-008) are costed in their EXP records.
