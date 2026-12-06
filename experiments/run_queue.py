@@ -29,7 +29,12 @@ CONFIGS = {"b4": "configs/b4_mappo.yaml", "b5": "configs/b5_ippo.yaml",
            "g1t": "configs/g1t_time_aligned.yaml",
            "g1t_hard": "configs/g1t_time_aligned_hard.yaml",           # EXP-009
            "g1_gamma1": "configs/g1_gamma1.yaml",                      # EXP-010 arm A
-           "g1t_gamma0995": "configs/g1t_gamma0995.yaml"}              # EXP-010 arm B
+           "g1t_gamma0995": "configs/g1t_gamma0995.yaml",              # EXP-010 arm B
+           "g1t_priv": "configs/g1t_private.yaml",                     # EXP-012 parent arm
+           "g3a_priv": "configs/g3a_private.yaml",                     # EXP-012 action only
+           "g3_priv": "configs/g3_private.yaml"}                       # EXP-012 G3
+# EXP-012: runs with a send head are also evaluated with the always-send and never-send controls.
+COMM_RUNS = ("g3a_priv", "g3_priv")
 ACTIONS = ("sampled", "mode")
 REPO = Path(__file__).resolve().parents[1]
 
@@ -211,6 +216,15 @@ def main(argv=None) -> int:
                     else:
                         q.step(f"eval_{a}", m, s, ["-m", "eval.rl_eval", str(d), "--split", "validation",
                                                    "--actions", a, "--device", args.device, *limit])
+                if m in COMM_RUNS:
+                    for rule in ("always", "never"):
+                        if (d / f"eval_validation_sampled_{rule}.json").exists():
+                            print(f"[skip] eval {m} seed{s} sampled {rule}: result exists")
+                        else:
+                            q.step(f"eval_sampled_{rule}", m, s,
+                                   ["-m", "eval.rl_eval", str(d), "--split", "validation",
+                                    "--actions", "sampled", "--comm", rule, "--device", args.device,
+                                    *limit])
 
     if do("compare"):
         out = root / "compare"

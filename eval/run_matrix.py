@@ -33,9 +33,13 @@ class Outcome:
         return self.time * STEP_SECONDS
 
 
-def run(ids, radios, make_policy, physics: str = "fast", difficulty: str = "standard") -> Outcome:
-    """Run one fresh policy instance on one batch of missions until all have ended."""
-    env = VecSearch(ids, radios, physics=physics, difficulty=difficulty)
+def run(ids, radios, make_policy, physics: str = "fast", difficulty: str = "standard",
+        comm_action: bool = False) -> Outcome:
+    """Run one fresh policy instance on one batch of missions until all have ended.
+
+    `comm_action` (G3): the policy returns (N, DRONES, 2) actions with a send bit.
+    """
+    env = VecSearch(ids, radios, physics=physics, difficulty=difficulty, comm_action=comm_action)
     scans = [np.empty((0, 5))]  # rows (mission, step, x, y, drone)
     policy = make_policy(len(ids))
     try:
@@ -85,11 +89,11 @@ def run_legacy(ids, make_policy, physics: str = "bullet", batches: int = 10) -> 
 
 
 def run_crossed(ids, make_policy, physics: str = "fast", batch: int = 100,
-                difficulty: str = "standard") -> dict:
+                difficulty: str = "standard", comm_action: bool = False) -> dict:
     """Every mission under all five radio conditions (guide 9.2). Returns {radio: Outcome}."""
     out = {}
     for radio in RADIOS:
-        parts = [run(group, [radio] * len(group), make_policy, physics, difficulty)
+        parts = [run(group, [radio] * len(group), make_policy, physics, difficulty, comm_action)
                  for group in np.array_split(np.asarray(ids), max(1, len(ids) // batch))]
         out[radio] = concat(parts)
     return out

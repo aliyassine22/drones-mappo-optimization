@@ -67,6 +67,45 @@ class Actor(nn.Module):
         return self.head(z).view(b, DRONES, ACTIONS)
 
 
+class ActorComm(Actor):
+    """G3 (EXP-012): the shared actor with a second head, silent/send, on the same trunk.
+
+    Output (B, DRONES, 9 + 2): move/scan logits, then silent/send logits. Inputs are unchanged
+    (local observation and drone ID only).
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.comm = ortho(nn.Linear(HIDDEN, 2), 0.01)
+
+    def forward(self, obs):
+        b = obs.shape[0]
+        ids = drone_ids(obs, (b,)).reshape(b * DRONES, DRONES)
+        z = self.trunk(obs.flatten(0, 1), ids)
+        return torch.cat([self.head(z), self.comm(z)], -1).view(b, DRONES, ACTIONS + 2)
+
+
+def action_dist(logits, actions=None):
+    """(log_prob of `actions`, entropy) for move logits (..., 9) or move+comm logits (..., 11).
+
+    With a comm head, actions are (..., 2) and both are sums over the two independent heads.
+    `actions=None` returns (sampled actions, their log_prob).
+    """
+    if logits.shape[-1] == ACTIONS:
+        dist = torch.distributions.Categorical(logits=logits)
+        if actions is None:
+            a = dist.sample()
+            return a, dist.log_prob(a)
+        return dist.log_prob(actions), dist.entropy()
+    move = torch.distributions.Categorical(logits=logits[..., :ACTIONS])
+    comm = torch.distributions.Categorical(logits=logits[..., ACTIONS:])
+    if actions is None:
+        a = torch.stack([move.sample(), comm.sample()], -1)
+        return a, move.log_prob(a[..., 0]) + comm.log_prob(a[..., 1])
+    return (move.log_prob(actions[..., 0]) + comm.log_prob(actions[..., 1]),
+            move.entropy() + comm.entropy())
+
+
 class CentralCritic(nn.Module):
     """V(s) on the critic state (B, C, 14, 14); one value per mission, shared by the drones."""
 

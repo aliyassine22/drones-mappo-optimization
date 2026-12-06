@@ -1,0 +1,8 @@
+# EXP-012 parent arm: G1-T (time-aligned objective) on the private-reports variant (D-019).
+method: mappo
+gamma: 1.0
+time_cost: 0.01
+difficulty: private
+flags:
+  reward.expected_detection: true
+  reward.time_aligned: true

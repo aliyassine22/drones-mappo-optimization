@@ -1,0 +1,14 @@
+# EXP-012 G3: G1-T + send/silent action + communication credit (guide 8), private variant.
+# r_i = w_T r~ + w_C C_i, w_T = 1, w_C = 0.5, lambda = 1e-5 per byte (guide 12 defaults).
+method: mappo
+gamma: 1.0
+time_cost: 0.01
+difficulty: private
+comm_action: true
+credit_w_team: 1.0
+credit_w_communication: 0.5
+byte_cost: 1.0e-5
+flags:
+  reward.expected_detection: true
+  reward.time_aligned: true
+  credit.communication: true

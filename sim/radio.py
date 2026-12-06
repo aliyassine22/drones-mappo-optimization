@@ -89,6 +89,9 @@ class Channel:
         self.watermark = np.zeros((n, DRONES, DRONES), int)  # [mission, src, dst]
         self.sent = np.zeros(n, int)
         self.received = np.zeros(n, int)
+        # G3 (comm_action): bytes each drone attempted to send in the last step, on all its
+        # out-links, counted whenever it sends (blocked links and radio `off` included).
+        self.attempted = np.zeros((n, DRONES), int)
         self.delivered = Delivered.empty()
         self.private = private
         if private:
@@ -110,17 +113,24 @@ class Channel:
             up[:, src, dst] = ~self.trace[t - 1, :, link]
         return up
 
-    def deliver(self, running: np.ndarray, t: int) -> Delivered:
-        """Transmit all rings for step t, updating `remote`, byte counts and `delivered`."""
+    def deliver(self, running: np.ndarray, t: int, send: np.ndarray | None = None) -> Delivered:
+        """Transmit all rings for step t, updating `remote`, byte counts and `delivered`.
+
+        `send` (G3, comm_action): (missions, DRONES) bool; a drone with False transmits nothing
+        this step. None means every drone sends (the behaviour without comm_action).
+        """
         new, reports = [], []
+        self.attempted = np.zeros((self.n, DRONES), int)
         for link, (src, dst) in enumerate(LINKS):
+            sending = running if send is None else running & send[:, src]
             stamps = self.ring_stamps[:, src]
             count = np.count_nonzero(stamps, axis=-1)
             if self.private:
                 count = count + 1  # the sender's own report record
             packet_bytes = HEADER_BYTES + RECORD_BYTES * count
-            self.sent += np.where(running & self.transmit & (count > 0), packet_bytes, 0)
-            up = running & ~self.trace[t - 1, :, link]
+            self.sent += np.where(sending & self.transmit & (count > 0), packet_bytes, 0)
+            self.attempted[:, src] += np.where(sending & (count > 0), packet_bytes, 0)
+            up = sending & ~self.trace[t - 1, :, link]
             self.received += np.where(up & (count > 0), packet_bytes, 0)
             row, packet = np.nonzero(up[:, None] & (stamps > 0))
             cells = self.ring_cells[row, src, packet]

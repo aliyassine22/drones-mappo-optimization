@@ -2,7 +2,7 @@
 
 Usage: python -m eval.rl_eval RUN_DIR --split validation --actions sampled|mode
        [--checkpoint PATH] [--device cpu|cuda] [--limit N] [--batch N]
-       [--i-know-this-reuses-test]
+       [--i-know-this-reuses-test] [--comm policy|always|never]
 Writes RUN_DIR/eval_<split>_<actions>.json (header + summary) and .npz (per-mission, per-radio
 arrays), and appends to the evaluation ledger. Test splits: full split only, once per checkpoint
 (guide 9.1). Physics follows the split (test_bullet and legacy: PyBullet).
@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from algos.critics import Actor
+from algos.critics import Actor, ActorComm
 from algos.mappo import ActorPolicy
 from eval import ledger
 from eval.run_matrix import Outcome, run_crossed
@@ -95,22 +95,26 @@ def id_header(split: str, ids, limit) -> dict:
 
 
 def load_actor(checkpoint, device="cpu") -> Actor:
+    """The actor of a checkpoint; a G3 checkpoint (send head `comm.*`) gives an ActorComm."""
     state = torch.load(checkpoint, map_location=device, weights_only=False)
-    actor = Actor().to(device)
+    actor = (ActorComm() if "comm.weight" in state["actor"] else Actor()).to(device)
     actor.load_state_dict(state["actor"])
     return actor.eval()
 
 
 def evaluate(checkpoint, ids, greedy: bool = True, device="cpu", physics="fast",
-             difficulty="standard", batch: int = 100, particles: int = 2048) -> dict:
+             difficulty="standard", batch: int = 100, particles: int = 2048,
+             comm_action: bool = False, comm: str = "policy") -> dict:
     """Crossed evaluation of a checkpoint. Returns {radio: Outcome}.
 
-    `greedy=True` takes the mode action, `False` samples from the policy.
+    `greedy=True` takes the mode action, `False` samples from the policy. G3 runs
+    (`comm_action`): `comm` is the send rule: the learned head, always-send or never-send.
     """
     actor = load_actor(checkpoint, device)
     return run_crossed(ids, lambda n: ActorPolicy(actor, n, particles=particles, device=device,
-                                                  greedy=greedy),
-                       physics=physics, difficulty=difficulty, batch=batch)
+                                                  greedy=greedy, comm=comm),
+                       physics=physics, difficulty=difficulty, batch=batch,
+                       comm_action=comm_action)
 
 
 def resolve_checkpoint(run: Path, checkpoint) -> Path:
@@ -138,7 +142,7 @@ def run_settings(run: Path, checkpoint: Path, device: str) -> dict:
             raise SystemExit(f"checkpoint {key}={saved[key]!r} differs from config.json "
                              f"{key}={cfg[key]!r}")
     return {"method": cfg["method"], "seed": cfg.get("seed"), "difficulty": cfg["difficulty"],
-            "particles": int(cfg["particles"])}
+            "particles": int(cfg["particles"]), "comm_action": bool(cfg.get("comm_action", False))}
 
 
 def main(argv=None) -> None:
@@ -157,6 +161,8 @@ def main(argv=None) -> None:
     parser.add_argument("--limit", type=int)
     parser.add_argument("--batch", type=int, default=100)
     parser.add_argument("--i-know-this-reuses-test", dest="reuse_test", action="store_true")
+    parser.add_argument("--comm", default="policy", choices=["policy", "always", "never"],
+                        help="G3 runs only: send rule (learned head, or the always/never controls)")
     args = parser.parse_args(argv)
     from eval.provenance import file_sha256, write_manifest
 
@@ -174,20 +180,26 @@ def main(argv=None) -> None:
                              f"{DIFFICULTIES[args.env_variant].belief!r} model, but the run was "
                              f"trained on {settings['difficulty']!r}")
         settings = {**settings, "difficulty": args.env_variant}
+    if args.comm != "policy" and not settings["comm_action"]:
+        raise SystemExit("--comm always/never needs a run trained with comm_action")
+    if args.comm != "policy" and args.split in TEST_SPLITS:
+        raise SystemExit("send-rule controls are validation analyses; not run on test splits")
     sha = file_sha256(checkpoint)
     ids = np.array(split_ids(args.split))[:args.limit]
     header = {"kind": "rl", "run_dir": str(run.resolve()), "checkpoint": str(checkpoint.resolve()),
               "checkpoint_sha256": sha, **id_header(args.split, ids, args.limit),
               "actions": args.actions, "physics": physics_for(args.split), **settings,
+              "comm": args.comm,
               "batch": args.batch, "device": args.device,
               "timestamp_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(
                   timespec="seconds")}
     entry = ledger.begin(header, key=sha, reuse_test=args.reuse_test)
     results = evaluate(checkpoint, ids, greedy=args.actions == "mode", device=args.device,
                        physics=header["physics"], difficulty=settings["difficulty"],
-                       batch=args.batch, particles=settings["particles"])
-    stem = f"eval_{args.split}_{args.actions}"
-    header["provenance"] = write_manifest(run, f"eval_{args.split}_{args.actions}",
+                       batch=args.batch, particles=settings["particles"],
+                       comm_action=settings["comm_action"], comm=args.comm)
+    stem = f"eval_{args.split}_{args.actions}" + ("" if args.comm == "policy" else f"_{args.comm}")
+    header["provenance"] = write_manifest(run, stem,
                                           {"device": args.device, "checkpoint_sha256": sha})
     doc = write_results(run, stem, results, header)
     ledger.finish(entry, {"output": str((run / f"{stem}.npz").resolve()),

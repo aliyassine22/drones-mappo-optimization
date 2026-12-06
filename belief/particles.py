@@ -243,8 +243,12 @@ class ParticleBelief:
         touched = torch.unique(rows)
         logw[touched] -= torch.logsumexp(logw[touched], -1, keepdim=True)
 
-    def update(self, info, t: int) -> None:
-        """Process one environment step in which every scan missed."""
+    def update(self, info, t: int, resample: bool = True) -> None:
+        """Process one environment step in which every scan missed.
+
+        `resample=False` (G3 credit) defers resampling, so the caller can read the weights
+        right after this step's updates and then call `resample_if_needed(t)` itself.
+        """
         rows, drones = np.nonzero(info["scans"])
         if rows.size:
             xy = info["positions"][rows, drones, :2]
@@ -254,7 +258,7 @@ class ParticleBelief:
         self.apply_records(info["delivered"])
         if "delivered_reports" in info:
             self.apply_reports(info["delivered_reports"])
-        if self.resample:
+        if self.resample and resample:
             self.resample_if_needed(t)
 
     def apply_records(self, delivered) -> None:

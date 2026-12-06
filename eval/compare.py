@@ -49,7 +49,8 @@ CONFIG_METHOD = {"b4": "mappo", "b5": "ippo", "b6": "shaping", "b7": "coma", "g1
                  "g2_wi05": "mappo", "g2_wi10": "mappo",
                  "b4_hard": "mappo", "b5_hard": "ippo", "b6_hard": "shaping", "b7_hard": "coma",
                  "g1_hard": "mappo", "g1t": "mappo", "g1t_hard": "mappo", "g1_gamma1": "mappo",
-                 "g1t_gamma0995": "mappo"}
+                 "g1t_gamma0995": "mappo", "g1t_priv": "mappo", "g3a_priv": "mappo",
+                 "g3_priv": "mappo"}
 # Research flags that must be on for each label (all other flags off). QA G1 r2: a label cannot
 # silently hold a run with other flags.
 LABEL_FLAGS = {"b4": (), "b5": (), "b6": (), "b7": (), "g1": ("reward.expected_detection",),
@@ -60,14 +61,25 @@ LABEL_FLAGS = {"b4": (), "b5": (), "b6": (), "b7": (), "g1": ("reward.expected_d
                "g1t": ("reward.expected_detection", "reward.time_aligned"),
                "g1t_hard": ("reward.expected_detection", "reward.time_aligned"),
                "g1_gamma1": ("reward.expected_detection",),
-               "g1t_gamma0995": ("reward.expected_detection", "reward.time_aligned")}
+               "g1t_gamma0995": ("reward.expected_detection", "reward.time_aligned"),
+               # EXP-012 (private variant): parent, action only, G3
+               "g1t_priv": ("reward.expected_detection", "reward.time_aligned"),
+               "g3a_priv": ("reward.expected_detection", "reward.time_aligned"),
+               "g3_priv": ("reward.expected_detection", "reward.time_aligned",
+                           "credit.communication")}
 LABEL_SETTINGS = {"g2_wi05": {"credit_w_individual": 0.5}, "g2_wi10": {"credit_w_individual": 1.0},
                   "g1t": {"gamma": 1.0, "time_cost": 0.01},
                   "g1t_hard": {"gamma": 1.0, "time_cost": 0.01},
                   "g1_gamma1": {"gamma": 1.0},
-                  "g1t_gamma0995": {"gamma": 0.995, "time_cost": 0.01}}
+                  "g1t_gamma0995": {"gamma": 0.995, "time_cost": 0.01},
+                  "g1t_priv": {"gamma": 1.0, "time_cost": 0.01, "comm_action": False},
+                  "g3a_priv": {"gamma": 1.0, "time_cost": 0.01, "comm_action": True},
+                  "g3_priv": {"gamma": 1.0, "time_cost": 0.01, "comm_action": True,
+                              "credit_w_team": 1.0, "credit_w_communication": 0.5,
+                              "byte_cost": 1e-5}}
 # Config fields added after EXP-001; a config.json without one predates it and used this default.
-LATER_FIELDS = {"credit_w_team": 1.0, "credit_w_individual": 1.0, "time_cost": 0.01}
+LATER_FIELDS = {"credit_w_team": 1.0, "credit_w_individual": 1.0, "time_cost": 0.01,
+                "comm_action": False, "credit_w_communication": 0.5, "byte_cost": 1e-5}
 # Parent commits accepted by --parent-commit, each with the golden fingerprint proving that the
 # newer code reproduces it with the newer flags off.
 GOLDEN_PARENTS = {
