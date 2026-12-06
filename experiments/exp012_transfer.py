@@ -2,10 +2,12 @@
 rung, against the best scripted reference at that rung.
 
 Usage: python -m experiments.exp012_transfer --root runs/exp012 --rungs 4@48 5@54 6@60
-       [--actions sampled] [--seeds 0 1 2 3] [--out results/exp012/transfer_sampled.md]
+       [--actions sampled] [--seeds 0 1 2 3] [--split validation]
+       [--out results/exp012/transfer_sampled.md]
 
-Reads <root>/n<k>_s<L>/<arm>/seed<s>/eval_validation_<actions>.npz (+ done.json) and
-<root>/n<k>_s<L>/scripted/eval_validation_<policy>.npz. Rule (experiments/EXP-012-scaled-
+Reads <root>/n<k>_s<L>/<arm>/seed<s>/eval_<split>_<actions>.npz (+ done.json) and
+<root>/n<k>_s<L>/scripted/eval_<split>_<policy>.npz (split: validation, or test_fast for the
+EXP-015 confirmation). Rule (experiments/EXP-012-scaled-
 transfer.md, pre-registered): metric = capped time to first detection in seconds, misses scored
 at the rung's time limit (H x 0.5 s); reference R = the one of B1 Sweep, B2 Greedy, B2r
 Radio-aware Greedy with the lowest mean capped time over the full split at that rung; Delta =
@@ -32,6 +34,7 @@ REFERENCES = ("b1_sweep", "b2_greedy", "b2_radio_greedy")
 FT_BUDGET, FT_FREEZE = 300_000, 5
 ARMS = {"Z": "g1t_sf", "F": "g1t_sf_ft"}
 PREREGISTERED_SEEDS = [0, 1, 2, 3]
+SPLITS = ("validation", "test_fast")
 
 
 def rung_dir(n: int, size: int) -> str:
@@ -43,26 +46,26 @@ def parse_rung(text: str) -> tuple:
     return int(n), int(size or 42)
 
 
-def _check(name, header, arrays, n, size, ref):
+def _check(name, header, arrays, n, size, ref, split="validation"):
     if (header.get("drones", 3), header.get("size", 42)) != (n, size):
         raise SystemExit(f"{name}: evaluated at {header.get('drones', 3)} drones / "
                          f"{header.get('size', 42)} m, expected {n} / {size}")
-    if header["split"] != "validation" or not header["full_split"]:
-        raise SystemExit(f"{name}: not the full validation split")
+    if header["split"] != split or not header["full_split"]:
+        raise SystemExit(f"{name}: not the full {split} split")
     key = (tuple(arrays["ids"]), tuple(arrays["radios"]))
     if ref is not None and key != ref:
         raise SystemExit(f"{name}: other missions or radios")
     return key
 
 
-def load_rung(root: Path, n: int, size: int, seeds, actions: str) -> tuple:
+def load_rung(root: Path, n: int, size: int, seeds, actions: str, split: str = "validation") -> tuple:
     """({arm: {seed: arrays}}, {policy: arrays}) for one rung, checked."""
     base, ref, learned, scripted = root / rung_dir(n, size), None, {}, {}
     for arm, label in ARMS.items():
         learned[arm] = {}
         for s in seeds:
             d = base / label / f"seed{s}"
-            header, arrays = read_results(d / f"eval_validation_{actions}.npz")
+            header, arrays = read_results(d / f"eval_{split}_{actions}.npz")
             if not (d / "done.json").exists():
                 raise SystemExit(f"{d}: done.json missing; cannot check the evaluated checkpoint")
             done = json.loads((d / "done.json").read_text(encoding="utf-8"))
@@ -94,19 +97,20 @@ def load_rung(root: Path, n: int, size: int, seeds, actions: str) -> tuple:
                 if init != want:
                     raise SystemExit(f"{d}: init_sha256 {str(init)[:12]} is not the source seed "
                                      f"{s}'s final.pt ({want[:12]})")
-            ref = _check(str(d), header, arrays, n, size, ref)
+            ref = _check(str(d), header, arrays, n, size, ref, split)
             learned[arm][s] = arrays
     for p in REFERENCES:
-        header, arrays = read_results(base / "scripted" / f"eval_validation_{p}.npz")
-        ref = _check(f"{base}/scripted/{p}", header, arrays, n, size, ref)
+        header, arrays = read_results(base / "scripted" / f"eval_{split}_{p}.npz")
+        ref = _check(f"{base}/scripted/{p}", header, arrays, n, size, ref, split)
         scripted[p] = arrays
     return learned, scripted
 
 
-def summarise(root: Path, rungs, seeds, actions: str, resamples: int = 10_000) -> dict:
+def summarise(root: Path, rungs, seeds, actions: str, resamples: int = 10_000,
+              split: str = "validation") -> dict:
     out = {}
     for n, size in rungs:
-        learned, scripted = load_rung(root, n, size, seeds, actions)
+        learned, scripted = load_rung(root, n, size, seeds, actions, split)
         refs = {p: float(np.asarray(a["capped_s"], float).mean()) for p, a in scripted.items()}
         best = min(REFERENCES, key=lambda p: refs[p])
         ref = np.asarray(scripted[best]["capped_s"], float)
@@ -129,9 +133,13 @@ def summarise(root: Path, rungs, seeds, actions: str, resamples: int = 10_000) -
     return out
 
 
-def table(s: dict, actions: str, seeds) -> str:
+def split_label(split: str) -> str:
+    return {"validation": "validation 1000", "test_fast": "test_fast 600"}[split] + " missions x 5 radios"
+
+
+def table(s: dict, actions: str, seeds, split: str = "validation") -> str:
     lines = [f"# EXP-012 transfer vs best scripted reference ({actions} actions, seeds "
-             f"{', '.join(map(str, seeds))}; validation 1000 missions x 5 radios)", "",
+             f"{', '.join(map(str, seeds))}; {split_label(split)})", "",
              "| rung (drones @ map) | Sweep | Greedy | Radio-aware Greedy | best | arm | learned capped s "
              "(seed SD) | detection | learned - best [95%] | seeds better | transfers |",
              "|---|---|---|---|---|---|---|---|---|---|---|"]
@@ -153,6 +161,7 @@ def main(argv=None) -> None:
     ap.add_argument("--rungs", nargs="+", required=True, help="e.g. 4@48 5@54 6@60")
     ap.add_argument("--seeds", nargs="+", type=int, default=PREREGISTERED_SEEDS)
     ap.add_argument("--actions", default="sampled", choices=["sampled", "mode"])
+    ap.add_argument("--split", default="validation", choices=SPLITS)
     ap.add_argument("--out")
     ap.add_argument("--exploratory", action="store_true",
                     help="allow seeds other than the pre-registered 0-3 (output marked exploratory)")
@@ -160,8 +169,9 @@ def main(argv=None) -> None:
     if sorted(args.seeds) != PREREGISTERED_SEEDS and not args.exploratory:
         raise SystemExit(f"EXP-012 pre-registers seeds {PREREGISTERED_SEEDS}; got {args.seeds} "
                          "(use --exploratory for anything else)")
-    s = summarise(Path(args.root), [parse_rung(r) for r in args.rungs], args.seeds, args.actions)
-    text = table(s, args.actions, args.seeds)
+    s = summarise(Path(args.root), [parse_rung(r) for r in args.rungs], args.seeds, args.actions,
+                  split=args.split)
+    text = table(s, args.actions, args.seeds, args.split)
     if args.exploratory:
         text = "**EXPLORATORY: not the pre-registered seed set.**\n\n" + text
     print(text)

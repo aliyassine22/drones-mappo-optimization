@@ -3,7 +3,8 @@ tuned at each rung: vanilla MAPPO (label b4_sf, B4 reward on the size-free netwo
 scratch at the rung) and B3 Lookahead re-tuned by CEM at the rung (scripted b3_lookahead_rt).
 
 Usage: python -m experiments.exp014_baselines --root runs/exp012 --rungs 4@48 5@54 6@60
-       [--actions sampled] [--b4-seeds 0 1 2 3] [--out results/exp014/baselines_sampled.md]
+       [--actions sampled] [--b4-seeds 0 1 2 3] [--split validation]
+       [--out results/exp014/baselines_sampled.md]   (split: validation, or test_fast for EXP-015)
 
 Rules (experiments/EXP-014-rung-baselines.md, pre-registered), metric capped time (s):
 - F vs B4: Delta = F - B4, two-level bootstrap (seeds of each arm drawn independently, missions
@@ -28,7 +29,8 @@ import numpy as np
 
 from eval.bootstrap import claim_supported, paired_difference, seeds_agreeing, two_level_difference
 from eval.rl_eval import read_results
-from experiments.exp012_transfer import PREREGISTERED_SEEDS, load_rung, parse_rung, rung_dir
+from experiments.exp012_transfer import (PREREGISTERED_SEEDS, SPLITS, load_rung, parse_rung,
+                                         rung_dir, split_label)
 
 B4_FLAGS = ["actor.no_drone_id", "critic.pooled", "net.size_free"]
 B4_BUDGET = 2_000_000
@@ -47,11 +49,11 @@ def b4_expected_config(n: int, size: int) -> dict:
     return {k: v for k, v in cfg.items() if k not in ("seed", "device")}
 
 
-def load_b4(base: Path, n: int, size: int, seeds, actions: str) -> dict:
+def load_b4(base: Path, n: int, size: int, seeds, actions: str, split: str = "validation") -> dict:
     out = {}
     for s in seeds:
         d = base / "b4_sf" / f"seed{s}"
-        header, arrays = read_results(d / f"eval_validation_{actions}.npz")
+        header, arrays = read_results(d / f"eval_{split}_{actions}.npz")
         if not (d / "done.json").exists():
             raise SystemExit(f"{d}: done.json missing; cannot check the evaluated checkpoint")
         done = json.loads((d / "done.json").read_text(encoding="utf-8"))
@@ -63,33 +65,36 @@ def load_b4(base: Path, n: int, size: int, seeds, actions: str) -> dict:
         if bad or cfg.get("seed") != s:
             raise SystemExit(f"{d}: not the pre-registered B4 run (configs/b4_sf.yaml at "
                              f"{n} drones / {size} m): {bad or ''} seed {cfg.get('seed')}")
-        if (header.get("drones"), header.get("size")) != (n, size) or not header["full_split"]:
-            raise SystemExit(f"{d}: evaluation is not the full split at {n} drones / {size} m")
+        if (header.get("drones"), header.get("size")) != (n, size) or not header["full_split"] \
+                or header["split"] != split:
+            raise SystemExit(f"{d}: evaluation is not the full {split} split at {n} drones / {size} m")
         if header["actions"] != actions or header.get("seed") != s:
             raise SystemExit(f"{d}: actions {header['actions']} / seed {header.get('seed')}")
         out[s] = arrays
     return out
 
 
-def load_cem(base: Path, n: int, size: int) -> dict:
-    header, arrays = read_results(base / "scripted" / f"eval_validation_{CEM}.npz")
-    if (header.get("drones"), header.get("size")) != (n, size) or not header["full_split"]:
-        raise SystemExit(f"{base}: {CEM} not evaluated on the full split at {n} drones / {size} m")
+def load_cem(base: Path, n: int, size: int, split: str = "validation") -> dict:
+    header, arrays = read_results(base / "scripted" / f"eval_{split}_{CEM}.npz")
+    if (header.get("drones"), header.get("size")) != (n, size) or not header["full_split"] \
+            or header["split"] != split:
+        raise SystemExit(f"{base}: {CEM} not evaluated on the full {split} split at {n} drones / {size} m")
     if f"weights/lookahead-n{n}-s{size}.npy" not in (header.get("policy_files") or {}):
         raise SystemExit(f"{base}: {CEM} was not evaluated with the weights tuned at this rung")
     return arrays
 
 
-def summarise(root: Path, rungs, seeds, b4_seeds, actions: str, resamples: int = 10_000) -> dict:
+def summarise(root: Path, rungs, seeds, b4_seeds, actions: str, resamples: int = 10_000,
+              split: str = "validation") -> dict:
     out = {}
     for n, size in rungs:
         base = root / rung_dir(n, size)
-        learned, heuristics = load_rung(root, n, size, seeds, actions)
+        learned, heuristics = load_rung(root, n, size, seeds, actions, split)
         h_means = {p: float(np.asarray(a["capped_s"], float).mean()) for p, a in heuristics.items()}
         best_h = min(h_means, key=h_means.get)
         f = learned["F"]
-        b4 = load_b4(base, n, size, b4_seeds, actions)
-        cem = load_cem(base, n, size)
+        b4 = load_b4(base, n, size, b4_seeds, actions, split)
+        cem = load_cem(base, n, size, split)
         ref = _key(f[seeds[0]])
         if any(_key(a) != ref for a in [*b4.values(), cem]):
             raise SystemExit(f"{base}: other missions or radios")
@@ -125,10 +130,10 @@ def summarise(root: Path, rungs, seeds, b4_seeds, actions: str, resamples: int =
     return out
 
 
-def table(s: dict, actions: str, seeds, b4_seeds) -> str:
+def table(s: dict, actions: str, seeds, b4_seeds, split: str = "validation") -> str:
     lines = [f"# EXP-014: fine-tuned (F) vs rung-trained baselines ({actions} actions; F seeds "
-             f"{', '.join(map(str, seeds))}, B4 seeds {', '.join(map(str, b4_seeds))}; validation "
-             "1000 missions x 5 radios)", "",
+             f"{', '.join(map(str, seeds))}, B4 seeds {', '.join(map(str, b4_seeds))}; "
+             f"{split_label(split)})", "",
              "| rung | F capped s (SD) | F det. | B4 capped s (SD) | B4 det. | CEM capped s | CEM det. | "
              "best untuned heuristic | "
              "F - B4 [95%, two-level] | F better / B4 better | F - CEM [95%, missions] | "
@@ -156,13 +161,14 @@ def main(argv=None) -> None:
     ap.add_argument("--seeds", nargs="+", type=int, default=PREREGISTERED_SEEDS)
     ap.add_argument("--b4-seeds", nargs="+", type=int, default=PREREGISTERED_SEEDS)
     ap.add_argument("--actions", default="sampled", choices=["sampled", "mode"])
+    ap.add_argument("--split", default="validation", choices=SPLITS)
     ap.add_argument("--out")
     args = ap.parse_args(argv)
     if sorted(args.seeds) != PREREGISTERED_SEEDS:
         raise SystemExit(f"F uses the pre-registered seeds {PREREGISTERED_SEEDS}; got {args.seeds}")
     s = summarise(Path(args.root), [parse_rung(r) for r in args.rungs], args.seeds,
-                  args.b4_seeds, args.actions)
-    text = table(s, args.actions, args.seeds, args.b4_seeds)
+                  args.b4_seeds, args.actions, split=args.split)
+    text = table(s, args.actions, args.seeds, args.b4_seeds, args.split)
     print(text)
     if args.out:
         out = Path(args.out)

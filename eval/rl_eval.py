@@ -5,7 +5,7 @@ Usage: python -m eval.rl_eval RUN_DIR --split validation --actions sampled|mode
        [--i-know-this-reuses-test]
 Writes RUN_DIR/eval_<split>_<actions>.json (header + summary) and .npz (per-mission, per-radio
 arrays), and appends to the evaluation ledger. Test splits: full split only, once per checkpoint
-(guide 9.1). Physics follows the split (test_bullet and legacy: PyBullet).
+and deployment (action rule, task variant, team size, map; ledger.method_key; guide 9.1). Physics follows the split (test_bullet and legacy: PyBullet).
 """
 from __future__ import annotations
 
@@ -228,7 +228,7 @@ def main(argv=None) -> None:
               "batch": args.batch, "device": args.device,
               "timestamp_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(
                   timespec="seconds")}
-    entry = ledger.begin(header, key=sha, reuse_test=args.reuse_test)
+    entry = ledger.begin(header, key=ledger.method_key(sha, header), reuse_test=args.reuse_test)
     results = evaluate(checkpoint, ids, greedy=args.actions == "mode", device=args.device,
                        physics=header["physics"], difficulty=settings["difficulty"],
                        batch=args.batch, particles=settings["particles"], drones=drones, size=size)

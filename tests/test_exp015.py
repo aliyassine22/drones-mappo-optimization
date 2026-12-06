@@ -1,0 +1,263 @@
+"""EXP-015 (test-split confirmation and the radio analysis): ledger keys per deployment, the split
+option of the EXP-012/EXP-014 analyses, and the pre-registered radio rules HR1/HR2."""
+from __future__ import annotations
+
+import json
+
+import numpy as np
+import pytest
+
+from eval import ledger
+from eval.splits import SPLITS
+from sim import constants as C
+
+SF = ["actor.no_drone_id", "critic.pooled", "net.size_free"]
+G1T = ["reward.expected_detection", "reward.time_aligned"]
+OFF = C.RADIOS.index("off")
+
+
+# ---- ledger: one test use per checkpoint and deployment ----------------------------------------
+def _h(split="test_fast", actions="sampled", drones=4, size=48, difficulty="standard"):
+    return {"split": split, "full_split": True, "limit": None, "actions": actions,
+            "difficulty": difficulty, "drones": drones, "size": size}
+
+
+def test_method_key_separates_deployments_and_refuses_a_repeat(tmp_path):
+    path = tmp_path / "ledger.jsonl"
+    sha = "ab" * 32
+    ledger.begin(_h(), ledger.method_key(sha, _h()), path=path)
+    for other in (_h(actions="mode"), _h(drones=5, size=54), _h(difficulty="hard"),
+                  _h(split="test_bullet")):
+        ledger.begin(other, ledger.method_key(sha, other), path=path)       # other method: allowed
+    with pytest.raises(ledger.LedgerRefusal):
+        ledger.begin(_h(), ledger.method_key(sha, _h()), path=path)         # the same one again
+    with pytest.raises(ledger.LedgerRefusal):
+        ledger.begin(_h(actions="mode"), ledger.method_key(sha, _h(actions="mode")), path=path)
+    assert ledger.method_key(sha, _h()) != ledger.method_key("cd" * 32, _h())
+
+
+def test_rl_eval_ledger_key_includes_the_deployment(tmp_path, monkeypatch):
+    """rl_eval calls method_key with its header; a sampled then a mode test of one checkpoint are two
+    keys, a second sampled one is refused (checked through main with a stub evaluation)."""
+    from eval import rl_eval
+    path = tmp_path / "ledger.jsonl"
+    monkeypatch.setattr(ledger, "LEDGER", path)
+    calls = []
+
+    def fake_begin(header, key, reuse_test=False, path=None):
+        calls.append(key)
+        raise SystemExit("stop")
+    monkeypatch.setattr(ledger, "begin", fake_begin)
+    run = tmp_path / "run"
+    run.mkdir()
+    monkeypatch.setattr(rl_eval, "resolve_checkpoint", lambda r, c: run / "final.pt")
+    (run / "final.pt").write_bytes(b"x")
+    monkeypatch.setattr(rl_eval, "run_settings", lambda r, c, d: {
+        "difficulty": "standard", "particles": 64, "method": "g1t_sf", "seed": 0,
+        "train_drones": 3, "train_size": 42})
+    for actions in ("sampled", "mode"):
+        with pytest.raises(SystemExit):
+            rl_eval.main([str(run), "--split", "test_fast", "--actions", actions, "--drones", "4",
+                          "--size", "48", "--device", "cpu"])
+    from eval.provenance import file_sha256
+    sha = file_sha256(run / "final.pt")
+    assert calls == [f"{sha}|sampled|standard|n4|s48", f"{sha}|mode|standard|n4|s48"]
+
+
+def test_scripted_ledger_key_differs_by_rung(tmp_path, monkeypatch):
+    from eval import scripted_eval
+    calls = []
+
+    def fake_begin(header, key, reuse_test=False, path=None):
+        calls.append((header["size"], key))
+        raise SystemExit("stop")
+    monkeypatch.setattr(ledger, "begin", fake_begin)
+    for n, size in ((4, 48), (6, 60)):
+        with pytest.raises(SystemExit):
+            scripted_eval.evaluate_policy("b1_sweep", "test_fast", tmp_path, drones=n, size=size)
+    (s1, k1), (s2, k2) = calls
+    base, _ = scripted_eval.policy_key("b1_sweep", 4, 48)
+    assert k1 == f"{base}|deterministic|standard|n4|s48" and k2.endswith("|n6|s60") and k1 != k2
+
+
+# ---- fixtures on any split ----------------------------------------------------------------------
+def _eval(path, n, size, capped, split, seed=None, sha="x", extra=None):
+    from eval.rl_eval import write_results
+    from eval.run_matrix import Outcome
+    m = capped.shape[1]
+    first = SPLITS[split][0]
+    z = np.zeros(m, int)
+    res = {r: Outcome(np.arange(first, first + m), [r] * m, capped[k] < 70, z.astype(bool),
+                      (capped[k] * 2).astype(int), z, z, z, z, z, z, z)
+           for k, r in enumerate(C.RADIOS)}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_results(path.parent, path.stem, res, {"split": split, "full_split": True, "drones": n,
+                                                "size": size, "actions": "sampled", "seed": seed,
+                                                "checkpoint_sha256": sha, **(extra or {})})
+
+
+def _layout(root, n, size, f, b4, cemv, refs, split="test_fast"):
+    from experiments.exp014_baselines import b4_expected_config
+    base = root / f"n{n}_s{size}"
+    for s in range(4):
+        src = root / "g1t_sf" / f"seed{s}"
+        src.mkdir(parents=True, exist_ok=True)
+        (src / "done.json").write_text(json.dumps({"final_sha256": f"z{s}"}))
+        z = base / "g1t_sf" / f"seed{s}"
+        _eval(z / f"eval_{split}_sampled.npz", n, size, f[s] + 1, split, seed=s, sha=f"z{s}")
+        (z / "done.json").write_text(json.dumps({"final_sha256": f"z{s}"}))
+        d = base / "g1t_sf_ft" / f"seed{s}"
+        _eval(d / f"eval_{split}_sampled.npz", n, size, f[s], split, seed=s, sha=f"f{s}")
+        (d / "done.json").write_text(json.dumps({"final_sha256": f"f{s}"}))
+        (d / "config.json").write_text(json.dumps({
+            "init_sha256": f"z{s}", "budget": 300_000, "actor_freeze_updates": 5, "drones": n,
+            "size": size, "flags": {k: True for k in SF + G1T}}))
+    for s, v in enumerate(b4):
+        d = base / "b4_sf" / f"seed{s}"
+        _eval(d / f"eval_{split}_sampled.npz", n, size, v, split, seed=s, sha=f"b{s}")
+        (d / "done.json").write_text(json.dumps({"final_sha256": f"b{s}"}))
+        (d / "config.json").write_text(json.dumps({**b4_expected_config(n, size), "seed": s,
+                                                   "device": "cuda"}))
+    for p, v in refs.items():
+        _eval(base / "scripted" / f"eval_{split}_{p}.npz", n, size, v, split)
+    _eval(base / "scripted" / f"eval_{split}_b3_lookahead_rt.npz", n, size, cemv, split,
+          extra={"policy_files": {f"weights/lookahead-n{n}-s{size}.npy": "h"}})
+
+
+def _refs(base):
+    return {p: base + 9 for p in ("b1_sweep", "b2_greedy", "b2_radio_greedy")}
+
+
+def test_exp012_and_exp014_read_the_requested_split_only(tmp_path):
+    from experiments import exp012_transfer as et
+    from experiments import exp014_baselines as eb
+    base = np.random.default_rng(0).uniform(15, 40, (5, 60))
+    f = np.stack([base - 0.5] * 4)
+    _layout(tmp_path, 4, 48, f, np.stack([base + 2] * 4), base + 3, _refs(base))
+    s = et.summarise(tmp_path, [(4, 48)], [0, 1, 2, 3], "sampled", resamples=200, split="test_fast")
+    assert s["4@48"]["arms"]["F"]["transfers"]
+    e = eb.summarise(tmp_path, [(4, 48)], [0, 1, 2, 3], [0, 1, 2, 3], "sampled", resamples=200,
+                     split="test_fast")
+    assert e["4@48"]["F_vs_B4"]["F_better"] and e["4@48"]["F_vs_CEM"]["F_better"]
+    assert "test_fast 600 missions" in eb.table(e, "sampled", [0, 1, 2, 3], [0, 1, 2, 3], "test_fast")
+    with pytest.raises(FileNotFoundError):                    # no validation files in this layout
+        et.summarise(tmp_path, [(4, 48)], [0, 1, 2, 3], "sampled", resamples=50)
+
+
+def test_split_checks_refuse_a_file_from_another_split(tmp_path):
+    """A test_fast file name whose header says validation (or the reverse) is refused, for the
+    learned arms, B4 and the CEM."""
+    from experiments import exp012_transfer as et
+    from experiments import exp014_baselines as eb
+    base = np.full((5, 30), 20.0)
+    _layout(tmp_path, 4, 48, np.stack([base] * 4), np.stack([base] * 4), base, _refs(base))
+    rung = tmp_path / "n4_s48"
+    for target, call in [
+        (rung / "g1t_sf_ft" / "seed0" / "eval_test_fast_sampled.npz",
+         lambda: et.load_rung(tmp_path, 4, 48, [0, 1, 2, 3], "sampled", "test_fast")),
+        (rung / "b4_sf" / "seed1" / "eval_test_fast_sampled.npz",
+         lambda: eb.load_b4(rung, 4, 48, [0, 1, 2, 3], "sampled", "test_fast")),
+        (rung / "scripted" / "eval_test_fast_b3_lookahead_rt.npz",
+         lambda: eb.load_cem(rung, 4, 48, "test_fast"))]:
+        from eval.rl_eval import read_results, write_results
+        header, arrays = read_results(target)
+        backup = target.read_bytes(), target.with_suffix(".json").read_bytes()
+        seed = header.get("seed")
+        sha = header.get("checkpoint_sha256")
+        extra = {"policy_files": header["policy_files"]} if "policy_files" in header else None
+        _eval(target, 4, 48, np.asarray(arrays["capped_s"], float), "validation", seed=seed,
+              sha=sha, extra=extra)
+        with pytest.raises(SystemExit, match="split"):
+            call()
+        target.write_bytes(backup[0])
+        target.with_suffix(".json").write_bytes(backup[1])
+        call()                                                # restored: accepted again
+
+
+# ---- EXP-015 B: radio rules ---------------------------------------------------------------------
+def _radio_layout(root, f_by_seed, cem):
+    refs = _refs(cem)
+    _layout(root, 4, 48, f_by_seed, np.stack([cem + 2] * 4), cem, refs)
+
+
+def test_interaction_is_off_gap_minus_mean_radio_on_gap():
+    from experiments.exp015_radio import interaction
+    f = np.array([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0], [7.0, 8.0], [9.0, 10.0]])
+    c = np.zeros_like(f)
+    on = [i for i in range(5) if i != OFF]
+    expect = f[OFF] - f[on].mean(0)
+    assert np.allclose(interaction(f, c, OFF, on), expect)
+    assert np.allclose(interaction(f + 3, c + 3, OFF, on), expect)      # only differences matter
+
+
+def test_hr1_hr2_communication_dependent_case(tmp_path):
+    """F faster than CEM with radio, slower without: CEM faster off (HR1) and dependence (HR2)."""
+    from experiments import exp015_radio as er
+    rng = np.random.default_rng(1)
+    cem = rng.uniform(10, 20, (5, 400))
+    f = np.stack([cem.copy() for _ in range(4)])
+    on = [i for i in range(5) if i != OFF]
+    for k in range(4):
+        f[k, on] -= 1.0 + 0.1 * k
+        f[k, OFF] += 1.0 + 0.1 * k
+    f += rng.normal(0, 0.5, f.shape)
+    _radio_layout(tmp_path, f, cem)
+    s = er.summarise(tmp_path, [(4, 48)], [0, 1, 2, 3], "sampled", "test_fast", resamples=300)["4@48"]
+    assert s["HR1"]["CEM_faster"] and not s["HR1"]["F_faster"] and s["HR1"]["F_seeds_above_CEM"] == 4
+    assert s["HR2"]["depends_on_communication"] and not s["HR2"]["reverse"]
+    assert s["HR2"]["diff"] == pytest.approx(2.3, abs=0.2)
+    assert s["HR1"]["low_bonf"] < s["HR1"]["low"] and s["HR1"]["high_bonf"] > s["HR1"]["high"]
+    assert s["per_radio"]["off"]["diff"] == pytest.approx(s["HR1"]["diff"])
+
+
+def test_hr1_needs_every_seed_and_hr2_reverse(tmp_path):
+    """Interval above 0 but one F seed below CEM off: not 'CEM faster'. A uniform F gain that is
+    larger without radio: HR2 reverse, not dependence."""
+    from experiments import exp015_radio as er
+    rng = np.random.default_rng(2)
+    cem = rng.uniform(10, 20, (5, 400))
+    f = np.stack([cem.copy() for _ in range(4)])
+    f[:3, OFF] += 1.5
+    f[3, OFF] -= 0.2                                          # one seed faster than CEM off
+    f[:, [i for i in range(5) if i != OFF]] -= 0.0
+    f[:, OFF] += rng.normal(0, 0.2, (4, 400))
+    _radio_layout(tmp_path, f, cem)
+    s = er.summarise(tmp_path, [(4, 48)], [0, 1, 2, 3], "sampled", "test_fast", resamples=300)["4@48"]
+    assert s["HR1"]["low"] > 0 and s["HR1"]["F_seeds_above_CEM"] == 3 and not s["HR1"]["CEM_faster"]
+    assert s["HR2"]["low"] > 0 and s["HR2"]["F_seeds_positive"] == 3
+    assert not s["HR2"]["depends_on_communication"]          # seed rule fails
+
+    root2 = tmp_path / "b"
+    g = np.stack([cem.copy() for _ in range(4)]) - 0.5
+    g[:, OFF] -= 1.5 + rng.uniform(0, 0.1, (4, 1))
+    _radio_layout(root2, g, cem)
+    s2 = er.summarise(root2, [(4, 48)], [0, 1, 2, 3], "sampled", "test_fast", resamples=300)["4@48"]
+    assert s2["HR1"]["F_faster"] and not s2["HR1"]["CEM_faster"]
+    assert s2["HR2"]["reverse"] and not s2["HR2"]["depends_on_communication"]
+
+
+def test_hr_no_difference_and_exploratory_banner(tmp_path):
+    from experiments import exp015_radio as er
+    rng = np.random.default_rng(3)
+    cem = rng.uniform(10, 20, (5, 300))
+    noise = rng.normal(0, 3, (5, 300))
+    noise -= noise.mean(axis=1, keepdims=True)
+    f = np.stack([cem + noise] * 4)
+    _radio_layout(tmp_path, f, cem)
+    s = er.summarise(tmp_path, [(4, 48)], [0, 1, 2, 3], "sampled", "test_fast", resamples=300)
+    r = s["4@48"]
+    assert not (r["HR1"]["CEM_faster"] or r["HR1"]["F_faster"])
+    assert not (r["HR2"]["depends_on_communication"] or r["HR2"]["reverse"])
+    assert "EXPLORATORY" not in er.table(s, "sampled", "test_fast")
+    assert er.table(s, "sampled", "validation").startswith("**EXPLORATORY")
+
+
+def test_radio_analysis_refuses_mismatched_missions(tmp_path):
+    from experiments import exp015_radio as er
+    cem = np.full((5, 40), 15.0)
+    _radio_layout(tmp_path, np.stack([cem] * 4), cem)
+    p = tmp_path / "n4_s48" / "scripted" / "eval_test_fast_b3_lookahead_rt.npz"
+    _eval(p, 4, 48, np.full((5, 41), 15.0), "test_fast",
+          extra={"policy_files": {"weights/lookahead-n4-s48.npy": "h"}})
+    with pytest.raises(SystemExit, match="missions"):
+        er.summarise(tmp_path, [(4, 48)], [0, 1, 2, 3], "sampled", "test_fast", resamples=50)

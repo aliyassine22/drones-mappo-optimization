@@ -112,7 +112,7 @@ def evaluate_policy(name: str, split: str, out, limit=None, batch: int = 100,
               "batch": batch,
               "timestamp_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(
                   timespec="seconds")}
-    entry = ledger.begin(header, key=key, reuse_test=reuse_test)
+    entry = ledger.begin(header, key=ledger.method_key(key, header), reuse_test=reuse_test)
     results = run_crossed(ids, POLICIES[name][0], physics=header["physics"], batch=batch,
                           difficulty=difficulty, drones=drones, size=size)
     stem = f"eval_{split}_{name}"
