@@ -45,6 +45,46 @@ Without `actor.no_drone_id` (and `critic.pooled` for the critic) a run with `dro
 | EXP-012 (D-027) | Size-free 3-drone G1-T source at 42 m; transfer to 4/48 m, 5/54 m, 6/60 m: zero-shot and short fine-tune vs scripted references; same-budget scratch control; full scratch at 6 drones only (experiments/EXP-012-scaled-transfer.md) | infrastructure gate + QA | about $13–16 |
 | EXP-013 (deprioritised, D-026) | G2 Per-Drone Credit at 6 drones (credit dilution) | QA | only if budget and time remain after EXP-012 |
 
+## EXP-012 infrastructure: map size (Gate S2, D-027)
+Fixed before any EXP-012 code, pilot or run. The default map (42 m) reproduces the current code bit for bit; everything below applies only when `size` differs.
+
+### Map size as a parameter (`sim/arena.py`)
+Allowed sides: multiples of the 3 m cell from 30 to 72 m. Scale s = side / 42. Physical quantities are **not** scaled: cell 3 m, speed, altitude, footprint radius, detection probability, report noise sigma (6.8 m), drift limit (0.095 m/step) and drift-estimate noise, radio ring buffer, message sizes.
+
+| quantity | rule | 42 m | 48 m | 54 m | 60 m |
+|---|---|---|---|---|---|
+| grid | side / 3 | 14 | 16 | 18 | 20 |
+| time limit (steps) | round(100 s) | 100 | 114 | 129 | 143 |
+| public report box | [11, 14]·s to [31, 30]·s (same relative placement) | as now | scaled | scaled | scaled |
+| clips | target start [2, L−2], target path [1, L−1], forecast [0, L], particles as the target | as now | | | |
+| starts | y = 8 m; centred on L/2; spacing min(9, (L − 6)/(n − 1)) m | as now | | | |
+| radio loss per link | scattered: round(0.25 H) slots; bursts of 5 or 25 slots, round(0.25 H / length) bursts (at least 1), gap 11 | 25 | 28/30/25 | 32/30/25 | 36/35/25 |
+| particles | round(2048 s²) per viewer | 2048 | 2675 | 3385 | 4180 |
+| belief input | log1p(cells · p), cells of the map | 196 | 256 | 324 | 400 |
+| time channel | t / H | | | | |
+| scripted references | sectors of width L / n; Sweep lanes scaled with the sector | as now | | | |
+
+Radio loss fractions at 48/54/60 m (scattered / burst5 / burst25): 24.6/26.3/21.9%, 24.8/23.3/19.4%, 25.2/24.5/17.5% (25% at 42 m). Burst25 cannot keep 25% with whole bursts; reported, not corrected.
+
+Mission ids are the same split ids at every size; each mission's random draws follow the same call order (report, target, drift, estimate, detectors), with the report uniforms mapped into the scaled box. Missions are therefore not paired across sizes (the time limit changes the detector draw), only within a size, which is all EXP-012 compares.
+
+Physics `bullet`, the PettingZoo wrapper and the CEM-tuned B3 policies refuse sizes other than 42.
+
+### Size-free networks (flag `net.size_free`, needs `actor.no_drone_id` and `critic.pooled`)
+The convolution trunk is unchanged (three 3 × 3 layers, 32 channels, padding 1); the flatten + linear layer that fixes the grid size is replaced by pooling:
+- **Actor:** [features at the drone's own cell (inner product with its position channel), mean over the map, max over the map] → 128 → 9 actions.
+- **Critic** (pooled inputs, `critic_obs_pooled`): [mean over the map, max over the map] → 128 → 1.
+Any grid size, any team size, permutation-equivariant (actor) and invariant (critic) over drones.
+
+### Fine-tuning
+`init_from` (path of a finished run's `final.pt`): actor, critic and value normaliser start from it (optimizer fresh); `actor_freeze_updates` (critic-only warm-up). EXP-012: fine-tune and same-budget scratch control **3e5 survival-weighted joint steps (15% of a full run)**; warm-up **5 updates** with the actor frozen (fine-tune only); learning rate as for a full run, decaying linearly over the 3e5 steps.
+
+### Evaluation and records
+`size` in configs, evaluation headers (`eval.rl_eval --size`, `eval.scripted_eval --size`), ledger and `eval.compare` (missing = 42; mixing sizes refused). Modal: transfer evaluations at (drones, size) pairs and fine-tune runs from a run on the volume.
+
+### Gate S2 checks
+Default map bit-identical (same-machine base-vs-head equivalence, D-025, plus the suite); arena rules above unit-tested; information rules (radio off, lossy oracle, private reports) at 60 m with 6 drones; size-free networks equivariant/invariant and running at every grid size; fine-tune loading and the warm-up freezing tested; compare/ledger refuse mixed sizes.
+
 ## Log
 - 2026-12-05: plan agreed with the user (defaults: G1-T base, S0 + S1a now, team sizes {2, 3, 4, 5, 6}); branch created from `e89ba02`; nothing pushed from the test-split work yet.
 - 2026-12-05: S0 code written (sim/team.py, scenario/radio/env/beliefs take `drones`, algos/scalable.py, flags, rl_eval/scripted_eval `--drones`, compare team-size checks, Modal `--transfer`); tests/test_scalable_teams.py; EXP-011 pre-registered with experiments/exp011_transfer.py.

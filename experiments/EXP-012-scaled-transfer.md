@@ -18,15 +18,15 @@ The EXP-011 actor flattens the 14 × 14 grid into a fixed-size layer, so it cann
 | 5 | 54 m | 18 × 18 | 0.99 |
 | 6 | 60 m | 20 × 20 | 0.97 |
 
-Scales with the map (fixed before any result): particles ∝ area (all beliefs, global and per drone); belief input rescaling log1p(cells · p) uses the current cell count; time limit ∝ map side; start line and report/drift ranges scaled to the map. Exact rules are fixed in the infrastructure gate.
+Scales with the map (fixed before any result): particles ∝ area (all beliefs, global and per drone); belief input rescaling log1p(cells · p) uses the current cell count; time limit ∝ map side; start line and report box scaled to the map. Exact rules: docs/SCALABLE_TEAMS_PLAN.md, section "EXP-012 infrastructure: map size (Gate S2)" (time limits 100/114/129/143 steps, particles 2048/2675/3385/4180, radio loss per link ≈ 25%; drift speed, report noise and sensor unchanged).
 
 ## Arms (seeds 0–3)
 | arm | what |
 |---|---|
 | S | source: size-free G1-T, 3 drones, 42 m, 2e6 survival-weighted joint steps |
 | Z | S zero-shot at each rung |
-| F | S fine-tuned at each rung, actor and critic, fixed small budget (10–20% of a full run, fixed in the gate); critic-only warm-up for the first few updates |
-| C | short from-scratch control at each rung, same budget as F |
+| F | S fine-tuned at each rung, actor and critic, **3e5 survival-weighted joint steps (15% of a full run)**; critic-only warm-up for the first **5 updates** (actor frozen) |
+| C | short from-scratch control at each rung, same budget as F (3e5), no warm-up |
 | X | full from-scratch run (2e6), **largest rung only (6 drones, 60 m)**, additional observation |
 
 ## Evaluation
@@ -39,7 +39,7 @@ Validation split, 1000 missions × 5 radios, sampled actions primary, mode secon
 - **Descriptive:** X vs Z and F at 6 drones; duplicate rate against Sweep at each rung; capped time and detection along the ladder.
 
 ## Budget (estimate)
-Source ≈ $3; zero-shot evaluations ≈ $1; F + C, 3 rungs × 4 seeds ≈ $3–4; X at 6 drones, 4 seeds ≈ $6–8. About $13–16 of the ≈ $21 left (D-024). X is reduced to fewer seeds if estimates rise.
+Source ≈ $3; zero-shot evaluations ≈ $1; F + C, 3 rungs × 4 seeds ≈ $3–4; X at 6 drones, 4 seeds ≈ $6–8. About $13–16 of the ≈ $21 left (D-024). The per-run cost at each rung is measured in the pilots, before Gate S2 closes; if the measured total exceeds the remaining budget, the implementer stops and asks the user before any run (no silent reduction of seeds).
 
 ## Order of work
 1. Code: size-free network, map-size parameter, scaling rules, fine-tune entry point, tests.
