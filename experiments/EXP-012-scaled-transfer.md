@@ -59,5 +59,59 @@ S ≈ $3 (4 seeds with evaluation); Z evaluations ≈ $1.5; F (12 short runs wit
 - **Time per update (T4):** 9.7 s (42 m), about 20 s (48), 35 s (54), 49 s (60). Survival-weighted steps per early update: about 18k (42 m) to 25k (60 m).
 - **Cost estimate from the pilots** (T4 $0.84/h): S, 4 seeds, about $3 with evaluation; Z (zero-shot evaluations at 3 rungs × 4 seeds × 2 action rules) about $1.5; F and C (3e5 steps, about 15–25 updates per rung, plus evaluation) about $7.5 together; scripted references under $0.5; **X (2e6 steps at 6 drones / 60 m, about 150–200 updates × 49 s) about $2 per seed, $8 for 4 seeds**. Total **about $20**, against about $21 left (D-024): no margin. Per the budget rule above, the implementer asks the user before the runs (X is the only arm whose seed count could change; it is an additional observation, not a decision rule). Pilot spend $0.28.
 
-## Results / Interpretation / Decision / QA
+## Results
+All runs and evaluations at commit **57799cb** (manifests `git_dirty: false`), Modal T4 (training, learned evaluations) and CPU (scripted references). Validation split, 1000 missions × 5 radios, full split. Every evaluated checkpoint's sha256 equals its run's `done.json`; every zero-shot copy's `done.json` equals its source run's; every fine-tune's `init_sha256` equals its source seed's `final_sha256` (checked by experiments/exp012_transfer.py and eval.compare). Raw-file hashes: results/exp012/raw_files_sha256.txt.
+
+**Runs.** S (`g1t_sf`), seeds 0–3: 245–260 updates, all `done.json`; seed 0's container was preempted and resumed from its update-130 checkpoint at the same commit (`manifest_train_1.json`, resumed checkpoint sha recorded). F (`g1t_sf_ft`), 12 runs: 44–46 updates (48, 54 m), 42–43 (60 m), all `done.json`. A first F batch was interrupted when the laptop lost its connection: the 48 m and 54 m runs had completed and been evaluated; the 60 m runs had left nothing on the volume and were relaunched (`--detach`) at the same commit with the same seeds.
+
+**PPO diagnostics.** S: mean KL 0.0027–0.0028, mean clip fraction 0.029–0.031 (below the 0.05 band; the EXP-011 g1t_noid runs had 0.048–0.055), explained variance 0.97–0.98 at the end, final entropy 0.35–0.40 (g1t_noid 0.50–0.53). F: KL 0.0027–0.0049, clip fraction 0.023–0.028, explained variance 0.96–0.98. The low clip fractions are flagged by the Gate 4 band check; no run diverged or produced NaN.
+
+**H1 (Gate S, 3 drones / 42 m)** (results/exp012/gate_s_{sampled,mode}):
+
+| actions | g1t_noid (EXP-011) | S (g1t_sf) | Δ_S = S − g1t_noid [95%, two-level] | upper < +0.5 s? |
+|---|---|---|---|---|
+| sampled (primary) | 12.687 ± 0.128 | 13.025 ± 0.229 | **+0.338 [−0.083, +0.771]**, 0/4 seeds lower | **no** |
+| mode | 12.627 ± 0.250 | 12.989 ± 0.112 | +0.362 [−0.086, +0.799] | no |
+
+**Gate S is not met**: non-inferiority to g1t_noid is not shown. As pre-registered, Z and F were run and every transfer result below carries this cost.
+
+**H2 (zero-shot) and H3 (fine-tuned), sampled primary** (results/exp012/transfer_sampled.md):
+
+| rung | Sweep | Greedy | Radio-aware Greedy | best R | arm | capped s (seed SD) | detection | learned − R [95%, missions] | seeds better | transfers |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 4 @ 48 m | 29.05 | 22.73 | 21.92 | B2r | Z | 12.83 (0.24) | 0.973 | −9.09 [−10.12, −8.05] | 4/4 | **yes** |
+| | | | | | F | 12.60 (0.08) | 0.975 | −9.32 [−10.35, −8.29] | 4/4 | **yes** |
+| 5 @ 54 m | 30.70 | 22.79 | 22.69 | B2r | Z | 13.33 (0.35) | 0.982 | −9.35 [−10.47, −8.22] | 4/4 | **yes** |
+| | | | | | F | 12.47 (0.19) | 0.986 | −10.22 [−11.35, −9.10] | 4/4 | **yes** |
+| 6 @ 60 m | 33.51 | 23.86 | 24.40 | B2 | Z | 14.40 (0.67) | 0.984 | −9.46 [−10.83, −8.15] | 4/4 | **yes** |
+| | | | | | F | 13.21 (0.23) | 0.990 | −10.65 [−12.03, −9.36] | 4/4 | **yes** |
+
+Mode actions (results/exp012/transfer_mode.md): Z −9.11, −9.69, −9.04; F −9.43, −10.29, −10.68 s; all intervals below 0, 4/4; transfers at every rung. **H2 and H3 are supported at all three rungs.** Scripted detection 0.77–0.90 against 0.97–0.99 for Z and F.
+
+**H4 (F − Z), two-level bootstrap** (results/exp012/ft_vs_zero_n<k>_s<L>_{sampled,mode}):
+
+| rung | F − Z sampled [95%] | seeds | gain | F − Z mode [95%] | gain (mode, secondary) |
+|---|---|---|---|---|---|
+| 4 @ 48 m | −0.228 [−0.620, +0.128] | 4/4 | **no** | −0.319 [−0.639, −0.008] | yes |
+| 5 @ 54 m | −0.865 [−1.390, −0.402] | 4/4 | **yes** | −0.604 [−1.115, −0.144] | yes |
+| 6 @ 60 m | −1.192 [−1.941, −0.496] | 4/4 | **yes** | −1.640 [−2.417, −0.869] | yes |
+
+**H4 is partly supported** (sampled, decisive): a fine-tuning gain at 54 and 60 m, none shown at 48 m.
+
+**Descriptive** (results/exp012/descriptive_by_rung.md; no decision rule): duplicate rate S 0.048 (3/42); Z 0.077/0.097/0.105 and F 0.071/0.103/0.133 at 48/54/60 m, against Sweep 0.019/0.108/0.056. Radio off − reliable (seed means, no interval): S +0.94 s; Z +1.23/+1.71/+2.95; F +1.53/+1.30/+1.61 s.
+
+**Cost** (runner estimates): S $2.33; F $2.61 (60 m relaunch) + the interrupted first batch (48/54 m runs completed; about $2–2.5, not reported by the runner because the client lost its connection; Modal billing is authoritative); Z + scripted references 14.8 min wall, about $0.5–0.8. **EXP-012 total about $8** (pilots $0.28 included).
+
+## Interpretation
+- **Transfer works, with a cost at the source.** A policy trained only with 3 drones on the 42 m map, with networks that read any map, is 9–9.5 s faster than the best untuned scripted policy at 4/48, 5/54 and 6/60 m zero-shot, and detects 0.97–0.98 against 0.80–0.83. But the size-free source is about 0.35 s slower than the EXP-011 actor at its own size (Gate S not met; two changes, no attribution). The diagnostics point to the actor (KL and clip fraction about 35–40% lower than g1t_noid's at the same learning rate; the critic's explained variance is as high), but this is not tested.
+- **Fine-tuning helps more the further the rung is from the training size**: no gain shown at 4/48 m (sampled), −0.9 s at 5/54 m, −1.2 s at 6/60 m. Zero-shot degrades with distance (12.8 → 13.3 → 14.4 s) while F stays near 12.5–13.2 s. Without the scratch control (D-029) the F − Z gain **cannot be attributed to the 3-drone pre-training**: 3e5 steps of training at the rung from any start might give it.
+- The descriptive radio pattern is consistent with the zero-shot policy relying more on the radio at the farthest rung and fine-tuning reducing that (+2.95 → +1.61 s at 60 m), but these are seed-mean differences without intervals.
+- The scripted references here are untuned heuristics (the CEM-tuned B3 policies exist only for 3 / 42 m); EXP-014 compares F with a CEM policy re-tuned at each rung and with vanilla MAPPO trained there.
+
+## Decision
+- **Transfer (H2, H3): supported at all rungs**, reported with the Gate S cost. **Fine-tuning (H4): partly supported** (54 and 60 m). No claim about pre-training's contribution (no scratch control).
+- The size-free source is kept for the scalable-team line as the transfer source, labelled with its 3/42 m cost; G1-T / g1t_noid remain the 3-drone parents. Follow-up (not pre-registered): a pooled-critic-only run at 3/42 m would separate the two changes behind the Gate S cost.
+- Next: EXP-014 (F against re-tuned CEM and vanilla MAPPO at the rungs, D-030), after Gate B.
+
+## QA
 (not yet run)
