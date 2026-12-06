@@ -567,9 +567,13 @@ class ActorPolicy:
 
     def __init__(self, actor, n: int, particles: int = 2048, device="cpu", greedy: bool = True,
                  seed: int = 0, comm: str = "policy") -> None:
-        if comm not in ("policy", "always", "never"):
+        if comm not in ("policy", "always", "never", "on_new"):
             raise ValueError(comm)
         self.comm = comm
+        self.rule = None
+        if comm == "on_new":   # EXP-013 hand-written rule (baselines/send_rules.py)
+            from baselines.send_rules import SendRule
+            self.rule = SendRule(n, "on_new")
         self.actor, self.n, self.particles = actor, n, particles
         self.device, self.greedy = torch.device(device), greedy
         self.gen = torch.Generator(device=self.device).manual_seed(seed)
@@ -591,6 +595,8 @@ class ActorPolicy:
             send = np.ones_like(move)
         elif self.comm == "never":
             send = np.zeros_like(move)
+        elif self.rule is not None:
+            send = self.rule.decide(env)
         elif comm_logits is None:
             raise ValueError("comm='policy' needs an actor with a send head")
         else:
@@ -606,3 +612,5 @@ class ActorPolicy:
 
     def update(self, env, info) -> None:
         self.belief.update(info, env.t)
+        if self.rule is not None:
+            self.rule.observe(info)

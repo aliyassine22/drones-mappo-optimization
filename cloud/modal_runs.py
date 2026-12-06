@@ -174,6 +174,43 @@ def eval_variant(src: str, method: str, seed: int, variant: str, out_exp: str) -
     return {"method": method, "seed": seed, "variant": variant, "rc": rc}
 
 
+@app.function(gpu="T4", cpu=CORES, memory=GIB * 1024, max_containers=MAX_GPUS, timeout=3600, volumes={"/vol": volume})
+def eval_comm(src_exp: str, method: str, seed: int, rule: str, out_exp: str) -> dict:
+    """EXP-013: evaluate a finished EXP-012 run with a hand-written send rule (sampled actions),
+    in a separate copy of the run directory."""
+    import os
+    import shutil
+    volume.reload()
+    s = Path("/vol") / src_exp / f"{method}_seed{seed}" / method / f"seed{seed}"
+    dst = Path("/vol") / out_exp / method / f"seed{seed}"
+    dst.mkdir(parents=True, exist_ok=True)
+    for name in ("config.json", "manifest_train.json", "log.jsonl", "final.pt"):
+        shutil.copyfile(s / name, dst / name)
+    env = {**os.environ, "DRONE_EVAL_LEDGER": str(dst / "eval_ledger.jsonl")}
+    cmd = ["python", "-u", "-m", "eval.rl_eval", str(dst), "--split", "validation", "--actions",
+           "sampled", "--device", "cuda", "--comm", rule]
+    print("$", " ".join(cmd), flush=True)
+    rc = subprocess.run(cmd, cwd=REPO, env=env).returncode
+    volume.commit()
+    return {"method": method, "seed": seed, "rule": rule, "rc": rc, "minutes": 0.0}
+
+
+@app.function(cpu=CORES, memory=GIB * 1024, timeout=4 * 3600, volumes={"/vol": volume})
+def scripted_comm(exp: str, rule: str) -> dict:
+    """EXP-013: scripted references on the private variant with a hand-written send rule."""
+    import os
+    out = Path("/vol") / exp / "scripted"
+    out.mkdir(parents=True, exist_ok=True)
+    env = {**os.environ, "DRONE_EVAL_LEDGER": str(out / f"eval_ledger_{rule}.jsonl")}
+    cmd = ["python", "-u", "-m", "eval.scripted_eval", "--split", "validation", "--out", str(out),
+           "--difficulty", "private", "--comm", rule, "--policies", "b2_radio_greedy", "b3_transit",
+           "b3_lookahead", "b3_miss_likelihood"]
+    print("$", " ".join(cmd), flush=True)
+    rc = subprocess.run(cmd, cwd=REPO, env=env).returncode
+    volume.commit()
+    return {"scripted_comm": rule, "rc": rc, "files": sorted(p.name for p in out.glob(f"*comm-{rule}.npz"))}
+
+
 @app.function(volumes={"/vol": volume}, timeout=300)
 def status(exp: str) -> str:
     volume.reload()
@@ -192,9 +229,21 @@ def status(exp: str) -> str:
 @app.local_entrypoint()
 def main(exp: str, runs: str = "", stop_after: int = 0, no_eval: bool = False,
          status_only: bool = False, snapshot: str = "", out_exp: str = "", budget: int = 0,
-         scripted_difficulty: str = "", mismatch: bool = False):
+         scripted_difficulty: str = "", mismatch: bool = False, comm_baselines: bool = False):
     if status_only:
         print(status.remote(exp))
+        return
+    if comm_baselines:
+        # EXP-013: hand-written send rules on the private variant (evaluation only, one app)
+        start = time.time()
+        scs = [scripted_comm.spawn(exp, rule) for rule in ("on_new", "never")]
+        jobs = [("exp012", m, sd, "on_new", exp) for m in ("g1t_priv", "g3_priv") for sd in range(4)]
+        print(f"commit {COMMIT}; comm baselines -> {exp}: {len(jobs)} RL evals + scripted x2")
+        for r in eval_comm.starmap(jobs):
+            print(json.dumps(r))
+        for sc in scs:
+            print(json.dumps(sc.get()))
+        print(f"wall {(time.time() - start) / 60:.1f} min")
         return
     if mismatch:
         from sim.constants import MISMATCH

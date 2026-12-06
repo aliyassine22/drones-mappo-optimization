@@ -161,8 +161,9 @@ def main(argv=None) -> None:
     parser.add_argument("--limit", type=int)
     parser.add_argument("--batch", type=int, default=100)
     parser.add_argument("--i-know-this-reuses-test", dest="reuse_test", action="store_true")
-    parser.add_argument("--comm", default="policy", choices=["policy", "always", "never"],
-                        help="G3 runs only: send rule (learned head, or the always/never controls)")
+    parser.add_argument("--comm", default="policy", choices=["policy", "always", "never", "on_new"],
+                        help="send rule: the learned head (G3 runs), always/never, or the "
+                             "hand-written on_new rule (EXP-013; any private-variant run)")
     args = parser.parse_args(argv)
     from eval.provenance import file_sha256, write_manifest
 
@@ -180,8 +181,8 @@ def main(argv=None) -> None:
                              f"{DIFFICULTIES[args.env_variant].belief!r} model, but the run was "
                              f"trained on {settings['difficulty']!r}")
         settings = {**settings, "difficulty": args.env_variant}
-    if args.comm != "policy" and not settings["comm_action"]:
-        raise SystemExit("--comm always/never needs a run trained with comm_action")
+    if args.comm != "policy" and not settings["comm_action"] and settings["difficulty"] != "private":
+        raise SystemExit("--comm rules on a run without comm_action are for the private variant only")
     if args.comm != "policy" and args.split in TEST_SPLITS:
         raise SystemExit("send-rule controls are validation analyses; not run on test splits")
     sha = file_sha256(checkpoint)
@@ -197,7 +198,7 @@ def main(argv=None) -> None:
     results = evaluate(checkpoint, ids, greedy=args.actions == "mode", device=args.device,
                        physics=header["physics"], difficulty=settings["difficulty"],
                        batch=args.batch, particles=settings["particles"],
-                       comm_action=settings["comm_action"], comm=args.comm)
+                       comm_action=settings["comm_action"] or args.comm != "policy", comm=args.comm)
     stem = f"eval_{args.split}_{args.actions}" + ("" if args.comm == "policy" else f"_{args.comm}")
     header["provenance"] = write_manifest(run, stem,
                                           {"device": args.device, "checkpoint_sha256": sha})
