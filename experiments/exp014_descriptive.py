@@ -94,9 +94,7 @@ def cem_table() -> str:
         fc = log["finalist_capped_s"]
         lines.append(f"| {n}/{size} | {log['chosen']} | {w:.2f} | {fc[0]:.2f} | {fc[log['chosen']]:.2f} | "
                      f"{shift.mean():.3f} | {wide.mean():.3f} |")
-    return "
-".join(lines) + "
-"
+    return "\n".join(lines) + "\n"
 
 
 def main(argv=None) -> None:
