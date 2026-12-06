@@ -12,12 +12,12 @@ from __future__ import annotations
 
 import numpy as np
 
-from sim.constants import ALTITUDE, DRONES, STARTS
+from sim.constants import ALTITUDE, DRONES, SIZE, STARTS
 
 MIN_DRONES, MAX_DRONES = 1, 8
 EXTRA_DETECTOR_STREAM = 703     # SeedSequence([seed, 703]): detector uniforms of drones 3+
 EXTRA_REPORT_KEY = 1            # SeedSequence([seed, 702, 1]): private reports of drones 3+
-_SPACING, _CENTRE_X, _SPAN = 9.0, 21.0, 36.0
+_SPACING, _MARGIN = 9.0, 3.0
 
 
 def check(n: int) -> int:
@@ -27,17 +27,18 @@ def check(n: int) -> int:
     return int(n)
 
 
-def starts(n: int = DRONES) -> np.ndarray:
-    """(n, 3) start positions: evenly spaced on y = 8 m, centred on x = 21 m.
+def starts(n: int = DRONES, size: int = SIZE) -> np.ndarray:
+    """(n, 3) start positions: evenly spaced on y = 8 m, centred on x = size / 2.
 
-    Spacing min(9, 36 / (n - 1)) m keeps every start at least 3 m inside the 42 m area.
-    n = 3 returns `sim.constants.STARTS` itself (the original starts).
+    Spacing min(9, (size - 6) / (n - 1)) m keeps every start at least 3 m inside the area
+    (EXP-012 map sizes: Gate S2 rules). n = 3 on the 42 m map returns `sim.constants.STARTS`.
     """
     n = check(n)
-    if n == DRONES:
+    if n == DRONES and size == SIZE:
         return STARTS.copy()
-    spacing = _SPACING if n == 1 else min(_SPACING, _SPAN / (n - 1))
-    x = _CENTRE_X + spacing * (np.arange(n) - (n - 1) / 2)
+    span = size - 2 * _MARGIN
+    spacing = _SPACING if n == 1 else min(_SPACING, span / (n - 1))
+    x = size / 2 + spacing * (np.arange(n) - (n - 1) / 2)
     return np.column_stack([x, np.full(n, 8.0), np.full(n, ALTITUDE)])
 
 

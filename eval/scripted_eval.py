@@ -23,6 +23,7 @@ from eval.rl_eval import id_header, physics_for, write_results
 from eval.run_matrix import run_crossed
 from eval.splits import SPLITS, split_ids
 from sim.constants import DRONES
+from sim.arena import check_size
 from sim.team import check as check_drones
 
 BASELINES = Path(__file__).resolve().parents[1] / "baselines"
@@ -74,7 +75,7 @@ def policy_key(name: str) -> tuple:
 
 def evaluate_policy(name: str, split: str, out, limit=None, batch: int = 100,
                     difficulty: str = "standard", reuse_test: bool = False,
-                    drones: int = DRONES) -> dict:
+                    drones: int = DRONES, size: int = 42) -> dict:
     """Crossed evaluation of one scripted policy; writes eval_<split>_<name>.json/.npz.
 
     `drones` (scalable teams): team size. CEM-tuned policies (b3_*) exist only for 3 drones.
@@ -83,6 +84,9 @@ def evaluate_policy(name: str, split: str, out, limit=None, batch: int = 100,
     drones = check_drones(drones)
     if drones != DRONES and name in CEM_POLICIES:
         raise SystemExit(f"{name} is tuned for {DRONES} drones only; not evaluated with {drones}")
+    size = check_size(size)
+    if size != 42 and name in CEM_POLICIES:
+        raise SystemExit(f"{name} is tuned for the 42 m map only; not evaluated at {size} m")
     if limit is not None and split in ledger.TEST_SPLITS:
         raise SystemExit(f"--limit is not allowed on {split}: test splits are evaluated whole")
     out = Path(out)
@@ -92,12 +96,13 @@ def evaluate_policy(name: str, split: str, out, limit=None, batch: int = 100,
               "policy_files": files, **id_header(split, ids, limit),
               "actions": "seeded random" if name == "random" else "deterministic",
               "physics": physics_for(split), "difficulty": difficulty, "drones": drones,
+              "size": size,
               "batch": batch,
               "timestamp_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(
                   timespec="seconds")}
     entry = ledger.begin(header, key=key, reuse_test=reuse_test)
     results = run_crossed(ids, POLICIES[name][0], physics=header["physics"], batch=batch,
-                          difficulty=difficulty, drones=drones)
+                          difficulty=difficulty, drones=drones, size=size)
     stem = f"eval_{split}_{name}"
     header["provenance"] = write_manifest(out, f"scripted_{split}_{name}", {"device": "cpu"})
     doc = write_results(out, stem, results, header)
@@ -117,12 +122,14 @@ def main(argv=None) -> None:
     parser.add_argument("--batch", type=int, default=100)
     parser.add_argument("--difficulty", default="standard", choices=list(DIFFICULTIES))
     parser.add_argument("--drones", type=int, default=DRONES)
+    parser.add_argument("--size", type=int, default=42, help="map side in m (EXP-012)")
     parser.add_argument("--i-know-this-reuses-test", dest="reuse_test", action="store_true")
     args = parser.parse_args(argv)
-    policies = args.policies or (DEFAULT if args.drones == DRONES else TEAM_DEFAULT)
+    policies = args.policies or (DEFAULT if args.drones == DRONES and args.size == 42
+                                 else TEAM_DEFAULT)
     for name in policies:
         doc = evaluate_policy(name, args.split, args.out, args.limit, args.batch,
-                              args.difficulty, args.reuse_test, args.drones)
+                              args.difficulty, args.reuse_test, args.drones, args.size)
         row = doc["summary"]["all"]
         print(f"{name:20s} " + "  ".join(f"{k} {v:.3f}" for k, v in row.items()), flush=True)
 

@@ -102,13 +102,21 @@ def main(argv=None) -> None:
     parser.add_argument("--budget", type=int)
     parser.add_argument("--device")
     parser.add_argument("--missions", type=int)
+    parser.add_argument("--drones", type=int, help="team size (scalable teams)")
+    parser.add_argument("--size", type=int, help="map side in m (EXP-012)")
     parser.add_argument("--stop-after-updates", type=int)
+    parser.add_argument("--init-from", help="EXP-012 fine-tuning: a finished run's final.pt "
+                        "(its sha256 is stored in config.json as init_sha256)")
     parser.add_argument("--checkpoint-every", type=int, default=10)
     parser.add_argument("--snapshot-every", type=int, default=25,
                         help="save snapshots/uNNNN.pt every N updates (0 = never)")
     args = parser.parse_args(argv)
+    init = {}
+    if args.init_from:
+        init = {"init_from": str(Path(args.init_from).resolve()),
+                "init_sha256": file_sha256(args.init_from)}
     cfg = load_config(args.config, seed=args.seed, budget=args.budget, device=args.device,
-                      missions=args.missions)
+                      missions=args.missions, drones=args.drones, size=args.size, **init)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     check_or_write_config(out, cfg)

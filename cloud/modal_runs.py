@@ -10,6 +10,8 @@ settings. No two containers write the same file.
     modal run cloud/modal_runs.py --exp exp002_pilot --runs g1:900 --stop-after 10 --no-eval
     modal run cloud/modal_runs.py --exp exp002 --status-only
     modal run cloud/modal_runs.py --exp exp011 --transfer g1t_noid:2,4,5,6   # scalable teams
+    modal run cloud/modal_runs.py --exp exp012 --transfer g1t_sf:4@48,5@54,6@60   # EXP-012 zero-shot
+    modal run cloud/modal_runs.py --exp exp012 --rung-runs g1t_sf_ft --rungs 4@48,5@54,6@60  # F
     modal volume get drone-marl-runs <exp> <local dir>
 
 COMMIT must be committed locally (it need not be pushed). Cost rules: docs/COMPUTE.md.
@@ -148,19 +150,20 @@ def eval_snapshot(exp: str, method: str, seed: int, snapshot: str, out_exp: str)
 
 @app.function(cpu=CORES, memory=GIB * 1024, timeout=4 * 3600, volumes={"/vol": volume},
               retries=modal.Retries(max_retries=1, initial_delay=10.0))
-def scripted(exp: str, difficulty: str, drones: int = 3) -> dict:
+def scripted(exp: str, difficulty: str, drones: int = 3, size: int = 42) -> dict:
     """Scripted references on the validation split for one task variant (CPU only): B1-B3 for
-    the original 3 drones, B1 and B2 for other team sizes (CEM-tuned B3 is 3-drone only)."""
+    the original 3 drones on the 42 m map, B1 and B2 otherwise (CEM-tuned B3 is 3-drone, 42 m
+    only)."""
     import os
     out = Path("/vol") / exp / "scripted"
     out.mkdir(parents=True, exist_ok=True)
     env = {**os.environ, "DRONE_EVAL_LEDGER": str(out / "eval_ledger.jsonl")}
     cmd = ["python", "-u", "-m", "eval.scripted_eval", "--split", "validation", "--out", str(out),
-           "--difficulty", difficulty, "--drones", str(drones)]
+           "--difficulty", difficulty, "--drones", str(drones), "--size", str(size)]
     print("$", " ".join(cmd), flush=True)
     rc = subprocess.run(cmd, cwd=REPO, env=env).returncode
     volume.commit()
-    return {"scripted": difficulty, "drones": drones, "rc": rc,
+    return {"scripted": difficulty, "drones": drones, "size": size, "rc": rc,
             "files": sorted(p.name for p in out.glob("*.npz"))}
 
 
@@ -187,7 +190,7 @@ def eval_variant(src: str, method: str, seed: int, variant: str, out_exp: str) -
 
 @app.function(gpu="T4", cpu=CORES, memory=GIB * 1024, max_containers=MAX_GPUS, timeout=3600,
               volumes={"/vol": volume})
-def eval_transfer(exp: str, method: str, seed: int, drones: int) -> dict:
+def eval_transfer(exp: str, method: str, seed: int, drones: int, size: int = 42) -> dict:
     """Scalable teams (EXP-011): evaluate a finished run's final checkpoint with another team size,
     in a separate copy of the run directory (<exp>/n<drones>/<method>/seed<k>), sampled and mode
     actions. The training run itself is never modified."""
@@ -195,7 +198,7 @@ def eval_transfer(exp: str, method: str, seed: int, drones: int) -> dict:
     import shutil
     volume.reload()
     src = Path("/vol") / exp / f"{method}_seed{seed}" / method / f"seed{seed}"
-    dst = Path("/vol") / exp / f"n{drones}" / method / f"seed{seed}"
+    dst = Path("/vol") / exp / rung_dir(drones, size) / method / f"seed{seed}"
     dst.mkdir(parents=True, exist_ok=True)
     # done.json travels with final.pt so experiments/exp011_transfer.py can check the hash.
     for name in ("config.json", "manifest_train.json", "log.jsonl", "final.pt", "done.json"):
@@ -207,12 +210,66 @@ def eval_transfer(exp: str, method: str, seed: int, drones: int) -> dict:
             rcs[actions] = "exists"
             continue
         cmd = ["python", "-u", "-m", "eval.rl_eval", str(dst), "--split", "validation", "--actions",
-               actions, "--device", "cuda", "--drones", str(drones)]
+               actions, "--device", "cuda", "--drones", str(drones), "--size", str(size)]
         print("$", " ".join(cmd), flush=True)
         rcs[actions] = subprocess.run(cmd, cwd=REPO, env=env).returncode
     volume.commit()
-    return {"method": method, "seed": seed, "drones": drones, "rc": rcs,
+    return {"method": method, "seed": seed, "drones": drones, "size": size, "rc": rcs,
             "commit": os.environ["DRONE_COMMIT"]}
+
+
+def rung_dir(drones: int, size: int) -> str:
+    """Directory of one (team size, map size) pair: n<k> on the 42 m map (EXP-011 layout),
+    n<k>_s<L> otherwise (EXP-012)."""
+    return f"n{drones}" if size == 42 else f"n{drones}_s{size}"
+
+
+@app.function(gpu="T4", cpu=CORES, memory=GIB * 1024, max_containers=MAX_GPUS, timeout=6 * 3600,
+              volumes={"/vol": volume}, retries=modal.Retries(max_retries=2, initial_delay=10.0))
+def run_rung(exp: str, method: str, seed: int, drones: int, size: int, stop_after: int = 0) -> dict:
+    """EXP-012: train <method> (g1t_sf_ft, g1t_sf_scratch or g1t_sf_x) at one rung into
+    <exp>/n<k>_s<L>/<method>/seed<s>, then evaluate final.pt there (sampled and mode). The
+    fine-tune starts from the source run <exp>/g1t_sf_seed<s>/g1t_sf/seed<s>/final.pt, whose
+    sha256 is stored in the run's config.json. Resumes from checkpoint.pt after a preemption."""
+    import os
+    import torch
+    from experiments.run_queue import CONFIGS
+    volume.reload()
+    commit = os.environ["DRONE_COMMIT"]
+    out = Path("/vol") / exp / rung_dir(drones, size) / method / f"seed{seed}"
+    out.mkdir(parents=True, exist_ok=True)
+    stop = threading.Event()
+    threading.Thread(target=_commit_loop, args=(stop,), daemon=True).start()
+    t0, rcs = time.time(), {}
+    try:
+        cmd = ["python", "-u", "-m", "algos.train", "--config", CONFIGS[method], "--seed",
+               str(seed), "--out", str(out), "--device", "cuda", "--drones", str(drones),
+               "--size", str(size)]
+        if method == "g1t_sf_ft":
+            src = Path("/vol") / exp / f"g1t_sf_seed{seed}" / "g1t_sf" / f"seed{seed}"
+            if not (src / "done.json").exists():
+                raise RuntimeError(f"source run {src} is not finished")
+            cmd += ["--init-from", str(src / "final.pt")]
+        if stop_after:
+            cmd += ["--stop-after-updates", str(stop_after)]
+        print("$", " ".join(cmd), flush=True)
+        rcs["train"] = subprocess.run(cmd, cwd=REPO).returncode
+        if not stop_after and (out / "done.json").exists():
+            env = {**os.environ, "DRONE_EVAL_LEDGER": str(out / "eval_ledger.jsonl")}
+            for actions in ("sampled", "mode"):
+                if (out / f"eval_validation_{actions}.json").exists():
+                    rcs[actions] = "exists"
+                    continue
+                cmd = ["python", "-u", "-m", "eval.rl_eval", str(out), "--split", "validation",
+                       "--actions", actions, "--device", "cuda"]
+                print("$", " ".join(cmd), flush=True)
+                rcs[actions] = subprocess.run(cmd, cwd=REPO, env=env).returncode
+    finally:
+        stop.set()
+        volume.commit()
+    return {"exp": exp, "method": method, "seed": seed, "drones": drones, "size": size,
+            "commit": commit, "gpu": torch.cuda.get_device_name(0), "rc": rcs,
+            "minutes": round((time.time() - t0) / 60, 1), "done": (out / "done.json").exists()}
 
 
 @app.function(volumes={"/vol": volume}, timeout=300)
@@ -234,20 +291,46 @@ def status(exp: str) -> str:
 def main(exp: str, runs: str = "", stop_after: int = 0, no_eval: bool = False,
          status_only: bool = False, snapshot: str = "", out_exp: str = "", budget: int = 0,
          scripted_difficulty: str = "", mismatch: bool = False, transfer: str = "",
-         seeds: str = "0,1,2,3"):
+         seeds: str = "0,1,2,3", rung_runs: str = "", rungs: str = ""):
     if status_only:
         print(status.remote(exp))
         return
-    if transfer:
-        # Scalable teams: "<method>:<n>,<n>,..." evaluates <exp>/<method>_seed<k> at each team
-        # size, plus the scripted references (B1, B2) at each size in <exp>/n<n>/scripted.
-        method, sizes = transfer.split(":")
-        sizes = [int(n) for n in sizes.split(",") if n]
+
+    def parse_rungs(text):
+        """"4,5" (42 m map) or "4@48,5@54" -> [(drones, size), ...]."""
+        out = []
+        for x in (x for x in text.split(",") if x):
+            n, _, size = x.partition("@")
+            out.append((int(n), int(size or 42)))
+        return out
+
+    if rung_runs:
+        # EXP-012: train and evaluate <method> at each rung, seeds `seeds`.
         seed_list = [int(k) for k in seeds.split(",") if k]
-        jobs = [(exp, method, k, n) for n in sizes for k in seed_list]
-        print(f"commit {COMMIT}; transfer {method} seeds {seed_list} -> sizes {sizes} ({len(jobs)} evals)")
+        jobs = [(exp, rung_runs, k, n, size, stop_after)
+                for n, size in parse_rungs(rungs) for k in seed_list]
+        print(f"commit {COMMIT}; rung runs {rung_runs} seeds {seed_list} at {parse_rungs(rungs)} "
+              f"({len(jobs)} runs); stop_after {stop_after}")
         start = time.time()
-        scs = [scripted.spawn(f"{exp}/n{n}", "standard", n) for n in sizes]
+        results = list(run_rung.starmap(jobs))
+        for r in results:
+            print(json.dumps(r))
+        billed = sum(r["minutes"] for r in results) * 60
+        print(f"wall {(time.time() - start) / 60:.1f} min; estimated cost about "
+              f"${billed * PRICE_PER_S:.2f} (container minutes x T4 rate, excludes image build)")
+        return
+    if transfer:
+        # Scalable teams: "<method>:<n>,<n>,..." (or "<n>@<size>,...", EXP-012) evaluates
+        # <exp>/<method>_seed<k> at each rung, plus the scripted references (B1, B2) at each
+        # rung in <exp>/<rung dir>/scripted.
+        method, sizes = transfer.split(":")
+        sizes = parse_rungs(sizes)
+        seed_list = [int(k) for k in seeds.split(",") if k]
+        jobs = [(exp, method, k, n, size) for n, size in sizes for k in seed_list]
+        print(f"commit {COMMIT}; transfer {method} seeds {seed_list} -> rungs {sizes} ({len(jobs)} evals)")
+        start = time.time()
+        scs = [scripted.spawn(f"{exp}/{rung_dir(n, size)}", "standard", n, size)
+               for n, size in sizes]
         results = list(eval_transfer.starmap(jobs))
         for r in results:
             print(json.dumps(r))

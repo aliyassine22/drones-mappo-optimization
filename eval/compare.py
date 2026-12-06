@@ -30,10 +30,10 @@ METRICS = {"capped_s": ("capped_s", "lower"), "detection": ("found", "higher"),
            "coverage": ("coverage", "higher")}
 CLAIMED = ("capped_s", "detection")     # pre-registered comparisons (EXP-001)
 MATCH = ("split", "split_range", "id_first", "id_last", "missions", "full_split", "physics",
-         "difficulty", "drones")
+         "difficulty", "drones", "size")
 # Header fields added later; a header without one predates it and used this value (scalable
 # teams: every evaluation before D-021 ran the original 3-drone team).
-HEADER_DEFAULTS = {"drones": 3}
+HEADER_DEFAULTS = {"drones": 3, "size": 42}
 RL_MATCH = MATCH + ("actions", "batch", "device")   # sampled numbers depend on batch and device
 # Training-config keys that may differ between the compared runs. Everything else (budget, lr,
 # gamma, lam, clip, epochs, minibatches, entropy schedule, value_coef, max_grad_norm, particles,
@@ -48,13 +48,19 @@ RL_MATCH = MATCH + ("actions", "batch", "device")   # sampled numbers depend on 
 #   flags   - the research flag of a Phase 5 increment (G1: reward.expected_detection); an
 #             increment and its parent differ only in its flag (guide rule 2)
 ALLOWED_CONFIG_DIFFERENCES = ("method", "seed", "device", "flags")
+# EXP-012: per-run provenance and the training map; the evaluated map is checked in the headers
+# (MATCH "size"), the fine-tune source by its sha256 (init_sha256).
+RUN_FIELDS = ("init_from", "init_sha256", "size", "drones")
+EXP012_LABELS = ("g1t_sf", "g1t_sf_ft", "g1t_sf_scratch", "g1t_sf_x")
 CONFIG_METHOD = {"b4": "mappo", "b5": "ippo", "b6": "shaping", "b7": "coma", "g1": "mappo",
                  "g2_wi05": "mappo", "g2_wi10": "mappo",
                  "b4_hard": "mappo", "b5_hard": "ippo", "b6_hard": "shaping", "b7_hard": "coma",
                  "g1_hard": "mappo", "g1t": "mappo", "g1t_hard": "mappo", "g1_gamma1": "mappo",
-                 "g1t_gamma0995": "mappo", "g1t_noid": "mappo"}
+                 "g1t_gamma0995": "mappo", "g1t_noid": "mappo",
+                 **{k: "mappo" for k in ("g1t_sf", "g1t_sf_ft", "g1t_sf_scratch", "g1t_sf_x")}}
 # Research flags that must be on for each label (all other flags off). QA G1 r2: a label cannot
 # silently hold a run with other flags.
+SIZE_FREE_FLAGS = ("reward.expected_detection", "reward.time_aligned", "actor.no_drone_id", "critic.pooled", "net.size_free")
 LABEL_FLAGS = {"b4": (), "b5": (), "b6": (), "b7": (), "g1": ("reward.expected_detection",),
                "g2_wi05": ("reward.expected_detection", "credit.individual"),
                "g2_wi10": ("reward.expected_detection", "credit.individual"),
@@ -65,15 +71,25 @@ LABEL_FLAGS = {"b4": (), "b5": (), "b6": (), "b7": (), "g1": ("reward.expected_d
                "g1_gamma1": ("reward.expected_detection",),
                "g1t_gamma0995": ("reward.expected_detection", "reward.time_aligned"),
                # Scalable teams (D-021): G1-T with the ID-free actor (EXP-011).
-               "g1t_noid": ("reward.expected_detection", "reward.time_aligned", "actor.no_drone_id")}
+               "g1t_noid": ("reward.expected_detection", "reward.time_aligned", "actor.no_drone_id"),
+               # EXP-012 (D-027): size-free source, fine-tune, short scratch, full scratch
+               **{k: SIZE_FREE_FLAGS for k in ("g1t_sf", "g1t_sf_ft", "g1t_sf_scratch",
+                                               "g1t_sf_x")}}
 LABEL_SETTINGS = {"g2_wi05": {"credit_w_individual": 0.5}, "g2_wi10": {"credit_w_individual": 1.0},
                   "g1t": {"gamma": 1.0, "time_cost": 0.01},
                   "g1t_hard": {"gamma": 1.0, "time_cost": 0.01},
                   "g1_gamma1": {"gamma": 1.0},
                   "g1t_gamma0995": {"gamma": 0.995, "time_cost": 0.01},
-                  "g1t_noid": {"gamma": 1.0, "time_cost": 0.01}}
+                  "g1t_noid": {"gamma": 1.0, "time_cost": 0.01},
+                  "g1t_sf": {"gamma": 1.0, "time_cost": 0.01, "budget": 2_000_000},
+                  "g1t_sf_x": {"gamma": 1.0, "time_cost": 0.01, "budget": 2_000_000},
+                  "g1t_sf_ft": {"gamma": 1.0, "time_cost": 0.01, "budget": 300_000,
+                                "actor_freeze_updates": 5},
+                  "g1t_sf_scratch": {"gamma": 1.0, "time_cost": 0.01, "budget": 300_000,
+                                     "actor_freeze_updates": 0}}
 # Config fields added after EXP-001; a config.json without one predates it and used this default.
-LATER_FIELDS = {"credit_w_team": 1.0, "credit_w_individual": 1.0, "time_cost": 0.01, "drones": 3}
+LATER_FIELDS = {"credit_w_team": 1.0, "credit_w_individual": 1.0, "time_cost": 0.01, "drones": 3,
+                "size": 42, "init_from": "", "init_sha256": "", "actor_freeze_updates": 0}
 # Parent commits accepted by --parent-commit, each with the golden fingerprint proving that the
 # newer code reproduces it with the newer flags off.
 GOLDEN_PARENTS = {
@@ -82,6 +98,9 @@ GOLDEN_PARENTS = {
     "a44b78477733227dabf334a6a388b4ec011e91a8": "tests/data/g1t_cpu_fingerprint_a44b784.json",
     # EXP-004 hard-task G1 runs and hard scripted references (EXP-009 parent).
     "158a0e3152b414a08d4c37067ffd494e3e223548": "tests/data/g1_hard_cpu_fingerprint_158a0e3.json",
+    # EXP-011 g1t_noid runs (EXP-012 Gate S parent). Recorded on the implementer's laptop at
+    # 61791fc (D-025: fingerprints are machine-specific; checked on the same machine).
+    "61791fc867073f5e526095a7c2f81a69cb1eff49": "tests/data/g1t_noid_cpu_fingerprint_61791fc.json",
 }
 KL_MAX, CLIP_BAND, ENTROPY_FLOOR = 0.03, (0.05, 0.3), 0.1
 
@@ -248,6 +267,8 @@ def check_configs(configs: dict) -> None:
         for k in sorted(set(c) | set(c0)):
             if k in LABEL_SETTINGS.get(name.split("/")[0], {}) or k in LABEL_SETTINGS.get(name0.split("/")[0], {}):
                 continue                                   # the swept setting itself (checked per label)
+            if k in RUN_FIELDS and any(n.split("/")[0] in EXP012_LABELS for n in (name, name0)):
+                continue                                   # EXP-012 provenance (see RUN_FIELDS)
             if k not in ALLOWED_CONFIG_DIFFERENCES and get(c, k) != get(c0, k):
                 bad.append(f"  {name}: {k} = {get(c, k)!r} vs {get(c0, k)!r} in {name0}")
     if bad:
@@ -311,8 +332,9 @@ def compare(args) -> dict:
     radios = [str(r) for r in next(iter(rl.values()))[1]["radios"]]
     boot = {"resamples": args.resamples, "seed": args.bootstrap_seed}
     setting = {k: h0.get(k, HEADER_DEFAULTS.get(k)) for k in RL_MATCH + ("split_range",)}
-    if setting["drones"] == HEADER_DEFAULTS["drones"]:
-        del setting["drones"]          # original team: summaries stay byte-identical to earlier ones
+    for k in ("drones", "size"):      # original team / map: summaries stay byte-identical
+        if setting[k] == HEADER_DEFAULTS[k]:
+            del setting[k]
     out = {"setting": setting,
            "git_commits": git_commits,
            "methods": {}, "scripted": {}, "differences": {}, "scripted_vs_baseline": {},
@@ -371,7 +393,8 @@ def table(s: dict, baseline: str) -> str:
              f"missions x {len(s['radios'])} radios, {st['physics']}, {st['difficulty']}, "
              f"actions {st['actions']}"
              # Team size only when it is not the original 3, so earlier tables stay byte-identical.
-             + (f", {st['drones']} drones" if st.get("drones", 3) != 3 else "") + ")", ""]
+             + (f", {st['drones']} drones" if st.get("drones", 3) != 3 else "")
+             + (f", {st['size']} m map" if st.get("size", 42) != 42 else "") + ")", ""]
     if s.get("git_commits"):
         lines += ["Code: git commit " + ", ".join(s["git_commits"]), ""]
     if not st["full_split"]:

@@ -27,6 +27,8 @@ def require_original_team(env) -> None:
     sectors and strips are built for three drones). Refuse any other team size (scalable teams)."""
     if getattr(env, "drones", DRONES) != DRONES:
         raise ValueError(f"CEM-tuned policies support only {DRONES} drones, not {env.drones}")
+    if getattr(env, "size", 42) != 42:
+        raise ValueError(f"CEM-tuned policies support only the 42 m map, not {env.size} m")
 
 
 class LocalSearch:

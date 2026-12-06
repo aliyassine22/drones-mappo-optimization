@@ -1,0 +1,12 @@
+# EXP-012 arm C (D-027): same-budget scratch control at a rung (no init, no warm-up); run with
+# --drones N --size L. 3e5 survival-weighted joint steps.
+method: mappo
+gamma: 1.0
+time_cost: 0.01
+budget: 300000
+flags:
+  reward.expected_detection: true
+  reward.time_aligned: true
+  actor.no_drone_id: true
+  critic.pooled: true
+  net.size_free: true

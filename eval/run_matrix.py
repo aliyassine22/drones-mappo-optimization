@@ -34,9 +34,9 @@ class Outcome:
 
 
 def run(ids, radios, make_policy, physics: str = "fast", difficulty: str = "standard",
-        drones: int = DRONES) -> Outcome:
+        drones: int = DRONES, size: int = 42) -> Outcome:
     """Run one fresh policy instance on one batch of missions until all have ended."""
-    env = VecSearch(ids, radios, physics=physics, difficulty=difficulty, drones=drones)
+    env = VecSearch(ids, radios, physics=physics, difficulty=difficulty, drones=drones, size=size)
     scans = [np.empty((0, 5))]  # rows (mission, step, x, y, drone)
     policy = make_policy(len(ids))
     try:
@@ -86,14 +86,15 @@ def run_legacy(ids, make_policy, physics: str = "bullet", batches: int = 10) -> 
 
 
 def run_crossed(ids, make_policy, physics: str = "fast", batch: int = 100,
-                difficulty: str = "standard", drones: int = DRONES) -> dict:
+                difficulty: str = "standard", drones: int = DRONES, size: int = 42) -> dict:
     """Every mission under all five radio conditions (guide 9.2). Returns {radio: Outcome}.
 
-    `drones` (scalable teams): team size; the default is the original 3-drone task.
+    `drones` (scalable teams): team size; the default is the original 3-drone task. `size`
+    (EXP-012): map side in m; the default is the original 42 m map.
     """
     out = {}
     for radio in RADIOS:
-        parts = [run(group, [radio] * len(group), make_policy, physics, difficulty, drones)
+        parts = [run(group, [radio] * len(group), make_policy, physics, difficulty, drones, size)
                  for group in np.array_split(np.asarray(ids), max(1, len(ids) // batch))]
         out[radio] = concat(parts)
     return out

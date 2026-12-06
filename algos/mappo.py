@@ -14,11 +14,12 @@ from algos.atomic import atomic_save
 from algos.critics import ACTIONS, Actor, CentralCritic, CentralCriticID, CounterfactualQ, LocalCritic
 from algos.gae import gae
 from algos.rewards import entropy_potential, expected_detection_terms, shaping
-from algos.scalable import IdFreeActor, PooledCritic
+from algos.scalable import IdFreeActor, PooledCritic, SizeFreeActor, SizeFreeCritic
 from belief.particles import GLOBAL, ParticleBelief
 from belief.render import actor_obs, critic_obs, critic_obs_pooled, grids
 from eval.splits import assert_train_ids, sample_train_ids
-from sim.constants import COST, DRONES, RADIOS
+from sim.arena import arena, check_size
+from sim.constants import COST, DRONES, RADIOS, SIZE
 from sim.env_core import VecSearch
 from sim.team import check as check_drones
 
@@ -52,6 +53,12 @@ class Config:
     credit_w_individual: float = 1.0   # the flag credit.individual (EXP-003 sweeps w_I)
     time_cost: float = 0.01            # G1-T (reward.time_aligned): cost per running step
     drones: int = DRONES               # team size (scalable teams, D-021); 3 = the original task
+    size: int = SIZE                   # map side in m (EXP-012, sim.arena); 42 = the original map
+    # EXP-012 fine-tuning: start actor, critic and value normaliser from a finished run's
+    # final.pt (sha256 checked); keep the actor frozen for the first `actor_freeze_updates`.
+    init_from: str = ""
+    init_sha256: str = ""
+    actor_freeze_updates: int = 0
     radios: tuple = RADIOS
     difficulty: str = "standard"       # standard | hard (guide 7.2) | private (EXP-007)
     device: str = "cuda"
@@ -63,7 +70,9 @@ class Config:
         "credit.communication": False, "critic.multi_head": False, "critic.graph": False,
         "credit.anneal": False, "reward.time_aligned": False,
         # Scalable teams (D-021): actor without drone ID; critic with pooled, size-free inputs.
-        "actor.no_drone_id": False, "critic.pooled": False})
+        "actor.no_drone_id": False, "critic.pooled": False,
+        # EXP-012 (D-027): convolution + pooling networks that read any map size.
+        "net.size_free": False})
 
     def __post_init__(self) -> None:
         if self.method not in METHODS:
@@ -83,7 +92,8 @@ class Config:
         if self.flags["credit.individual"] and not self.flags["reward.expected_detection"]:
             raise ValueError("G2 (credit.individual) is built on G1 (reward.expected_detection)")
         self.drones = check_drones(self.drones)
-        scalable = [k for k in ("actor.no_drone_id", "critic.pooled") if self.flags[k]]
+        scalable = [k for k in ("actor.no_drone_id", "critic.pooled", "net.size_free")
+                    if self.flags[k]]
         if scalable and self.method != "mappo":
             raise ValueError(f"{scalable} are built on the mappo critic path (B4/G1/G1-T) only")
         if self.flags["critic.pooled"] and self.flags["credit.individual"]:
@@ -93,6 +103,19 @@ class Config:
             if missing:
                 raise ValueError(f"drones={self.drones} needs the size-free networks; turn on "
                                  f"{missing} (the default networks are built for {DRONES} drones)")
+        self.size = check_size(self.size)
+        if self.flags["net.size_free"] and not (self.flags["actor.no_drone_id"]
+                                                and self.flags["critic.pooled"]):
+            raise ValueError("net.size_free is built on actor.no_drone_id and critic.pooled")
+        if self.size != SIZE and not self.flags["net.size_free"]:
+            raise ValueError(f"size={self.size} needs net.size_free (the other networks are "
+                             f"built for the {SIZE} m map)")
+        if self.size != SIZE and self.difficulty != "standard":
+            raise ValueError("other map sizes are defined for the standard task only")
+        if bool(self.init_from) != bool(self.init_sha256):
+            raise ValueError("init_from and init_sha256 go together")
+        if self.actor_freeze_updates and not self.init_from:
+            raise ValueError("actor_freeze_updates is for fine-tuning (init_from) only")
 
 
 class ValueNorm:
@@ -197,7 +220,8 @@ class Trainer:
     def __init__(self, cfg: Config) -> None:
         later = [k for k, v in cfg.flags.items()
                  if v and k not in ("reward.expected_detection", "credit.individual",
-                                    "reward.time_aligned", "actor.no_drone_id", "critic.pooled")]
+                                    "reward.time_aligned", "actor.no_drone_id", "critic.pooled",
+                                    "net.size_free")]
         if later:
             raise NotImplementedError(f"flags {later} belong to increments after G2")
         self.cfg = cfg
@@ -206,11 +230,20 @@ class Trainer:
         self.g1t = bool(cfg.flags["reward.time_aligned"])
         self.drones = cfg.drones
         self.pooled = bool(cfg.flags["critic.pooled"])
+        self.size_free = bool(cfg.flags["net.size_free"])
+        self.arena = arena(cfg.size)
+        self.particles = self.arena.particles(cfg.particles)   # scaled with the area (Gate S2)
         self.device = torch.device(cfg.device)
         torch.manual_seed(cfg.seed)
         self.rng = np.random.default_rng(np.random.SeedSequence([cfg.seed, 31]))
-        self.actor = (IdFreeActor if cfg.flags["actor.no_drone_id"] else Actor)().to(self.device)
-        if self.pooled:
+        if self.size_free:
+            actor = SizeFreeActor
+        else:
+            actor = IdFreeActor if cfg.flags["actor.no_drone_id"] else Actor
+        self.actor = actor().to(self.device)
+        if self.size_free:
+            critic = SizeFreeCritic
+        elif self.pooled:
             critic = PooledCritic
         elif self.g2:
             critic = CentralCriticID
@@ -226,7 +259,24 @@ class Trainer:
         self.steps_simulated = 0  # joint steps actually simulated
         self.updates = 0
         self.progress = 0.0   # budget fraction used before the current rollout
+        if cfg.init_from:
+            self._init_from(cfg.init_from, cfg.init_sha256)
 
+    def _init_from(self, path, sha256) -> None:
+        """EXP-012 fine-tuning: actor, critic and value normaliser of a finished run; the
+        optimizer, step count and RNGs start fresh. Refuses another file or other networks."""
+        from eval.provenance import file_sha256
+        if file_sha256(path) != sha256:
+            raise ValueError(f"{path}: sha256 differs from init_sha256 {sha256[:12]}")
+        s = torch.load(path, map_location=self.device, weights_only=False)
+        nets = ("actor.no_drone_id", "critic.pooled", "net.size_free")
+        theirs = {k: bool((s.get("cfg") or {}).get("flags", {}).get(k)) for k in nets}
+        ours = {k: bool(self.cfg.flags[k]) for k in nets}
+        if theirs != ours:
+            raise ValueError(f"{path}: network flags {theirs} differ from this run's {ours}")
+        self.actor.load_state_dict(s["actor"])
+        self.critic.load_state_dict(s["critic"])
+        self.norm.load(s["norm"])
     # ---- acting --------------------------------------------------------------------
     @torch.no_grad()
     def act(self, obs):
@@ -248,8 +298,8 @@ class Trainer:
         assert_train_ids(ids)
         radios = [cfg.radios[k] for k in self.rng.integers(0, len(cfg.radios), cfg.missions)]
         env = VecSearch(ids, radios, difficulty=cfg.difficulty,
-                        terminate_on_detection=not self.g1, drones=self.drones)
-        belief = ParticleBelief.from_env(env, ids, n=cfg.particles, device=self.device)
+                        terminate_on_detection=not self.g1, drones=self.drones, size=cfg.size)
+        belief = ParticleBelief.from_env(env, ids, n=self.particles, device=self.device)
         data = {k: [] for k in ("obs", "state", "actions", "logp", "logits", "reward", "done",
                                 "mask", "phi")}
         if self.g1:
@@ -445,6 +495,9 @@ class Trainer:
                         v_sum += float(v_loss)
                 diag["grad_actor"].append(self._grad_norm(self.actor))
                 diag["grad_critic"].append(self._grad_norm(self.critic))
+                if self.updates < cfg.actor_freeze_updates:
+                    for p in self.actor.parameters():      # EXP-012 critic-only warm-up
+                        p.grad = None
                 grad = nn.utils.clip_grad_norm_(self.params, cfg.max_grad_norm)
                 diag["clipped"].append(float(grad) > cfg.max_grad_norm)
                 self.opt.step()

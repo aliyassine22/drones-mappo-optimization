@@ -5,30 +5,36 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from sim.constants import DRONES, GRID, HORIZON, LINKS, LOSS, RADIOS, RING
+from sim.arena import arena
+from sim.constants import DRONES, LINKS, RADIOS, RING, SIZE
 from sim.team import check, links
 
 HEADER_BYTES = 4
 RECORD_BYTES = 4
 
 
-def _block(rng, kind: str, column: np.ndarray) -> None:
-    """Draw one link's offset and permutation from `rng` and block its slots in `column`."""
-    offset = rng.integers(0, HORIZON)
-    shuffled = rng.permutation(HORIZON)
+def _block(rng, kind: str, column: np.ndarray, size: int = SIZE) -> None:
+    """Draw one link's offset and permutation from `rng` and block its slots in `column`.
+
+    The number of blocked slots follows the map (`sim.arena`: 25 of 100 on the 42 m map)."""
+    ar = arena(size)
+    horizon = ar.horizon
+    offset = rng.integers(0, horizon)
+    shuffled = rng.permutation(horizon)
     if kind == "scattered":
-        column[shuffled[:LOSS]] = True
+        column[shuffled[:ar.loss_slots()]] = True
     elif kind in ("burst5", "burst25"):
         length = 5 if kind == "burst5" else 25
         slots = np.concatenate([np.arange(length) + i * (length + 11)
-                                for i in range(LOSS // length)])
-        column[(offset + slots) % HORIZON] = True
+                                for i in range(ar.loss_slots(length) // length)])
+        column[(offset + slots) % horizon] = True
     elif kind == "off":
         column[:] = True
 
 
-def radio_trace(seed: int, kind: str, drones: int = DRONES) -> np.ndarray:
-    """Blocked slots, shape (HORIZON, links). Lossy kinds block exactly 25 per link.
+def radio_trace(seed: int, kind: str, drones: int = DRONES, size: int = SIZE) -> np.ndarray:
+    """Blocked slots, shape (horizon, links). Lossy kinds block exactly 25 per link on the
+    42 m map (`size`, EXP-012: the map's horizon and loss slots, sim.arena).
 
     Offset and permutation are drawn for every kind, so one mission's traces use the same
     random stream in every radio condition.
@@ -41,20 +47,21 @@ def radio_trace(seed: int, kind: str, drones: int = DRONES) -> np.ndarray:
     if kind not in RADIOS:
         raise ValueError(kind)
     drones = check(drones)
+    horizon = arena(size).horizon
     rng = np.random.default_rng(np.random.SeedSequence([int(seed), 701]))
-    base = np.zeros((HORIZON, len(LINKS)), bool)
+    base = np.zeros((horizon, len(LINKS)), bool)
     for link in range(len(LINKS)):
-        _block(rng, kind, base[:, link])
+        _block(rng, kind, base[:, link], size)
     if drones == DRONES:
         return base
     pairs = links(drones)
-    blocked = np.zeros((HORIZON, len(pairs)), bool)
+    blocked = np.zeros((horizon, len(pairs)), bool)
     for k, (a, b) in enumerate(pairs):
         if a < DRONES and b < DRONES:
             blocked[:, k] = base[:, LINKS.index((a, b))]
         else:
             _block(np.random.default_rng(np.random.SeedSequence([int(seed), 701, a, b])), kind,
-                   blocked[:, k])
+                   blocked[:, k], size)
     return blocked
 
 
@@ -99,17 +106,18 @@ class Channel:
     dst holds src's report, and `delivered_reports` lists first deliveries only.
     """
 
-    def __init__(self, ids, radios, private: bool = False, drones: int = DRONES) -> None:
+    def __init__(self, ids, radios, private: bool = False, drones: int = DRONES,
+                 size: int = SIZE) -> None:
         n = len(ids)
         self.n = n
         self.drones = d = check(drones)
         self.links = links(d)
-        self.trace = np.stack([radio_trace(s, k, d) for s, k in zip(ids, radios)], axis=1)
+        self.trace = np.stack([radio_trace(s, k, d, size) for s, k in zip(ids, radios)], axis=1)
         self.transmit = np.array([k != "off" for k in radios])
         self.ring_cells = np.full((n, d, RING), -1, int)
         self.ring_stamps = np.zeros((n, d, RING), int)
         self.slot = np.zeros((n, d), int)
-        self.remote = np.zeros((n, d, GRID * GRID), dtype=np.int16)
+        self.remote = np.zeros((n, d, arena(size).cells), dtype=np.int16)
         self.watermark = np.zeros((n, d, d), int)  # [mission, src, dst]
         self.sent = np.zeros(n, int)
         self.received = np.zeros(n, int)

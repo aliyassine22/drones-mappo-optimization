@@ -1,0 +1,377 @@
+"""EXP-012 infrastructure, Gate S2: map size as a parameter (docs/SCALABLE_TEAMS_PLAN.md, D-027).
+
+The 42 m map must be the original task exactly (also checked across commits on one machine by
+experiments/s0_equivalence.py); other sizes must follow the pre-registered scaling rules, keep
+the information rules of the beliefs, and the size-free networks must read any grid.
+"""
+import json
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+import torch
+
+from algos.mappo import Config, Trainer
+from algos.scalable import SizeFreeActor, SizeFreeCritic
+from baselines.scripted import Sweep
+from belief.particles import ParticleBelief
+from belief.render import (ACTOR_CHANNELS, POOLED_CRITIC_CHANNELS, actor_obs, critic_obs_pooled,
+                           grids)
+from eval import compare, rl_eval, scripted_eval
+from eval.splits import split_ids
+from sim import constants as C
+from sim import team
+from sim.arena import arena, check_size
+from sim.env_core import VecSearch
+from sim.radio import radio_trace
+from sim.scenario import make_scenario
+
+IDS = split_ids("validation")[:6]
+SF = {"reward.expected_detection": True, "reward.time_aligned": True, "actor.no_drone_id": True,
+      "critic.pooled": True, "net.size_free": True}
+RUNGS = ((3, 42), (4, 48), (5, 54), (6, 60))
+
+
+# ---- arena rules --------------------------------------------------------------------------
+def test_original_map_equals_the_module_constants():
+    a = arena(42)
+    assert (a.grid, a.cells, a.horizon) == (C.GRID, C.GRID ** 2, C.HORIZON)
+    assert np.array_equal(a.centers, C.CENTERS)
+    assert np.array_equal(a.report_low, C.REPORT_LOW) and np.array_equal(a.report_high, C.REPORT_HIGH)
+    assert (a.loss_slots(), a.loss_slots(5), a.loss_slots(25)) == (25, 25, 25)
+    assert a.particles(2048) == 2048
+    xy = np.random.default_rng(0).uniform(-2, 44, (50, 2))
+    assert np.array_equal(a.cell_index(xy), C.cell_index(xy))
+
+
+def test_scaling_rules_are_the_preregistered_table():
+    """docs/SCALABLE_TEAMS_PLAN.md, Gate S2 table."""
+    table = {48: (16, 114, 28, 30, 25, 2675), 54: (18, 129, 32, 30, 25, 3385),
+             60: (20, 143, 36, 35, 25, 4180)}
+    for size, row in table.items():
+        a = arena(size)
+        assert (a.grid, a.horizon, a.loss_slots(), a.loss_slots(5), a.loss_slots(25),
+                a.particles(2048)) == row
+        assert np.allclose(a.report_low, C.REPORT_LOW * size / 42)
+        assert np.allclose(a.report_high, C.REPORT_HIGH * size / 42)
+        assert a.centers.shape == (a.cells, 2) and a.centers.max() == size - 1.5
+
+
+@pytest.mark.parametrize("bad", [29, 31, 44, 75, 42.5, "x"])
+def test_size_refusals(bad):
+    with pytest.raises((ValueError, TypeError)):
+        check_size(bad)
+
+
+@pytest.mark.parametrize("n,size", RUNGS + ((2, 60), (8, 60), (1, 48)))
+def test_starts_follow_the_map(n, size):
+    s = team.starts(n, size)
+    assert s.shape == (n, 3) and np.all(s[:, 1] == 8.0) and np.all(s[:, 2] == C.ALTITUDE)
+    assert np.all(s[:, 0] >= 3.0) and np.all(s[:, 0] <= size - 3.0)
+    assert np.isclose(s[:, 0].mean(), size / 2)
+    if n > 1:
+        assert np.allclose(np.diff(s[:, 0]), min(9.0, (size - 6) / (n - 1)))
+    assert np.array_equal(team.starts(3, 42), C.STARTS)
+
+
+# ---- missions, radio, environment -----------------------------------------------------------
+def test_scenario_at_60_m_scales_the_report_box_and_keeps_the_draws():
+    base, big = make_scenario(IDS), make_scenario(IDS, size=60, drones=6)
+    a = arena(60)
+    assert np.all((big.report >= a.report_low) & (big.report <= a.report_high))
+    # the same uniforms, mapped into the scaled box
+    u = (base.report - C.REPORT_LOW) / (C.REPORT_HIGH - C.REPORT_LOW)
+    assert np.allclose(big.report, a.report_low + u * (a.report_high - a.report_low))
+    assert np.allclose(big.drift, base.drift) and np.allclose(big.estimated_drift,
+                                                              base.estimated_drift)
+    assert big.detectors.shape == (143, len(IDS), 6)
+    assert np.all((big.target0 >= 2) & (big.target0 <= 58))
+    assert np.all(big.target(10_000) <= 59) and np.all(big.target(10_000) >= 1)
+
+
+@pytest.mark.parametrize("kind,blocked", [("scattered", 36), ("burst5", 35), ("burst25", 25),
+                                          ("reliable", 0), ("off", 143)])
+def test_radio_loss_slots_at_60_m(kind, blocked):
+    trace = radio_trace(int(IDS[0]), kind, drones=6, size=60)
+    assert trace.shape == (143, 30)
+    assert np.all(trace.sum(0) == blocked)
+
+
+def test_environment_at_60_m_geofence_horizon_and_capped_time():
+    env = VecSearch(IDS[:3], ["reliable"] * 3, drones=6, size=60)
+    assert env.own.shape == (3, 6, 400) and env.remote.shape == (3, 6, 400)
+    east, west, north = 0, 4, 2                       # never scan: no detection
+    while env.active.any() and env.flight.pos[..., 1].min() < 46:
+        env.step(np.full((3, 6), north))
+    # past the 42 m edge with no crash: the crash and geofence bounds follow the 60 m map
+    assert env.active.all() and env.flight.pos[..., 1].min() >= 46 and not env.crashed.any()
+    while env.active.any():                           # oscillate inside the map until the limit
+        env.step(np.full((3, 6), east if env.t % 2 else west))
+    assert env.t == 143 and np.all(env.time == 143) and not env.found.any()
+    assert not env.crashed.any()
+
+
+def test_bullet_physics_and_cem_policies_refuse_other_maps():
+    with pytest.raises(ValueError):
+        VecSearch(IDS[:1], ["reliable"], physics="bullet", size=48)
+    with pytest.raises(SystemExit):
+        scripted_eval.evaluate_policy("b3_transit", "validation", "unused", 1, 1, size=48)
+
+
+# ---- beliefs at 60 m with 6 drones ------------------------------------------------------------
+def test_particles_stay_inside_the_map():
+    env = VecSearch(IDS, ["reliable"] * len(IDS), drones=6, size=60)
+    b = ParticleBelief.from_env(env, n=256)
+    assert b.size == 60 and b.horizon == 143 and b.viewers == 7
+    assert float(b.x0.min()) >= 2 and float(b.x0.max()) <= 58
+    pos = b.positions(143)
+    assert float(pos.min()) >= 1 and float(pos.max()) <= 59
+    g = grids(b, 0)
+    assert g.shape == (len(IDS), 7, 20, 20) and torch.allclose(g.sum((-2, -1)), torch.ones(1))
+
+
+def test_radio_off_local_belief_uses_only_own_scans_at_60_m():
+    ids = IDS[:3]
+    outs = []
+    for other in (0, 4):
+        env = VecSearch(ids, ["off"] * 3, terminate_on_detection=False, drones=6, size=60)
+        belief = ParticleBelief.from_env(env, n=256, resample=False)
+        own = ParticleBelief.from_env(env, n=256, resample=False)
+        rng = np.random.default_rng(1)
+        while env.t < 60:
+            act = np.full((3, 6), other)
+            act[:, 4] = rng.choice([0, 2, 8], 3)
+            _, _, _, info = env.step(act)
+            belief.update(info, env.t)
+            m = np.nonzero(info["scans"][:, 4])[0]
+            own.apply_misses(m, np.full(len(m), 5), info["positions"][m, 4, :2],
+                             np.full(len(m), env.t))
+        assert torch.allclose(belief.weights()[:, 5], own.weights()[:, 5], atol=1e-6)
+        outs.append(belief.weights()[:, 5])
+    assert torch.allclose(outs[0], outs[1], atol=1e-6)
+
+
+@pytest.mark.parametrize("radio", ["scattered", "burst25"])
+def test_lossy_radio_beliefs_equal_own_scans_plus_delivered_records_at_60_m(radio):
+    """Oracle at the cell centres of the 60 m grid (catches a 42 m centre table)."""
+    ids, n = IDS[:3], 6
+    centers = arena(60).centers
+    env = VecSearch(ids, [radio] * 3, drones=n, size=60)
+    belief = ParticleBelief.from_env(env, n=256, resample=False)
+    oracle = ParticleBelief.from_env(env, n=256, resample=False)
+    seen, total = set(), 0
+    rng = np.random.default_rng(2)
+    while env.active.any() and env.t < 60:
+        _, _, _, info = env.step(rng.choice([0, 2, 4, 6, 8], (3, n)))
+        belief.update(info, env.t)
+        rows, drones = np.nonzero(info["scans"])
+        oracle.apply_misses(rows, 1 + drones, info["positions"][rows, drones, :2],
+                            np.full(len(rows), env.t))
+        d = info["delivered"]
+        total += len(d.stamp)
+        keep = [k for k in range(len(d.stamp))
+                if (key := (int(d.mission[k]), int(d.dst[k]), int(d.src[k]), int(d.stamp[k])))
+                not in seen and not seen.add(key)]
+        keep = np.array(keep, int)
+        if len(keep):
+            oracle.apply_misses(d.mission[keep], 1 + d.dst[keep], centers[d.cell[keep]],
+                                d.stamp[keep])
+    assert total > 0 and max(k[3] for k in seen) <= 143
+    assert torch.allclose(belief.weights()[:, 1:], oracle.weights()[:, 1:], atol=1e-6)
+
+
+def test_other_maps_are_standard_task_only():
+    with pytest.raises(ValueError, match="standard"):
+        Config(size=48, difficulty="private", flags=SF)
+
+
+# ---- observations and size-free networks ------------------------------------------------------
+def test_observations_at_60_m():
+    env = VecSearch(IDS[:2], ["reliable"] * 2, drones=6, size=60)
+    b = ParticleBelief.from_env(env, n=128)
+    env.step(np.full((2, 6), 2))
+    obs = actor_obs(env.observe(), b)
+    assert obs.shape == (2, 6, ACTOR_CHANNELS, 20, 20)
+    assert torch.allclose(obs[:, :, 1].sum((-2, -1)), torch.ones(1))           # own position
+    assert torch.allclose(obs[:, :, 3], torch.full_like(obs[:, :, 3], 1 / 143))
+    st = critic_obs_pooled(env.flight.pos, env.t, b)
+    assert st.shape == (2, POOLED_CRITIC_CHANNELS, 20, 20)
+    assert torch.allclose(st[:, 3].sum((-2, -1)), torch.full((2,), 6.0))         # drone count
+
+
+@pytest.mark.parametrize("grid", [14, 16, 20])
+def test_size_free_actor_is_per_drone_and_equivariant_at_any_grid(grid):
+    torch.manual_seed(0)
+    actor = SizeFreeActor()
+    obs = torch.rand(2, 5, ACTOR_CHANNELS, grid, grid)
+    obs[:, :, 1] = 0
+    obs[:, :, 1, 3, 4] = 1
+    out = actor(obs)
+    assert out.shape == (2, 5, 9)
+    perm = torch.tensor([4, 2, 0, 1, 3])
+    assert torch.allclose(actor(obs[:, perm]), out[:, perm], atol=1e-6)
+    changed = obs.clone()
+    changed[:, 2] = torch.rand_like(changed[:, 2])
+    out2 = actor(changed)
+    keep = [0, 1, 3, 4]
+    assert torch.allclose(out2[:, keep], out[:, keep], atol=1e-6)
+    moved = obs.clone()                      # the own-cell features use the position channel
+    moved[:, 0, 1] = 0
+    moved[:, 0, 1, grid - 2, 1] = 1
+    assert not torch.allclose(actor(moved)[:, 0], out[:, 0])
+
+
+@pytest.mark.parametrize("grid", [14, 20])
+def test_size_free_critic_reads_any_grid(grid):
+    v = SizeFreeCritic()(torch.rand(3, POOLED_CRITIC_CHANNELS, grid, grid))
+    assert v.shape == (3,) and torch.isfinite(v).all()
+
+
+def test_config_rules_for_map_size():
+    with pytest.raises(ValueError, match="net.size_free"):
+        Config(size=48, flags={k: v for k, v in SF.items() if k != "net.size_free"})
+    with pytest.raises(ValueError, match="built on"):
+        Config(flags={"reward.expected_detection": True, "net.size_free": True})
+    with pytest.raises(ValueError):
+        Config(init_from="x.pt", flags=SF)
+    with pytest.raises(ValueError):
+        Config(actor_freeze_updates=3, flags=SF)
+    t = Trainer(Config(device="cpu", missions=2, particles=64, flags=SF, gamma=1.0))
+    assert type(t.actor) is SizeFreeActor and type(t.critic) is SizeFreeCritic
+    assert Trainer(Config(device="cpu", missions=2, particles=64, flags=SF, gamma=1.0,
+                          size=60, drones=6)).particles == 131
+
+
+def test_size_free_training_runs_at_every_rung():
+    for n, size in RUNGS[1:]:
+        cfg = Config(device="cpu", missions=2, particles=64, budget=300, minibatches=1, epochs=1,
+                     chunk=256, gamma=1.0, drones=n, size=size, flags=SF)
+        rows = Trainer(cfg).train()
+        assert rows and all(np.isfinite(r["kl"]) and np.isfinite(r["v_loss"]) for r in rows)
+
+
+# ---- fine-tuning ------------------------------------------------------------------------------
+def _source(tmp_path):
+    from algos.train import main
+    out = tmp_path / "src"
+    main(["--config", "configs/g1t_sf.yaml", "--seed", "0", "--out", str(out), "--device", "cpu",
+          "--missions", "2", "--budget", "150"])
+    return out / "final.pt"
+
+
+def test_fine_tune_loads_the_source_and_freezes_the_actor_for_the_warm_up(tmp_path):
+    from eval.provenance import file_sha256
+    src = _source(tmp_path)
+    s = torch.load(src, weights_only=False)
+    kw = dict(device="cpu", missions=2, particles=64, minibatches=1, epochs=1, chunk=256,
+              gamma=1.0, drones=5, size=54, flags=SF, init_from=str(src),
+              init_sha256=file_sha256(src))
+    t = Trainer(Config(budget=10_000, actor_freeze_updates=2, **kw))
+    for k, v in s["actor"].items():
+        assert torch.equal(t.actor.state_dict()[k], v)
+    for k, v in s["critic"].items():
+        assert torch.equal(t.critic.state_dict()[k], v)
+    actor0 = {k: v.clone() for k, v in t.actor.state_dict().items()}
+    critic0 = {k: v.clone() for k, v in t.critic.state_dict().items()}
+    for update in range(3):
+        r = t.collect()
+        t.targets(r)
+        t.update(r)
+        same_actor = all(torch.equal(actor0[k], v) for k, v in t.actor.state_dict().items())
+        assert same_actor == (update < 2)
+    assert not all(torch.equal(critic0[k], v) for k, v in t.critic.state_dict().items())
+
+
+def test_fine_tune_refuses_another_file_or_other_networks(tmp_path):
+    from eval.provenance import file_sha256
+    src = _source(tmp_path)
+    with pytest.raises(ValueError, match="sha256"):
+        Trainer(Config(device="cpu", missions=2, particles=64, flags=SF, gamma=1.0,
+                       init_from=str(src), init_sha256="0" * 64))
+    other = {k: v for k, v in SF.items() if k != "net.size_free"}
+    with pytest.raises(ValueError, match="network flags"):
+        Trainer(Config(device="cpu", missions=2, particles=64, flags=other, gamma=1.0,
+                       init_from=str(src), init_sha256=file_sha256(src)))
+
+
+def test_train_cli_records_the_fine_tune_source(tmp_path):
+    from algos.train import main
+    from eval.provenance import file_sha256
+    src = _source(tmp_path)
+    out = tmp_path / "ft"
+    main(["--config", "configs/g1t_sf_ft.yaml", "--seed", "0", "--out", str(out), "--device",
+          "cpu", "--missions", "2", "--budget", "150", "--drones", "4", "--size", "48",
+          "--init-from", str(src)])
+    cfg = json.loads((out / "config.json").read_text(encoding="utf-8"))
+    assert cfg["init_sha256"] == file_sha256(src) and cfg["size"] == 48 and cfg["drones"] == 4
+    assert cfg["actor_freeze_updates"] == 5 and (out / "done.json").exists()
+
+
+# ---- evaluation and records -------------------------------------------------------------------
+def test_rl_eval_at_another_map_size_records_it_and_refuses_fixed_grid_actors(tmp_path,
+                                                                           monkeypatch):
+    src = _source(tmp_path)
+    monkeypatch.setenv("DRONE_EVAL_LEDGER", str(tmp_path / "ledger.jsonl"))
+    rl_eval.main([str(src.parent), "--split", "validation", "--actions", "sampled", "--device",
+                  "cpu", "--limit", "2", "--batch", "2", "--drones", "6", "--size", "60"])
+    h = json.loads((src.parent / "eval_validation_sampled.json").read_text(encoding="utf-8"))
+    assert h["header"]["size"] == 60 and h["header"]["train_size"] == 42
+    assert h["header"]["drones"] == 6
+    row = json.loads((tmp_path / "ledger.jsonl").read_text(encoding="utf-8").splitlines()[0])
+    assert row["size"] == 60
+    from algos.scalable import IdFreeActor
+    ckpt = tmp_path / "noid.pt"
+    torch.save({"actor": IdFreeActor().state_dict(),
+                "cfg": {"flags": {"actor.no_drone_id": True}}}, ckpt)
+    with pytest.raises(SystemExit, match="42 m grid"):
+        rl_eval.load_actor(ckpt, "cpu", 4, 48)
+
+
+def test_scripted_references_at_other_map_sizes(tmp_path, monkeypatch):
+    monkeypatch.setenv("DRONE_EVAL_LEDGER", str(tmp_path / "ledger.jsonl"))
+    for p in ("b1_sweep", "b2_greedy", "b2_radio_greedy"):
+        doc = scripted_eval.evaluate_policy(p, "validation", tmp_path, 3, 3, drones=6, size=60)
+        assert doc["header"]["size"] == 60
+    route = Sweep.make_route(6, 60)
+    assert route[:, :, 1].min() == 8 and route[:, :, 1].max() == 53
+    assert np.array_equal(Sweep.make_route(3, 42), Sweep.make_route(3))
+    assert route[:, :, 0].max() < 60 and route[:, :, 0].min() > 0
+
+
+def test_compare_refuses_mixing_map_sizes_and_names_the_size():
+    a = {"ids": np.arange(3), "radios": np.array(C.RADIOS)}
+    old = ("old", {"split": "validation"}, a)
+    same = ("same", {"split": "validation", "size": 42}, a)
+    big = ("big", {"split": "validation", "size": 48}, a)
+    compare.check_same([old, same], compare.MATCH)
+    with pytest.raises(compare.CompareError, match="size"):
+        compare.check_same([old, big], compare.MATCH)
+    assert compare.HEADER_DEFAULTS["size"] == 42
+    for label in ("g1t_sf", "g1t_sf_ft", "g1t_sf_scratch", "g1t_sf_x"):
+        assert sorted(compare.LABEL_FLAGS[label]) == sorted(k for k, v in SF.items() if v)
+    assert compare.LABEL_SETTINGS["g1t_sf_ft"]["budget"] == 300_000
+    assert "61791fc867073f5e526095a7c2f81a69cb1eff49" in compare.GOLDEN_PARENTS
+
+
+def test_g1t_noid_reproduces_its_fingerprint_from_61791fc():
+    """Gate S2/S parent: the default map with net.size_free off is unchanged since the EXP-011
+    run commit. Machine-specific like the other goldens (D-025): recorded on the implementer's
+    laptop."""
+    from tests._g1_golden import fingerprint
+    golden = json.loads(open("tests/data/g1t_noid_cpu_fingerprint_61791fc.json",
+                             encoding="utf-8").read())
+    flags = {k: v for k, v in SF.items() if k in ("reward.expected_detection",
+                                                  "reward.time_aligned", "actor.no_drone_id")}
+    assert fingerprint(flags, gamma=1.0, time_cost=0.01) == golden
+
+
+def test_modal_rung_runs_check_the_source_and_evaluate_at_the_rung():
+    """cloud/modal_runs.py (read as text; modal is not imported in tests): fine-tunes start only
+    from a finished source run, evaluations copy done.json and pass the map size."""
+    text = open("cloud/modal_runs.py", encoding="utf-8").read()
+    rung = text[text.index("def run_rung"):text.index("@app.function(volumes")]
+    assert '"--init-from"' in rung and 'done.json").exists()' in rung
+    assert '"--size", str(size)' in rung and '"--drones", str(drones)' in rung
+    transfer = text[text.index("def eval_transfer"):text.index("def rung_dir")]
+    assert '"done.json"' in transfer and '"--size", str(size)' in transfer
+    assert 'return f"n{drones}" if size == 42 else f"n{drones}_s{size}"' in text

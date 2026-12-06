@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from sim.arena import arena
 from sim.constants import (COST, DETECTION_PROBABILITY, DIFFICULTIES, DIRECTIONS, DRONES, GRID,
                            HORIZON, REPORT_HIGH, REPORT_LOW, SCAN, SIZE, SPEED, cell_index)
 from sim.physics.flight import Flight
@@ -25,7 +26,8 @@ class VecSearch:
 
     def __init__(self, ids, radios, physics: str = "fast", event_radio: bool = False,
                  comm_action: bool = False, difficulty: str = "standard",
-                 terminate_on_detection: bool = True, drones: int = DRONES) -> None:
+                 terminate_on_detection: bool = True, drones: int = DRONES,
+                 size: int = SIZE) -> None:
         if comm_action:
             raise NotImplementedError("comm_action is added by increment G3")
         if physics not in ("fast", "bullet"):
@@ -36,6 +38,11 @@ class VecSearch:
         self.radios = list(radios)
         self.n = len(ids)
         self.drones = check(drones)
+        self.arena = arena(size)               # EXP-012 map size (sim.arena); 42 = original
+        self.size = self.arena.size
+        self.horizon = self.arena.horizon
+        if physics == "bullet" and not self.arena.original:
+            raise ValueError("physics 'bullet' supports only the original 42 m map")
         self.physics = physics
         self.event_radio = event_radio
         # G1 training rollouts (guide 8): keep running after a real detection, as if every scan
@@ -46,7 +53,7 @@ class VecSearch:
         self.reset()
 
     def _make_flight(self):
-        positions = np.broadcast_to(starts(self.drones), (self.n, self.drones, 3))
+        positions = np.broadcast_to(starts(self.drones, self.size), (self.n, self.drones, 3))
         if self.physics == "bullet":
             from sim.physics.bullet_flight import BulletFlight
             return BulletFlight(positions)
@@ -58,17 +65,18 @@ class VecSearch:
         self.private = self.difficulty.private
         self.scenario = make_scenario(self.ids, self.difficulty.report_sigma,
                                       drift_scale=self.difficulty.drift_scale, private=self.private,
-                                      drones=self.drones)
-        self.channel = Channel(self.ids, self.radios, private=self.private, drones=self.drones)
+                                      drones=self.drones, size=self.size)
+        self.channel = Channel(self.ids, self.radios, private=self.private, drones=self.drones,
+                               size=self.size)
         self.flight = self._make_flight()
-        n, cells = self.n, GRID * GRID
+        n, cells = self.n, self.arena.cells
         self.own = np.zeros((n, self.drones, cells), dtype=np.int16)
         self.team = np.zeros((n, cells), bool)
         self.team_stamp = np.zeros((n, cells), dtype=np.int16)
         self.active = np.ones(n, bool)
         self.found = np.zeros(n, bool)
         self.crashed = np.zeros(n, bool)
-        self.time = np.full(n, HORIZON)
+        self.time = np.full(n, self.horizon)
         self.returns = np.zeros(n)
         self.duplicate = np.zeros(n, int)
         self.searches = np.zeros(n, int)
@@ -118,14 +126,16 @@ class VecSearch:
                 else np.broadcast_to(np.eye(d, dtype=bool), (self.n, d, d)))
         reports = self.scenario.private_reports[:, None]                  # [m, -, src]
         mean = (held[..., None] * reports).sum(2) / held.sum(2)[..., None]
-        return np.clip(mean, REPORT_LOW, REPORT_HIGH)
+        if self.arena.original:
+            return np.clip(mean, REPORT_LOW, REPORT_HIGH)
+        return np.clip(mean, self.arena.report_low, self.arena.report_high)
 
     def forecast_view(self, received: bool = True) -> np.ndarray:
         """(N, drones, 2): `report_view` advanced by the drift estimate, like `forecast`."""
         if not self.private:
             return np.broadcast_to(self.forecast()[:, None], (self.n, self.drones, 2))
         drift = self.estimated_drift[:, None] * self.t
-        return np.clip(self.report_view(received) + drift, 0, SIZE)
+        return np.clip(self.report_view(received) + drift, 0, self.size)
 
     def target(self) -> np.ndarray:
         """True target position (privileged)."""
@@ -178,13 +188,13 @@ class VecSearch:
         command = DIRECTIONS[actions] * SPEED
         xy = self.flight.pos[..., :2]
         # Geofence shared by all methods, evaluated before the move.
-        outward = ((xy < 2) & (command < 0)) | ((xy > SIZE - 2) & (command > 0))
+        outward = ((xy < 2) & (command < 0)) | ((xy > self.size - 2) & (command > 0))
         command = np.where(outward, 0, command)
         self.flight.advance(np.where(running[:, None, None], command, 0))
         self.t += 1
         t = self.t
         xy = self.flight.pos[..., :2]
-        cells = cell_index(xy)
+        cells = cell_index(xy) if self.arena.original else self.arena.cell_index(xy)
         searching = (actions == SCAN) & running[:, None]
         recent = self.team_stamp[self._rows, cells]
         self.duplicate += (searching & (recent > 0) & (t - recent <= 10)).sum(axis=1)
@@ -205,14 +215,14 @@ class VecSearch:
         detected = hit.any(axis=1)
         contact = getattr(self.flight, "contact", False)
         crash = running & (contact | np.any(self.flight.pos[..., 2] < 0.3, axis=1)
-                           | np.any((xy < -1) | (xy > SIZE + 1), axis=(1, 2)))
+                           | np.any((xy < -1) | (xy > self.size + 1), axis=(1, 2)))
         detected &= ~crash
         reward = -COST * running + detected - crash.astype(float)
         self.returns += reward
         self.time[detected & ~self.found] = t        # first detection (same as `detected` by default)
         self.found |= detected
         self.crashed |= crash
-        ended = crash | (t == HORIZON)
+        ended = crash | (t == self.horizon)
         if self.terminate_on_detection:
             ended = ended | detected
         self.active &= ~ended
