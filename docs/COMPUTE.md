@@ -1,6 +1,6 @@
 # Compute plan
 
-**Agreed budget: $25 on Modal (user, 2026-11-28, D-013; earlier recorded as $7).** Any plan that would exceed it stops for the user (workflow rule). Modal sign-in is done by the user; no token is stored in this repository or handled by the agent.
+**Agreed budget: $30 of new Modal credit for the scalable stages (D-024, 2026-12-05).** Earlier phases: $25 (D-013, 2026-11-28; first recorded as $7). Any plan that would exceed it stops for the user (workflow rule). Modal sign-in is done by the user; no token is stored in this repository or handled by the agent.
 
 ## Prices
 From modal.com/pricing, read by a reading agent on 2026-11-24 (per second; the page showed no separate hourly figures, so the hourly values are computed here). The page lists $30 per month of free credits for the Starter plan; whether they apply to this account, and whether a card is required, was not established. "Non-preemptible" sandboxes cost 3x.

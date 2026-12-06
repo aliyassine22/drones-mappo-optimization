@@ -40,16 +40,14 @@
 ## Budget
 4 training runs (about $1.5–2, from EXP-008/009) + 16 transfer evaluations × 2 action rules (about $1.5–2) + scripted references on CPU (under $0.5): **about $3–4** of the $30 (D-024).
 
-## Pilot
-Seed 900 (pilot-only), 10 updates, local GPU, no evaluation: checks that the run starts, PPO diagnostics are in range and nothing is NaN. Not a result.
-
 ## Pilot (not a result)
+Plan: seed 900 (pilot-only), 10 updates, local GPU, no evaluation: checks that the run starts, PPO diagnostics are in range and nothing is NaN.
 - 2026-12-05, commit e3b7f94, local RTX 3050 Ti, seed 900, 10 updates, `python -m algos.train --config configs/g1t_noid.yaml --seed 900 --out runs/exp011_pilot/g1t_noid/seed900 --device cuda --stop-after-updates 10`.
 - Healthy: training detection 0.22 → 0.61, capped time 44.1 → 30.3 s; KL 0.004–0.007; clip fraction 0.019 → 0.082 (in the 0.05–0.3 band from update 4); entropy 2.19 → 1.95; explained variance 0.73 → 0.94; no NaN; 3 + 7.7 s per update.
 
-## Deviations (all before any EXP-011 run)
+## Deviations (all before any EXP-011 result)
 - 2026-12-05, after Gate S0 QA attempt 1 (docs/qa/QA-S0-scalable-teams-2026-12-05.md): H2's reference changed from B2r alone to the best of B1/B2/B2r per size (B2r is not always the strongest: on 200 missions B2 beat it at 6 drones and Sweep tied it at 5); g1t_noid − g1 added to Gate 1's reported contrasts with a note on the margin; nesting wording corrected (starts are re-spaced per team size).
-- 2026-12-05, before any EXP-011 result: **parents re-trained at the EXP-011 commit.** The EXP-008 (G1-T) and EXP-002 (G1) run files are not on this Modal account (the volume `drone-marl-runs` was created by the EXP-011 launch) and not in the repository (only their summaries and hashes). User: "use modal and get the runs". So G1-T (`g1t`) and G1 (`g1`), seeds 0–3, and the 3-drone scripted references are run again on Modal T4, pinned to the same commit as the g1t_noid runs (61791fc, `DRONE_COMMIT`), into `exp011/`. Gate 1 and the g1t_noid − g1 contrast use these same-commit parents (no `--parent-commit` needed); the EXP-008/EXP-002 numbers (12.56 s, 13.05 s) are reported alongside as context. With the flags off, this code reproduces the earlier configurations (Gate S0 equivalence); GPU training is not bit-deterministic, so the re-trained parents will differ slightly from the originals. Extra cost about $4 (EXP-011 total about $8 of the $30).
+- 2026-12-05, before any EXP-011 result (g1t_noid training had started 11 minutes earlier; no evaluation existed): **parents re-trained at the EXP-011 commit.** The EXP-008 (G1-T) and EXP-002 (G1) run files are not on this Modal account (the volume `drone-marl-runs` was created by the EXP-011 launch) and not in the repository (only their summaries and hashes). User: "use modal and get the runs". So G1-T (`g1t`) and G1 (`g1`), seeds 0–3, and the 3-drone scripted references are run again on Modal T4, pinned to the same commit as the g1t_noid runs (61791fc, `DRONE_COMMIT`), into `exp011/`. Gate 1 and the g1t_noid − g1 contrast use these same-commit parents (no `--parent-commit` needed); the EXP-008/EXP-002 numbers (12.56 s, 13.05 s) are reported alongside as context. With the flags off, this code reproduces the earlier configurations (Gate S0 equivalence); GPU training is not bit-deterministic, so the re-trained parents will differ slightly from the originals. Extra cost about $4 (EXP-011 total about $8 of the $30).
 
 ## Results
 All runs and evaluations at commit 61791fc (manifests `git_dirty: false`), Modal T4 (training, RL evaluation) and CPU (scripted). Validation split, 1000 missions × 5 radios, full split. Every evaluated checkpoint's sha256 equals its run's `done.json` (checked for all 24 three-drone and 32 transfer evaluations). Raw-file hashes: results/exp011/raw_files_sha256.txt.
@@ -67,7 +65,7 @@ All runs and evaluations at commit 61791fc (manifests `git_dirty: false`), Modal
 
 Gain claim (interval below 0 and 4/4): no, in both action rules.
 
-**g1t_noid − g1** (same-commit G1 parents; `--methods g1 g1t_noid --baseline g1`, results/exp011/vs_g1_*): sampled −0.299 [−0.725, +0.132], 4/4 seeds lower; mode −0.446 [−0.942, +0.042], 4/4. Neither interval is below 0, so no gain over G1 is claimed.
+**g1t_noid − g1** (same-commit G1 parents; `--methods g1 g1t_noid --baseline g1`, results/exp011/vs_g1_*): sampled −0.299 [−0.725, +0.132], 4/4 seeds lower; mode −0.446 [−0.942, +0.042], 4/4. ("Seeds lower" is eval.compare's definition throughout: each g1t_noid seed's mean against the parent's mean over seeds. Paired by seed index, sampled would be 3/4.) Neither interval is below 0, so no gain over G1 is claimed.
 
 **Context (exploratory, not pre-registered):** the re-trained parents at 61791fc give g1t 12.60 s and g1 12.99 s (EXP-008/EXP-002 originals: 12.56 and 13.05 s); g1t − g1 = −0.386 [−0.822, +0.054], 4/4 (results/exp011/context_g1t_vs_g1_sampled). So the same-commit re-run of G1-T vs G1 also falls just short of the claim rule that EXP-008 met (−0.48 [−0.89, −0.07]): the G1-T advantage is about 0.4 s and near the resolution of 4 seeds.
 
@@ -84,20 +82,22 @@ Mode actions (results/exp011/transfer_mode.md): −7.20 [−8.29, −6.14], −7
 
 **Descriptive** (`python -m experiments.exp011_descriptive --root runs/exp011`, results/exp011/descriptive_by_team_size.md, sampled):
 
-| drones | capped s | detection | duplicate rate | radio off − reliable (s) |
-|---|---|---|---|---|
-| 2 | 18.29 | 0.891 | 0.067 | +1.04 |
-| 3 (trained) | 12.69 | 0.954 | 0.028 | +0.42 |
-| 4 | 12.15 | 0.966 | 0.134 | +0.93 |
-| 5 | 11.27 | 0.977 | 0.098 | +0.82 |
-| 6 | 10.09 | 0.983 | 0.179 | +0.95 |
+| drones | capped s | detection | duplicate rate | Sweep dup. | Greedy dup. | Radio-aware Greedy dup. | radio off − reliable (s, seed means, no interval) |
+|---|---|---|---|---|---|---|---|
+| 2 | 18.29 | 0.891 | 0.067 | 0.000 | 0.082 | 0.150 | +1.04 |
+| 3 (trained) | 12.69 | 0.954 | 0.028 | 0.000 | 0.053 | 0.237 | +0.42 |
+| 4 | 12.15 | 0.966 | 0.134 | 0.091 | 0.093 | 0.343 | +0.93 |
+| 5 | 11.27 | 0.977 | 0.098 | 0.143 | 0.083 | 0.325 | +0.82 |
+| 6 | 10.09 | 0.983 | 0.179 | 0.189 | 0.106 | 0.401 | +0.95 |
+
+Scripted duplicate rates (added after QA note 1) are context for density: on the fixed 42 m map, more drones overlap more even for Sweep, which has none at 2–3 drones.
 
 **Cost** (runner estimates, container minutes × T4 rate, image builds excluded): g1t_noid training + 3-drone evaluation $2.49; g1t and g1 parents $5.09; transfer evaluations and scripted references at 2/4/5/6 drones (14.5 min wall, up to 4 T4) about $0.6–0.8; 3-drone scripted references (CPU) under $0.3. **Total about $8.6** of the $30 (D-024).
 
 ## Interpretation
 - **Gate 1: removing the drone ID costs no measurable performance at 3 drones.** The upper end of the interval (+0.44 s sampled, +0.42 s mode) is below the pre-registered +0.5 s margin. As the margin note says, this margin is about G1-T's whole gain over G1, so non-inferiority alone does not show that the ID-free actor keeps G1-T's advantage. The g1t_noid − g1 contrast (−0.30 s sampled, 4/4, interval crossing 0) is in the right direction but not a claim; the same-commit g1t − g1 contrast (−0.39 s, also crossing 0) shows that 4 seeds cannot resolve differences of this size here. The safe reading: the ID-free actor performs like G1-T within about ±0.4 s.
 - **Transfer: supported at all four sizes** by the pre-registered rule, in both action rules, by 5.5–7.5 s against the best untuned scripted reference at each size. Caveat: at other team sizes the references are B1/B2 heuristics only; the CEM-tuned B3 policies (14.0–14.9 s at 3 drones, about 1.3 s behind the learned policy there) exist only for 3 drones. So "transfers" means "clearly better than the available heuristics", not "as good as a policy tuned for that size".
-- **Adding drones helps a policy trained with 3**, monotonically (18.3 → 12.7 → 12.2 → 11.3 → 10.1 s; detection 0.89 → 0.98), but the trained size is special: going from 3 to 4 drones gains only 0.54 s while the duplicate rate rises from 0.028 to 0.134 (6 drones: 0.179), and the radio-off penalty doubles (0.42 → 0.93 s at 4). The policy coordinates well with 3 drones and only partly with other sizes: drones overlap more and rely more on the radio. This is the gap EXP-012 (training on mixed team sizes, pooled critic) is meant to close.
+- **Descriptive, not confirmatory (reworded after QA note 1).** Adding drones helps a policy trained with 3, monotonically (18.3 → 12.7 → 12.2 → 11.3 → 10.1 s; detection 0.89 → 0.98). Going from 3 to 4 drones gains only 0.54 s. The duplicate rate is lowest at the trained size (0.028) and higher at 4–6 (0.10–0.18), but this is confounded by density: Sweep, which never overlaps at 2–3 drones, reaches 0.09–0.19 at 4–6, and the learned policy is near or below Sweep there; its rate is not monotone in distance from 3 (0.134 at 4, 0.098 at 5). The radio-off minus reliable difference is larger away from 3 (0.42 s at 3, 0.8–1.0 s elsewhere), but it is a difference of seed means without an interval. These patterns are consistent with weaker coordination at untrained sizes but do not establish it. EXP-012 (training on mixed team sizes) should pre-register its duplicate-rate outcome against a density reference (Sweep at the same size).
 - Map size is fixed (42 m) at every team size; larger teams on the same map are denser. Map scaling is S2 (D-021, D-026).
 
 ## Decision
@@ -105,4 +105,4 @@ Mode actions (results/exp011/transfer_mode.md): −7.20 [−8.29, −6.14], −7
 - **Next:** the tests owed from Gate S0 (QA notes 4–5) before EXP-012; then EXP-012 (mixed team sizes with `critic.pooled`, compared with this EXP-011 actor at every size, with the duplicate rate as a pre-registered secondary outcome); then S2 (map size). EXP-013 deprioritised (D-026).
 
 ## QA
-(not yet run)
+PASS WITH NOTES, attempt 1 (docs/qa/QA-EXP011-2026-12-06.md). Applied in the record: note 1 (duplicate-rate wording, scripted context), note 3 (seed-count definition), note 5 (heading, single pilot section); note 6 (ledgers and log.jsonl hashes) and note 8 (COMPUTE header) applied in the files named there; note 2 (G1-T vs G1 re-run does not meet the claim rule) recorded in STATUS and owed to EXP-008 and the paper at the next paper update; note 7 (test for exp011_descriptive) and note 9 (owed Gate S0 tests) before EXP-012.
