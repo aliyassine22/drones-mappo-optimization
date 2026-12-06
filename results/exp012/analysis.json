@@ -1,0 +1,221 @@
+{
+ "decision": "DROP",
+ "results": {
+  "g3_vs_parent_time": {
+   "mean": 0.19682500000000047,
+   "low": 0.04155000000000001,
+   "high": 0.35570187500000006,
+   "agree": 0,
+   "seeds": 4,
+   "claim": false
+  },
+  "g3_vs_parent_bytes": {
+   "mean": -439.4627999999997,
+   "low": -523.10655,
+   "high": -360.49464,
+   "agree": 4,
+   "seeds": 4,
+   "claim": true
+  },
+  "g3a_vs_parent_time": {
+   "mean": 0.04067499999999846,
+   "low": -0.11882999999999999,
+   "high": 0.19705062499999992,
+   "agree": 1,
+   "seeds": 4,
+   "claim": false
+  },
+  "g3a_vs_parent_bytes": {
+   "mean": -162.66039999999953,
+   "low": -215.35106999999996,
+   "high": -111.23187000000003,
+   "agree": 4,
+   "seeds": 4,
+   "claim": true
+  },
+  "g3_vs_g3a_time": {
+   "mean": 0.156150000000002,
+   "low": -0.011125625000000017,
+   "high": 0.32360249999999996,
+   "agree": 0,
+   "seeds": 4,
+   "claim": false
+  },
+  "g3_vs_g3a_bytes": {
+   "mean": -276.80240000000015,
+   "low": -350.2574699999999,
+   "high": -206.05145000000005,
+   "agree": 4,
+   "seeds": 4,
+   "claim": true
+  },
+  "g3_vs_parent_time_mode": {
+   "mean": 0.22885000000000133,
+   "low": 0.07353875000000018,
+   "high": 0.3873262499999999,
+   "agree": 0,
+   "seeds": 4,
+   "claim": false
+  },
+  "g3a_priv_learned_vs_always_time": {
+   "mean": 0.021124999999999616,
+   "low": -0.1661012499999999,
+   "high": 0.20273062500000005,
+   "agree": 2,
+   "seeds": 4,
+   "claim": false
+  },
+  "g3a_priv_learned_vs_always_bytes": {
+   "mean": -151.45799999999963,
+   "low": -207.57661000000004,
+   "high": -95.81356000000007,
+   "agree": 4,
+   "seeds": 4,
+   "claim": true
+  },
+  "g3a_priv_never_vs_always_time": {
+   "mean": 2.213750000000001,
+   "low": 1.8396643750000004,
+   "high": 2.5993793750000003,
+   "agree": 0,
+   "seeds": 4,
+   "claim": false
+  },
+  "g3_priv_learned_vs_always_time": {
+   "mean": 0.020100000000001117,
+   "low": -0.15395062499999998,
+   "high": 0.18808624999999987,
+   "agree": 1,
+   "seeds": 4,
+   "claim": false
+  },
+  "g3_priv_learned_vs_always_bytes": {
+   "mean": -497.59519999999986,
+   "low": -591.0883399999999,
+   "high": -412.98316000000005,
+   "agree": 4,
+   "seeds": 4,
+   "claim": true
+  },
+  "g3_priv_never_vs_always_time": {
+   "mean": 1.8213249999999999,
+   "low": 1.42002,
+   "high": 2.225575625,
+   "agree": 0,
+   "seeds": 4,
+   "claim": false
+  }
+ },
+ "summary": {
+  "g1t_priv/sampled": {
+   "time_per_seed": [
+    8.329,
+    8.429,
+    8.342,
+    8.402
+   ],
+   "time": 8.37545,
+   "bytes": 1246.0428,
+   "detection": 0.99515
+  },
+  "g1t_priv/mode": {
+   "time_per_seed": [
+    8.433,
+    8.342,
+    8.315,
+    8.401
+   ],
+   "time": 8.3726,
+   "bytes": 1234.954,
+   "detection": 0.99385
+  },
+  "g3a_priv/sampled": {
+   "time_per_seed": [
+    8.456,
+    8.497,
+    8.327,
+    8.385
+   ],
+   "time": 8.416125000000001,
+   "bytes": 1083.3824,
+   "detection": 0.9944
+  },
+  "g3a_priv/mode": {
+   "time_per_seed": [
+    8.397,
+    8.437,
+    8.347,
+    8.496
+   ],
+   "time": 8.419274999999999,
+   "bytes": 1129.4484,
+   "detection": 0.9942
+  },
+  "g3a_priv/sampled_always": {
+   "time_per_seed": [
+    8.334,
+    8.548,
+    8.258,
+    8.439
+   ],
+   "time": 8.395,
+   "bytes": 1234.8404,
+   "detection": 0.99405
+  },
+  "g3a_priv/sampled_never": {
+   "time_per_seed": [
+    10.597,
+    10.852,
+    10.402,
+    10.584
+   ],
+   "time": 10.608749999999999,
+   "bytes": 0.0,
+   "detection": 0.9865
+  },
+  "g3_priv/sampled": {
+   "time_per_seed": [
+    8.601,
+    8.506,
+    8.561,
+    8.621
+   ],
+   "time": 8.572275,
+   "bytes": 806.58,
+   "detection": 0.9933
+  },
+  "g3_priv/mode": {
+   "time_per_seed": [
+    8.615,
+    8.536,
+    8.637,
+    8.618
+   ],
+   "time": 8.60145,
+   "bytes": 827.4896,
+   "detection": 0.9926
+  },
+  "g3_priv/sampled_always": {
+   "time_per_seed": [
+    8.579,
+    8.477,
+    8.435,
+    8.717
+   ],
+   "time": 8.552175,
+   "bytes": 1304.1752,
+   "detection": 0.99375
+  },
+  "g3_priv/sampled_never": {
+   "time_per_seed": [
+    10.6,
+    10.324,
+    10.009,
+    10.561
+   ],
+   "time": 10.3735,
+   "bytes": 0.0,
+   "detection": 0.9905
+  }
+ }
+}

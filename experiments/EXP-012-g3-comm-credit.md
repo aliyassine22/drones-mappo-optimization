@@ -1,5 +1,6 @@
 # EXP-012 G3 Communication Credit (send/silent action + counterfactual message credit)
 
+- **Status:** results recorded; **decision by the pre-registered rule: DROP**; awaiting QA.
 - **Date / author:** 2026-12-06, implementation agent. This plan was written **before** any G3 code or run.
 - **User approval:** "proceed with g3 in modal please" (2026-12-06). This answered the request to raise the Modal budget by about $10 for G3 (D-021).
 - **Increment:** G3 (guide section 8). **Parent:** G1-T Time-Aligned Objective (D-018).
@@ -77,7 +78,9 @@ Statistics: two-level bootstrap over seeds and missions (`eval.compare`), 10,000
 - Actors never receive the global belief, link states or the true target. The comm head reads the same local observation.
 
 ## Pilot
-1 seed (seed 900), 10 updates on Modal, no evaluation. The pilot checks:
+**Not run:** at the user's request ("just start running on Modal"), the full batch was launched directly after the local tests. The pre-run measurement below and the local short-training tests replaced it. The diagnostics it was meant to check are reported with the results.
+
+The plan was: 1 seed (seed 900), 10 updates on Modal, no evaluation. The pilot checks:
 - PPO diagnostics (approx-KL, clip fraction, entropy, explained variance);
 - the scale of C_i against r̃;
 - the send rate;
@@ -94,5 +97,51 @@ Statistics: two-level bootstrap over seeds and missions (`eval.compare`), 10,000
 - Spend before this batch: about $23.85 of the $30 credit (docs/COMPUTE.md).
 - One Modal app per batch, at most 4 GPUs.
 
-## Results
-(not run yet)
+## Results (awaiting QA)
+**Runs:**
+- Modal T4, commit `ece7252` for training and evaluation (all 12 runs); seeds 0–3; 370–394 updates.
+- Wall time 270 min. Runner estimate about $13.88: over the $8–10 projection because the private task needs about 380 updates rather than about 250.
+- One container was pre-empted and resumed from its checkpoint (Modal restart, same inputs).
+- All return codes were 0, and the PPO diagnostics pass Gate 4 for every run (KL 0.0046–0.0058, explained variance about 0.89 at the end, no entropy collapse).
+
+**Outputs:**
+- `results/exp012/analysis.md` and `.json`, from `experiments/exp012_analysis.py`, which applies the pre-registered rule to time and bytes.
+- `results/exp012/compare_sampled/`, from `eval.compare` with baseline `g1t_priv`. It gives the same capped-time intervals.
+
+Validation, 1000 missions × 5 radios, sampled actions; per-seed capped time:
+
+| Arm / send rule | Capped time (s), seeds 0–3 | Mean | Bytes per mission | Detection |
+|---|---|---|---|---|
+| G1-T parent | 8.33, 8.43, 8.34, 8.40 | 8.38 | 1246 | 0.995 |
+| G3a (action only) | 8.46, 8.50, 8.33, 8.38 | 8.42 | 1083 | 0.994 |
+| G3a forced always-send | 8.33, 8.55, 8.26, 8.44 | 8.39 | 1235 | 0.994 |
+| G3a forced never-send | 10.60, 10.85, 10.40, 10.58 | 10.61 | 0 | 0.987 |
+| **G3 (action + credit)** | 8.60, 8.51, 8.56, 8.62 | **8.57** | **807** | 0.993 |
+| G3 forced always-send | 8.58, 8.48, 8.43, 8.72 | 8.55 | 1304 | 0.994 |
+| G3 forced never-send | 10.60, 10.32, 10.01, 10.56 | 10.37 | 0 | 0.991 |
+
+Scripted references on the same variant and missions: B3 Transit 11.74 s, B3 Lookahead 11.97 s. The parent is 3.37 s faster than B3 Transit, interval [2.88, 3.87].
+
+### Pre-registered decision
+- (a) Non-inferiority, G3 − parent capped time: **+0.20 s [+0.04, +0.36]**, all 4 seeds slower. The upper end, +0.36 s, exceeds the +0.30 s margin, so (a) **fails**.
+- (b) Bytes, G3 − parent: **−439 bytes [−523, −360], 4/4 seeds: claim** (−35%).
+- **Decision by the rule: DROP.** G3 is not stacked. Mode actions agree: +0.23 s [+0.07, +0.39].
+
+### Credit attribution and controls (not part of the rule)
+- **G3a − parent:** time +0.04 s [−0.12, +0.20], no difference; bytes −163 [−215, −111], claim. The send action alone already saves 13% of the bytes at no measurable time cost.
+- **G3 − G3a:**
+  - bytes −277 [−350, −206], claim: the credit saves another 26%;
+  - time +0.16 s [−0.01, +0.32], 0/4 seeds faster: no claim, but the point estimate is slower.
+- **G3's learned send rule versus always-send, same actor:** time +0.02 s [−0.15, +0.19], bytes −498 [−591, −413], claim (−38%).
+  - The learned decision of *when* to stay silent costs no measurable time.
+  - G3's slowdown against the parent is therefore in its movement policy: forced to always send, G3 takes 8.55 s against the parent's 8.38 s.
+- **Value of communication (never-send − always-send):** G3a +2.21 s [+1.84, +2.60]; G3 +1.82 s [+1.42, +2.23]. Communication matters on this variant, as EXP-007 predicted.
+
+### Interpretation
+- The hypothesis was "as fast as or faster than the parent, with fewer bytes". Only the bytes part holds.
+- The credit does teach selective sending: G3's learned send rule matches always-send speed with 38% fewer bytes. But G3's search policy is about 0.2 s slower than the parent's.
+- Plausible causes, **not tested**:
+  - the noisier per-drone mixed reward and the V(s, i) critic (G2 showed no benefit from the same pattern);
+  - training with fewer delivered messages.
+- **λ and w_C were the guide defaults and were not tuned.** The guide allows tuning λ on validation; that would be a new, separately pre-registered experiment.
+- **Decision: drop** (QA pending). By D-017, G4, G5b and G6 are planned only if G3 is kept. The next candidate in D-017 is G5a, which needs a user decision and budget.

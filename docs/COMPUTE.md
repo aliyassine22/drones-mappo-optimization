@@ -52,3 +52,4 @@ The simulator is CPU-bound and the network is small, so a large GPU would sit mo
 | 2026-12-04 | EXP-009 G1-T hard, seeds 0-3 (Modal T4, 24 min wall) | 2.5 | about 1.30 (runner estimate) | user reported $30 of credit before these runs |
 | 2026-12-04 | EXP-010 ablation, 8 runs (Modal T4, 45 min wall) | 5.0 | about 4.85 (runner estimate) | about 23.85 of the reported 30 |
 - Batches between 2026-11-29 and 2026-12-01 (EXP-003 to EXP-008) are costed in their EXP records.
+| 2026-12-06 | EXP-012 G3 on the private variant: 12 runs + scripted (Modal T4, 270 min wall) | 8-10 (revised to 14-17 during the run) | about 13.88 (runner estimate) | about 37.7 of the reported 30 + the 10 approved for G3 |
