@@ -1,0 +1,8 @@
+# EXP-014 (rung baselines, D-030): vanilla MAPPO (B4: sparse detection reward, B4 PPO settings)
+# on the size-free networks (actor.no_drone_id, critic.pooled, net.size_free) so it can run on
+# larger maps. Trained from scratch at a rung: run with --drones N --size L. 2e6 joint steps.
+method: mappo
+flags:
+  actor.no_drone_id: true
+  critic.pooled: true
+  net.size_free: true

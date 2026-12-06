@@ -51,13 +51,14 @@ ALLOWED_CONFIG_DIFFERENCES = ("method", "seed", "device", "flags")
 # EXP-012: per-run provenance and the training map; the evaluated map is checked in the headers
 # (MATCH "size"), the fine-tune source by its sha256 (init_sha256).
 RUN_FIELDS = ("init_from", "init_sha256", "size", "drones")
-EXP012_LABELS = ("g1t_sf", "g1t_sf_ft", "g1t_sf_scratch", "g1t_sf_x")
+EXP012_LABELS = ("g1t_sf", "g1t_sf_ft", "g1t_sf_scratch", "g1t_sf_x", "b4_sf")
 CONFIG_METHOD = {"b4": "mappo", "b5": "ippo", "b6": "shaping", "b7": "coma", "g1": "mappo",
                  "g2_wi05": "mappo", "g2_wi10": "mappo",
                  "b4_hard": "mappo", "b5_hard": "ippo", "b6_hard": "shaping", "b7_hard": "coma",
                  "g1_hard": "mappo", "g1t": "mappo", "g1t_hard": "mappo", "g1_gamma1": "mappo",
                  "g1t_gamma0995": "mappo", "g1t_noid": "mappo",
-                 **{k: "mappo" for k in ("g1t_sf", "g1t_sf_ft", "g1t_sf_scratch", "g1t_sf_x")}}
+                 **{k: "mappo" for k in ("g1t_sf", "g1t_sf_ft", "g1t_sf_scratch", "g1t_sf_x",
+                                         "b4_sf")}}
 # Research flags that must be on for each label (all other flags off). QA G1 r2: a label cannot
 # silently hold a run with other flags.
 SIZE_FREE_FLAGS = ("reward.expected_detection", "reward.time_aligned", "actor.no_drone_id", "critic.pooled", "net.size_free")
@@ -74,7 +75,9 @@ LABEL_FLAGS = {"b4": (), "b5": (), "b6": (), "b7": (), "g1": ("reward.expected_d
                "g1t_noid": ("reward.expected_detection", "reward.time_aligned", "actor.no_drone_id"),
                # EXP-012 (D-027): size-free source, fine-tune, short scratch, full scratch
                **{k: SIZE_FREE_FLAGS for k in ("g1t_sf", "g1t_sf_ft", "g1t_sf_scratch",
-                                               "g1t_sf_x")}}
+                                               "g1t_sf_x")},
+               # EXP-014: vanilla MAPPO (B4 reward) on the size-free networks, trained at a rung
+               "b4_sf": ("actor.no_drone_id", "critic.pooled", "net.size_free")}
 LABEL_SETTINGS = {"g2_wi05": {"credit_w_individual": 0.5}, "g2_wi10": {"credit_w_individual": 1.0},
                   "g1t": {"gamma": 1.0, "time_cost": 0.01},
                   "g1t_hard": {"gamma": 1.0, "time_cost": 0.01},
@@ -86,7 +89,8 @@ LABEL_SETTINGS = {"g2_wi05": {"credit_w_individual": 0.5}, "g2_wi10": {"credit_w
                   "g1t_sf_ft": {"gamma": 1.0, "time_cost": 0.01, "budget": 300_000,
                                 "actor_freeze_updates": 5},
                   "g1t_sf_scratch": {"gamma": 1.0, "time_cost": 0.01, "budget": 300_000,
-                                     "actor_freeze_updates": 0}}
+                                     "actor_freeze_updates": 0},
+                  "b4_sf": {"gamma": 0.995, "budget": 2_000_000, "actor_freeze_updates": 0}}
 # Config fields added after EXP-001; a config.json without one predates it and used this default.
 LATER_FIELDS = {"credit_w_team": 1.0, "credit_w_individual": 1.0, "time_cost": 0.01, "drones": 3,
                 "size": 42, "init_from": "", "init_sha256": "", "actor_freeze_updates": 0}

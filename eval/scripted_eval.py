@@ -59,16 +59,28 @@ POLICIES = {
     "b3_miss_likelihood": (cem.miss_likelihood, ["cem_policies.py", "weights/belief-update.npy",
                                                  "weights/transit-weights.npy"]),
     "random": (Random, []),
+    # EXP-014: Lookahead extended to n drones and larger maps, weights re-tuned by CEM per rung
+    # (experiments/cem_tune.py); files depend on the rung (policy_key). Not in any default list.
+    "b3_lookahead_rt": (cem.RetunedLookahead, ["cem_policies.py"]),
 }
-DEFAULT = [p for p in POLICIES if p != "random"]
+RETUNED = ("b3_lookahead_rt",)
+DEFAULT = [p for p in POLICIES if p not in ("random",) + RETUNED]
 CEM_POLICIES = ("b3_transit", "b3_lookahead", "b3_miss_likelihood")   # 3 drones only
 TEAM_DEFAULT = [p for p in DEFAULT if p not in CEM_POLICIES]          # any team size
 
 
-def policy_key(name: str) -> tuple:
-    """(ledger key, {file: sha256}) of a policy: its name plus the code and weights it uses."""
+def policy_key(name: str, drones: int = DRONES, size: int = 42) -> tuple:
+    """(ledger key, {file: sha256}) of a policy: its name plus the code and weights it uses (for
+    the re-tuned Lookahead: the weights of this team size and map)."""
     from eval.provenance import file_sha256
-    files = {f: file_sha256(BASELINES / f) for f in POLICIES[name][1]}
+    names = list(POLICIES[name][1])
+    if name in RETUNED:
+        path = cem.retuned_weights_path(drones, size)
+        if not path.exists():
+            raise SystemExit(f"{name}: no re-tuned weights for {drones} drones / {size} m "
+                             f"({path.name}); run experiments/cem_tune.py first")
+        names.append(f"weights/{path.name}")
+    files = {f: file_sha256(BASELINES / f) for f in names}
     text = name + "".join(f"|{f}:{h}" for f, h in sorted(files.items()))
     return hashlib.sha256(text.encode()).hexdigest(), files
 
@@ -91,7 +103,7 @@ def evaluate_policy(name: str, split: str, out, limit=None, batch: int = 100,
         raise SystemExit(f"--limit is not allowed on {split}: test splits are evaluated whole")
     out = Path(out)
     ids = np.array(split_ids(split))[:limit]
-    key, files = policy_key(name)
+    key, files = policy_key(name, drones, size)
     header = {"kind": "scripted", "policy": name, "method": name, "policy_sha256": key,
               "policy_files": files, **id_header(split, ids, limit),
               "actions": "seeded random" if name == "random" else "deterministic",

@@ -32,7 +32,8 @@ CONFIGS = {"b4": "configs/b4_mappo.yaml", "b5": "configs/b5_ippo.yaml",
            "g1t_gamma0995": "configs/g1t_gamma0995.yaml",              # EXP-010 arm B
            "g1t_noid": "configs/g1t_noid.yaml",                         # EXP-011 (scalable teams)
            "g1t_sf": "configs/g1t_sf.yaml", "g1t_sf_x": "configs/g1t_sf_x.yaml",   # EXP-012
-           "g1t_sf_ft": "configs/g1t_sf_ft.yaml", "g1t_sf_scratch": "configs/g1t_sf_scratch.yaml"}
+           "g1t_sf_ft": "configs/g1t_sf_ft.yaml", "g1t_sf_scratch": "configs/g1t_sf_scratch.yaml",
+           "b4_sf": "configs/b4_sf.yaml"}                               # EXP-014
 ACTIONS = ("sampled", "mode")
 REPO = Path(__file__).resolve().parents[1]
 

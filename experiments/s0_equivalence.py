@@ -101,6 +101,8 @@ def main(argv=None) -> None:
     ids = split_ids("validation")[:20]
     for variant in SCRIPTED_VARIANTS:
         for policy, (factory, _) in POLICIES.items():
+            if policy == "b3_lookahead_rt":    # EXP-014 policy, not an earlier code path (no 3/42 weights)
+                continue
             out[f"scripted/{variant}/{policy}"] = outcome_hash(
                 run_crossed(ids, factory, batch=10, difficulty=variant))
         print("scripted", variant, flush=True)

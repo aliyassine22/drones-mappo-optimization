@@ -1,0 +1,161 @@
+"""EXP-014: the fine-tuned policy (EXP-012 arm F, label g1t_sf_ft) against two baselines trained or
+tuned at each rung: vanilla MAPPO (label b4_sf, B4 reward on the size-free networks, trained from
+scratch at the rung) and B3 Lookahead re-tuned by CEM at the rung (scripted b3_lookahead_rt).
+
+Usage: python -m experiments.exp014_baselines --root runs/exp012 --rungs 4@48 5@54 6@60
+       [--actions sampled] [--b4-seeds 0 1 2 3] [--out results/exp014/baselines_sampled.md]
+
+Rules (experiments/EXP-014-rung-baselines.md, pre-registered), metric capped time (s):
+- F vs B4: Delta = F - B4, two-level bootstrap (seeds of each arm drawn independently, missions
+  shared; 10,000 resamples, seed 0); **F better** iff the 95% interval lies below 0 and at least
+  80% of F's seeds (4 of 4) have a mean below B4's mean over seeds (eval.compare's claim rule).
+  B4 better: the same in the other direction.
+- F vs CEM: Delta = seed-mean F - CEM, mission-level paired bootstrap (10,000 resamples, seed 0);
+  **F better** iff the interval lies below 0 and every F seed's mean is below CEM's mean (the
+  EXP-012 H3 rule); CEM better iff the interval lies above 0 and every F seed is above.
+Inputs are checked: F runs as in experiments/exp012_transfer.py (done.json, source seed,
+pre-registered fine-tune config); B4 runs' done.json, config (B4 reward, size-free flags, 2e6
+steps, trained at the rung, no fine-tune source); CEM evaluated at the rung with that rung's
+weights; same missions and radios everywhere, full validation split.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+
+import numpy as np
+
+from eval.bootstrap import claim_supported, paired_difference, seeds_agreeing, two_level_difference
+from eval.rl_eval import read_results
+from experiments.exp012_transfer import PREREGISTERED_SEEDS, load_rung, parse_rung, rung_dir
+
+B4_FLAGS = ["actor.no_drone_id", "critic.pooled", "net.size_free"]
+B4_BUDGET = 2_000_000
+CEM = "b3_lookahead_rt"
+
+
+def _key(arrays):
+    return tuple(arrays["ids"]), tuple(arrays["radios"])
+
+
+def load_b4(base: Path, n: int, size: int, seeds, actions: str) -> dict:
+    out = {}
+    for s in seeds:
+        d = base / "b4_sf" / f"seed{s}"
+        header, arrays = read_results(d / f"eval_validation_{actions}.npz")
+        if not (d / "done.json").exists():
+            raise SystemExit(f"{d}: done.json missing; cannot check the evaluated checkpoint")
+        done = json.loads((d / "done.json").read_text(encoding="utf-8"))
+        if done["final_sha256"] != header["checkpoint_sha256"]:
+            raise SystemExit(f"{d}: evaluated checkpoint does not match done.json")
+        cfg = json.loads((d / "config.json").read_text(encoding="utf-8"))
+        on = sorted(k for k, v in (cfg.get("flags") or {}).items() if v)
+        bad = {k: cfg.get(k) for k, v in {"budget": B4_BUDGET, "drones": n, "size": size,
+                                         "method": "mappo"}.items() if cfg.get(k) != v}
+        if bad or on != sorted(B4_FLAGS) or cfg.get("init_sha256"):
+            raise SystemExit(f"{d}: not the pre-registered B4 run: {bad} flags {on}")
+        if (header.get("drones"), header.get("size")) != (n, size) or not header["full_split"]:
+            raise SystemExit(f"{d}: evaluation is not the full split at {n} drones / {size} m")
+        if header["actions"] != actions or header.get("seed") != s:
+            raise SystemExit(f"{d}: actions {header['actions']} / seed {header.get('seed')}")
+        out[s] = arrays
+    return out
+
+
+def load_cem(base: Path, n: int, size: int) -> dict:
+    header, arrays = read_results(base / "scripted" / f"eval_validation_{CEM}.npz")
+    if (header.get("drones"), header.get("size")) != (n, size) or not header["full_split"]:
+        raise SystemExit(f"{base}: {CEM} not evaluated on the full split at {n} drones / {size} m")
+    if f"weights/lookahead-n{n}-s{size}.npy" not in (header.get("policy_files") or {}):
+        raise SystemExit(f"{base}: {CEM} was not evaluated with the weights tuned at this rung")
+    return arrays
+
+
+def summarise(root: Path, rungs, seeds, b4_seeds, actions: str, resamples: int = 10_000) -> dict:
+    out = {}
+    for n, size in rungs:
+        base = root / rung_dir(n, size)
+        learned, _ = load_rung(root, n, size, seeds, actions)
+        f = learned["F"]
+        b4 = load_b4(base, n, size, b4_seeds, actions)
+        cem = load_cem(base, n, size)
+        ref = _key(f[seeds[0]])
+        if any(_key(a) != ref for a in [*b4.values(), cem]):
+            raise SystemExit(f"{base}: other missions or radios")
+        F = np.stack([np.asarray(f[s]["capped_s"], float) for s in seeds])
+        B = np.stack([np.asarray(b4[s]["capped_s"], float) for s in b4_seeds])
+        Cm = np.asarray(cem["capped_s"], float)
+        i_b = two_level_difference(F, B, resamples, 0)
+        agree_f, k = seeds_agreeing(F, B, "lower")
+        agree_b, kb = seeds_agreeing(B, F, "lower")
+        i_c = paired_difference(F.mean(0), Cm, resamples, 0)
+        seed_means = F.mean(axis=(1, 2))
+        row = {"F": {"capped_s": float(F.mean()), "seed_sd": float(seed_means.std(ddof=1)),
+                     "detection": float(np.mean([np.asarray(f[s]["found"], float).mean()
+                                                 for s in seeds]))},
+               "B4": {"capped_s": float(B.mean()),
+                      "seed_sd": float(B.mean(axis=(1, 2)).std(ddof=1)) if len(b4_seeds) > 1 else 0.0,
+                      "detection": float(np.mean([np.asarray(b4[s]["found"], float).mean()
+                                                  for s in b4_seeds]))},
+               "CEM": {"capped_s": float(Cm.mean()),
+                       "detection": float(np.asarray(cem["found"], float).mean())},
+               "F_vs_B4": {"diff": i_b.mean, "low": i_b.low, "high": i_b.high,
+                           "F_seeds_better": agree_f, "B4_seeds_better": agree_b,
+                           "F_better": bool(claim_supported(i_b, agree_f, k, "lower")),
+                           "B4_better": bool(i_b.low > 0 and claim_supported(
+                               two_level_difference(B, F, resamples, 0), agree_b, kb, "lower"))},
+               "F_vs_CEM": {"diff": i_c.mean, "low": i_c.low, "high": i_c.high,
+                            "F_seeds_better": int((seed_means < Cm.mean()).sum()),
+                            "F_better": bool(i_c.high < 0 and (seed_means < Cm.mean()).all()),
+                            "CEM_better": bool(i_c.low > 0 and (seed_means > Cm.mean()).all())}}
+        out[f"{n}@{size}"] = row
+    return out
+
+
+def table(s: dict, actions: str, seeds, b4_seeds) -> str:
+    lines = [f"# EXP-014: fine-tuned (F) vs rung-trained baselines ({actions} actions; F seeds "
+             f"{', '.join(map(str, seeds))}, B4 seeds {', '.join(map(str, b4_seeds))}; validation "
+             "1000 missions x 5 radios)", "",
+             "| rung | F capped s (SD) | F det. | B4 capped s (SD) | B4 det. | CEM capped s | CEM det. | "
+             "F - B4 [95%, two-level] | F better / B4 better | F - CEM [95%, missions] | "
+             "F better / CEM better |", "|---|---|---|---|---|---|---|---|---|---|---|"]
+    for rung, r in s.items():
+        a, c = r["F_vs_B4"], r["F_vs_CEM"]
+        yn = lambda x: "yes" if x else "no"  # noqa: E731
+        lines.append(
+            f"| {rung} m | {r['F']['capped_s']:.2f} ({r['F']['seed_sd']:.2f}) | {r['F']['detection']:.3f} | "
+            f"{r['B4']['capped_s']:.2f} ({r['B4']['seed_sd']:.2f}) | {r['B4']['detection']:.3f} | "
+            f"{r['CEM']['capped_s']:.2f} | {r['CEM']['detection']:.3f} | "
+            f"{a['diff']:+.2f} [{a['low']:+.2f}, {a['high']:+.2f}] ({a['F_seeds_better']} seeds) | "
+            f"{yn(a['F_better'])} / {yn(a['B4_better'])} | "
+            f"{c['diff']:+.2f} [{c['low']:+.2f}, {c['high']:+.2f}] ({c['F_seeds_better']} seeds) | "
+            f"{yn(c['F_better'])} / {yn(c['CEM_better'])} |")
+    return "\n".join(lines) + "\n"
+
+
+def main(argv=None) -> None:
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--root", required=True)
+    ap.add_argument("--rungs", nargs="+", required=True)
+    ap.add_argument("--seeds", nargs="+", type=int, default=PREREGISTERED_SEEDS)
+    ap.add_argument("--b4-seeds", nargs="+", type=int, default=PREREGISTERED_SEEDS)
+    ap.add_argument("--actions", default="sampled", choices=["sampled", "mode"])
+    ap.add_argument("--out")
+    args = ap.parse_args(argv)
+    if sorted(args.seeds) != PREREGISTERED_SEEDS:
+        raise SystemExit(f"F uses the pre-registered seeds {PREREGISTERED_SEEDS}; got {args.seeds}")
+    s = summarise(Path(args.root), [parse_rung(r) for r in args.rungs], args.seeds,
+                  args.b4_seeds, args.actions)
+    text = table(s, args.actions, args.seeds, args.b4_seeds)
+    print(text)
+    if args.out:
+        out = Path(args.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(text, encoding="utf-8")
+        out.with_suffix(".json").write_text(json.dumps(s, indent=1), encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()
