@@ -141,9 +141,9 @@ def test_rl_eval_evaluates_the_requested_variant(tmp_path, monkeypatch):
     seen = {}
     real = rl_eval.run_crossed
 
-    def spy(ids, make_policy, physics="fast", batch=100, difficulty="standard"):
+    def spy(ids, make_policy, physics="fast", batch=100, difficulty="standard", **kw):
         seen["difficulty"] = difficulty
-        return real(ids, make_policy, physics=physics, batch=batch, difficulty=difficulty)
+        return real(ids, make_policy, physics=physics, batch=batch, difficulty=difficulty, **kw)
     monkeypatch.setattr(rl_eval, "run_crossed", spy)
     monkeypatch.setenv("DRONE_EVAL_LEDGER", str(tmp_path / "ledger.jsonl"))
     rl_eval.main([str(run), "--split", "validation", "--actions", "sampled", "--device", "cpu",
