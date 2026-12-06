@@ -229,3 +229,87 @@ def test_short_training_runs_and_logs(arm):
     if arm == "g3":
         assert "c_mean" in rows[0] and np.isfinite(rows[0]["c_mean"])
         assert t.critic.per_drone
+
+
+# ---- QA EXP-012 follow-ups (note 1) ------------------------------------------------------------
+from sim.constants import DETECTION_PROBABILITY, SIZE  # noqa: E402
+from belief.particles import GLOBAL  # noqa: E402
+
+
+def _cut(info, src, dst):
+    d, r = info["delivered"], info["delivered_reports"]
+    keep = ~((d.src == src) & (d.dst == dst))
+    keep_r = ~((r.src == src) & (r.dst == dst))
+    return dict(info, delivered=Delivered(*(getattr(d, k)[keep] for k in ("mission", "dst", "src", "cell", "stamp"))),
+                delivered_reports=DeliveredReports(*(getattr(r, k)[keep_r] for k in ("mission", "dst", "src"))))
+
+
+@pytest.mark.parametrize("radio,steps,rule", [("reliable", 1, "all"), ("reliable", 7, "late"),
+                                              ("burst25", 12, "random")])
+def test_credit_matches_brute_force_replay(radio, steps, rule):
+    """End-to-end: replay the mission without one packet and recompute the credit from scratch."""
+    torch.manual_seed(1)
+    actor = ActorComm()
+    for p in actor.head.parameters():
+        torch.nn.init.normal_(p, 0, 1.0)
+    actor.eval()
+    ids, n = list(range(20_000_100, 20_000_106)), 6
+    rng = np.random.default_rng(7)
+    moves = [rng.integers(0, 9, (n, DRONES)) for _ in range(steps)]
+    sends = [np.ones((n, DRONES), int) if rule == "all" else
+             np.full((n, DRONES), int(k == steps - 1)) if rule == "late" else rng.integers(0, 2, (n, DRONES))
+             for k in range(steps)]
+
+    def replay(cut=None):
+        env = VecSearch(ids, [radio] * n, difficulty="private", comm_action=True)
+        b = ParticleBelief.from_env(env, n=256)
+        for k in range(steps):
+            obs, _, _, info = env.step(np.stack([moves[k], sends[k]], -1))
+            last = k == steps - 1
+            b.update(_cut(info, *cut) if (cut and last) else info, env.t, resample=not last)
+        return env, b, obs, info
+
+    env, b, obs, info = replay()
+    c, gain = communication_credit(actor, b, info, obs, env.t, byte_cost=1e-5)
+    from belief.render import actor_obs
+    with torch.no_grad():
+        p_with = torch.softmax(actor(actor_obs(obs, b))[..., :9], -1)
+    w, xp = b.weights()[:, GLOBAL], b.positions(env.t + 1)[:, GLOBAL]
+    pos = torch.as_tensor(info["positions"][..., :2], dtype=w.dtype)
+    u = torch.zeros(n, DRONES, 9, dtype=w.dtype)
+    for a in range(9):
+        z = torch.clamp(pos + torch.as_tensor(DIRECTIONS[a] * 1.7, dtype=w.dtype), 0, SIZE)
+        d2 = ((xp[:, None] - z[:, :, None]) ** 2).sum(-1)
+        u[..., a] = DETECTION_PROBABILITY * (w[:, None] * (d2 <= b.radius ** 2)).sum(-1)
+    brute = torch.zeros(n, DRONES, dtype=w.dtype)
+    for i in range(DRONES):
+        for j in range(DRONES):
+            if i != j:
+                _, bc, _, _ = replay((i, j))
+                with torch.no_grad():
+                    p_wo = torch.softmax(actor(actor_obs(obs, bc))[..., :9], -1)
+                brute[:, i] += ((p_with[:, j] - p_wo[:, j]) * u[:, j]).sum(-1)
+    torch.testing.assert_close(gain, brute, atol=1e-7, rtol=1e-5)
+    torch.testing.assert_close(c - gain, -1e-5 * torch.as_tensor(info["bytes_attempted"], dtype=w.dtype))
+
+
+def test_silent_drone_adds_no_reported_bytes():
+    env = _env(comm=True)
+    move = np.full((len(IDS), DRONES), 8)
+    send = np.zeros_like(move)
+    send[:, 0] = 1
+    env.step(np.stack([move, send], -1))
+    sent_one = env.channel.sent.copy()
+    env2 = _env(comm=True)
+    send2 = np.zeros_like(move)
+    env2.step(np.stack([move, send2], -1))
+    assert (env2.channel.sent == 0).all() and (sent_one > 0).all()
+
+
+def test_g3_reward_is_team_plus_weighted_credit():
+    from algos.mappo import g2_rewards
+    team = torch.tensor([[0.5, -1.0]])
+    c = torch.tensor([[[0.2, -0.1, 0.0], [0.4, 0.0, -0.3]]])
+    mask = torch.ones(1, 2)
+    r = g2_rewards(team, c, mask, 1.0, 0.5)
+    torch.testing.assert_close(r, team[..., None] + 0.5 * c)
