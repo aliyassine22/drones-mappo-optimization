@@ -22,7 +22,7 @@ Make the trained search policy work with a different number of drones than it wa
 | Beliefs (`belief/particles.py`) | N + 1 viewers; per-viewer random streams already keyed by viewer | Unchanged for n = 3 |
 | Scripted references | Sweep: sectors of width 42/n (identical for n = 3); Greedy and Radio-aware Greedy: sector width 42/n (already); **CEM-tuned (B3) refuse n ≠ 3** (inference-only ports tuned for 3 drones) | No silent misuse of a 3-drone policy |
 
-Map size stays 42 m in S0/S1. It becomes a parameter in S2, with its own infrastructure gate.
+Map size stays 42 m in S0/S1 (EXP-011). It becomes a parameter in EXP-012 (D-027), with its own infrastructure gate.
 
 ### Networks: two flags, one change each
 | Flag | Change | Used first in |
@@ -42,9 +42,8 @@ Without `actor.no_drone_id` (and `critic.pooled` for the critic) a run with `dro
 |---|---|---|---|
 | **S0** | Infrastructure above + tests | Gate S0 (QA) | none (CPU) |
 | **S1a, EXP-011** | Train G1-T with `actor.no_drone_id` at 3 drones; Gate 1: non-inferior to G1-T; then zero-shot evaluation at 2, 4, 5, 6 drones against Sweep and the Greedy references at the same team size | EXP-011 QA | about $3–4 |
-| S1b, EXP-012 | Mixed team sizes in training (`critic.pooled`), vs EXP-011 | QA | about $4–6 |
-| S2 | Map size (fully convolutional or drone-centred inputs; horizon scaled), constant-density and fixed-team sweeps; G1 as a check arm | own gates | after EXP-012 |
-| EXP-013 (deprioritised, D-026) | G2 Per-Drone Credit at 6 drones (credit dilution) | QA | only if budget and time remain after S2 |
+| EXP-012 (D-027) | Size-free 3-drone G1-T source at 42 m; transfer to 4/48 m, 5/54 m, 6/60 m: zero-shot and short fine-tune vs scripted references; same-budget scratch control; full scratch at 6 drones only (experiments/EXP-012-scaled-transfer.md) | infrastructure gate + QA | about $13–16 |
+| EXP-013 (deprioritised, D-026) | G2 Per-Drone Credit at 6 drones (credit dilution) | QA | only if budget and time remain after EXP-012 |
 
 ## Log
 - 2026-12-05: plan agreed with the user (defaults: G1-T base, S0 + S1a now, team sizes {2, 3, 4, 5, 6}); branch created from `e89ba02`; nothing pushed from the test-split work yet.
@@ -54,3 +53,4 @@ Without `actor.no_drone_id` (and `critic.pooled` for the critic) a run with `dro
 - 2026-12-06: D-026: EXP-013 is not a priority (user). Order after EXP-011: owed S0 tests, EXP-012, then S2 (map size).
 - 2026-12-06: EXP-011 results recorded (awaiting QA): Gate 1 non-inferior; transfers at 2, 4, 5, 6 drones; duplicate rate rises away from the trained size (input for EXP-012). About $8.6 spent of $30.
 - 2026-12-06: EXP-011 QA PASS WITH NOTES (attempt 1). Owed tests added (Gate S0 notes 4–5, EXP-011 note 7); mutants M03–M05, M07 caught.
+- 2026-12-06: D-027: EXP-012 replaced by scaled transfer (team and map grow together); mixed-size draft and S2 absorbed.
