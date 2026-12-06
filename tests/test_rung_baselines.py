@@ -33,9 +33,8 @@ def test_general_sectors_reduce_to_left_middle_right_for_three_drones():
     width = p.weights[4]
     original = p.sectors(env, width)
     x = p.centers[:, 0]
-    k = np.arange(2)
-    bounds = env.report_view()[:, :, 0, None, None] + 2 * width[..., None] * (k - 0.5)
-    general = (x[None, None, :, None] > bounds).sum(-1) == np.arange(3)[None, :, None]
+    bounds = cem.band_bounds(env.report_view()[:, :, 0], width[:, :, 0], 3, 42)
+    general = (x[None, None, :, None] > bounds[:, :, None, :]).sum(-1) == np.arange(3)[None, :, None]
     assert np.array_equal(general, original)      # no cell centre lies exactly on a boundary
 
 
@@ -205,8 +204,8 @@ def _layout(root, n, size, f, b4, cemv, refs, b4_cfg=None, cem_files=None):
         d = base / "b4_sf" / f"seed{s}"
         _eval(d / "eval_validation_sampled.npz", n, size, v, seed=s, sha=f"b{s}")
         (d / "done.json").write_text(json.dumps({"final_sha256": f"b{s}"}))
-        cfg = {"method": "mappo", "budget": 2_000_000, "drones": n, "size": size,
-               "flags": {k: True for k in SF}, "init_sha256": ""}
+        from experiments.exp014_baselines import b4_expected_config
+        cfg = {**b4_expected_config(n, size), "seed": s, "device": "cuda"}
         (d / "config.json").write_text(json.dumps({**cfg, **(b4_cfg or {})}))
     for p, v in refs.items():
         _eval(base / "scripted" / f"eval_validation_{p}.npz", n, size, v)
@@ -251,3 +250,139 @@ def test_exp014_refuses_wrong_b4_runs_and_cem_weights(tmp_path):
     _layout(tmp_path, 4, 48, f, np.stack([base] * 4), base, refs, b4_cfg={"init_sha256": "z0"})
     with pytest.raises(SystemExit, match="B4"):
         eb.summarise(tmp_path, [(4, 48)], [0, 1, 2, 3], [0, 1, 2, 3], "sampled", resamples=50)
+
+
+
+# ---- Gate B QA attempt 1: empty sectors and the mechanisms the first tests missed ------------
+def test_band_bounds_hand_checked_cases():
+    """M01/M02: the boundary formula and the shift into the map."""
+    b = cem.band_bounds(np.array([[24.0]]), np.array([[4.0]]), 4, 48)
+    assert np.allclose(b, [[[16.0, 24.0, 32.0]]])                   # report_x + 8 (k - 1)
+    b = cem.band_bounds(np.array([[10.0]]), np.array([[4.0]]), 4, 48)
+    assert np.allclose(b, [[[3.0, 11.0, 19.0]]])                    # shifted right into [3, 45]
+    b = cem.band_bounds(np.array([[44.0]]), np.array([[4.0]]), 4, 48)
+    assert np.allclose(b, [[[29.0, 37.0, 45.0]]])                   # shifted left
+    b = cem.band_bounds(np.array([[30.0]]), np.array([[8.0]]), 6, 60)  # span 64 > 54: even
+    assert np.allclose(b, [[[10.0, 20.0, 30.0, 40.0, 50.0]]])
+    b3 = cem.band_bounds(np.array([[21.0]]), np.array([[4.0]]), 3, 42)
+    assert np.allclose(b3, [[[17.0, 25.0]]])                        # report_x -/+ w
+
+
+@pytest.mark.parametrize("n,size", [(4, 48), (5, 54), (6, 60)])
+@pytest.mark.parametrize("width", [2.5, 8.0])
+def test_no_sector_is_ever_empty(n, size, width):
+    """Blocker 1: widths at both CEM bounds, reports at the corners of the report box."""
+    ar = arena(size)
+    corners = np.array([ar.report_low[0], ar.report_high[0], size / 2])
+    x = ar.centers[:, 0]
+    b = cem.band_bounds(np.repeat(corners[:, None], n, 1), np.full((3, 1), width), n, size)
+    band = (x[None, None, :, None] > b[:, :, None, :]).sum(-1)
+    for i in range(n):
+        assert ((band == i).any(-1)).all()
+    env = VecSearch(split_ids("validation")[:20], ["reliable"] * 20, drones=n, size=size)
+    w = W42.copy()
+    w[4] = width
+    pol = cem.RetunedLookahead(20, w)
+    pol(env)
+    valid = pol.policy.sectors(env, pol.policy.weights[4])
+    assert valid.any(-1).all()
+
+
+def test_extended_lookahead_uses_the_map_cell_index_and_refuses_other_tasks():
+    """M26, M27."""
+    env = VecSearch(IDS, ["reliable"] * 4, drones=6, size=60)
+    pol = cem.RetunedLookahead(4, W42)
+    pol(env)
+    assert pol.policy.index(np.array([[59.0, 59.0]]))[0] == 399
+    with pytest.raises(ValueError, match="standard"):
+        cem.RetunedLookahead(1, W42)(VecSearch(IDS[:1], ["reliable"], drones=4,
+                                               difficulty="hard"))
+
+
+def test_cem_update_keeps_the_best_candidates_the_mean_and_the_spread_floor(monkeypatch):
+    """M06 (elite = lowest capped time), M08 (spread floor), M10 (candidate 0 = mean)."""
+    from experiments import cem_tune as ct
+    target = (ct.LOW + ct.HIGH) / 2
+
+    def fake(weights, ids, radios, drones, size):         # lower is better: distance to target
+        return np.abs((np.asarray(weights) - target) / (ct.HIGH - ct.LOW)).sum(-1)
+    monkeypatch.setattr(ct, "score", fake)
+    log = ct.tune(4, 48, generations=3, population=12, missions=4, elite=3, selection=4)
+    prev_mean, prev_spread = np.array(log["start"]), ct.SPREAD
+    for g in log["generations"]:
+        c, s = np.array(g["cohort"]), np.array(g["capped_s"])
+        assert np.allclose(c[0], prev_mean)                                      # M10
+        assert np.allclose(g["mean"], c[np.argsort(s)[:3]].mean(0))             # M06
+        assert np.all(np.array(g["spread"]) >= 0.55 * prev_spread - 1e-12)      # M08
+        prev_mean, prev_spread = np.array(g["mean"]), np.array(g["spread"])
+    start = fake(np.array([log["start"]]), 0, 0, 0, 0)[0]
+    assert fake(np.array([log["weights"]]), 0, 0, 0, 0)[0] < start
+
+
+def test_exp014_b4_better_cem_better_and_seed_mean(tmp_path):
+    """M15-M18 (both 'baseline better' rules), M23 (seed mean, not one seed)."""
+    from experiments import exp014_baselines as eb
+    rng = np.random.default_rng(1)
+    base = rng.uniform(15, 40, (5, 300))
+    refs = {p: base + 9 for p in ("b1_sweep", "b2_greedy", "b2_radio_greedy")}
+    f = np.stack([base + 2.2, base + 1.8, base + 2.0, base + 2.0])
+    _layout(tmp_path, 4, 48, f, np.stack([base] * 4), base - 1, refs)     # both baselines better
+    r = eb.summarise(tmp_path, [(4, 48)], [0, 1, 2, 3], [0, 1, 2, 3], "sampled",
+                     resamples=300)["4@48"]
+    assert r["F_vs_B4"]["B4_better"] and not r["F_vs_B4"]["F_better"]
+    assert r["F_vs_CEM"]["CEM_better"] and not r["F_vs_CEM"]["F_better"]
+    f2 = np.stack([base - 8, base + 1, base + 1, base + 1])               # mean -1.25, seed 0 -8
+    _layout(tmp_path, 5, 54, f2, np.stack([base] * 2), base, refs)
+    r = eb.summarise(tmp_path, [(5, 54)], [0, 1, 2, 3], [0, 1], "sampled", resamples=300)["5@54"]
+    assert abs(r["F_vs_CEM"]["diff"] - (-1.25)) < 1e-9 and abs(r["F_vs_B4"]["diff"] + 1.25) < 1e-9
+    assert not r["F_vs_CEM"]["F_better"] and not r["F_vs_CEM"]["CEM_better"]   # seeds disagree
+    assert not r["F_vs_B4"]["B4_better"]
+
+
+@pytest.mark.parametrize("breakage", ["no_done", "hash", "rung", "actions", "gamma", "freeze",
+                                      "init", "seed", "cem_rung", "cem_missions"])
+def test_exp014_input_checks(tmp_path, breakage):
+    """M11, M19-M22 and the full-config B4 check (gamma, init_from, actor_freeze_updates)."""
+    from experiments import exp014_baselines as eb
+    base = np.full((5, 20), 20.0)
+    refs = {p: base + 9 for p in ("b1_sweep", "b2_greedy", "b2_radio_greedy")}
+    f = np.stack([base] * 4)
+    b4_cfg = {"gamma": {"gamma": 1.0}, "freeze": {"actor_freeze_updates": 5},
+              "init": {"init_from": "x.pt"}, "seed": {"seed": 3}}.get(breakage)
+    _layout(tmp_path, 4, 48, f, np.stack([base] * 4), base, refs, b4_cfg=b4_cfg)
+    b4 = tmp_path / "n4_s48" / "b4_sf" / "seed1"
+    if breakage == "no_done":
+        (b4 / "done.json").unlink()
+    elif breakage == "hash":
+        (b4 / "done.json").write_text(json.dumps({"final_sha256": "other"}))
+    elif breakage == "rung":
+        _eval(b4 / "eval_validation_sampled.npz", 5, 54, base, seed=1, sha="b1")
+    elif breakage == "actions":
+        _eval(b4 / "eval_validation_sampled.npz", 4, 48, base, seed=1, sha="b1",
+              extra={"actions": "mode"})
+    elif breakage == "cem_rung":
+        _eval(tmp_path / "n4_s48" / "scripted" / "eval_validation_b3_lookahead_rt.npz", 4, 42,
+              base, extra={"policy_files": {"weights/lookahead-n4-s48.npy": "h"}})
+    elif breakage == "cem_missions":
+        _eval(tmp_path / "n4_s48" / "scripted" / "eval_validation_b3_lookahead_rt.npz", 4, 48,
+              np.full((5, 19), 20.0), extra={"policy_files": {"weights/lookahead-n4-s48.npy": "h"}})
+    with pytest.raises(SystemExit):
+        eb.summarise(tmp_path, [(4, 48)], [0, 1, 2, 3], [0, 1, 2, 3], "sampled", resamples=50)
+
+
+def test_compare_label_settings_refuse_a_b4_run_with_another_gamma():
+    """M30."""
+    cfg = {"gamma": 0.995, "budget": 2_000_000, "actor_freeze_updates": 0}
+    compare.check_label_settings("b4_sf", cfg, "ok")
+    with pytest.raises(compare.CompareError, match="gamma"):
+        compare.check_label_settings("b4_sf", {**cfg, "gamma": 1.0}, "x")
+
+
+def test_a_drone_with_an_empty_sector_may_choose_any_cell(monkeypatch):
+    """Defensive fallback (unreachable with band_bounds' shift): forced empty sectors."""
+    env = VecSearch(IDS, ["reliable"] * 4, drones=4, size=48)
+    pol = cem.RetunedLookahead(4, W42)
+    pol(env)
+    monkeypatch.setattr(cem, "band_bounds", lambda rx, w, d, size: np.full(rx.shape + (d - 1,), 1e3))
+    valid = pol.policy.sectors(env, pol.policy.weights[4])
+    assert valid[:, 0].all() and valid[:, 1:].all()      # drone 0 owns all; others fall back

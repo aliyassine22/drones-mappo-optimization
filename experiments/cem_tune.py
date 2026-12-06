@@ -50,7 +50,7 @@ def score(weights: np.ndarray, ids, radios, drones: int, size: int) -> np.ndarra
     tiled_radios = list(radios) * k
     per = np.repeat(weights, len(ids), axis=0)
     out = run(tiled_ids, tiled_radios, lambda n: _Fixed(n, per), drones=drones, size=size)
-    return (out.time * 0.5).reshape(k, len(ids)).mean(1)
+    return out.capped_seconds.reshape(k, len(ids)).mean(1)
 
 
 def tune(drones: int, size: int, generations=GENERATIONS, population=POPULATION,
@@ -79,7 +79,7 @@ def tune(drones: int, size: int, generations=GENERATIONS, population=POPULATION,
     ids = sample_train_ids(rng, selection)
     assert_train_ids(ids)
     radios = [RADIOS[i] for i in rng.integers(0, len(RADIOS), selection)]
-    final = score(np.stack(finalists), ids, radios, drones, size)
+    final = np.array([score(f[None], ids, radios, drones, size)[0] for f in finalists])
     chosen = int(np.argmin(final))
     log.update({"selection_ids": [int(i) for i in ids], "selection_radios": radios,
                 "finalists": [f.tolist() for f in finalists], "finalist_capped_s": final.tolist(),

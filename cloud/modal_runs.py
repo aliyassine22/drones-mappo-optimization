@@ -229,7 +229,7 @@ def rung_dir(drones: int, size: int) -> str:
 @app.function(gpu="T4", cpu=CORES, memory=GIB * 1024, max_containers=MAX_GPUS, timeout=6 * 3600,
               volumes={"/vol": volume}, retries=modal.Retries(max_retries=2, initial_delay=10.0))
 def run_rung(exp: str, method: str, seed: int, drones: int, size: int, stop_after: int = 0) -> dict:
-    """EXP-012: train <method> (g1t_sf_ft, g1t_sf_scratch or g1t_sf_x) at one rung into
+    """EXP-012/EXP-014: train <method> (g1t_sf_ft, g1t_sf_scratch, g1t_sf_x or b4_sf) at one rung into
     <exp>/n<k>_s<L>/<method>/seed<s>, then evaluate final.pt there (sampled and mode). The
     fine-tune starts from the source run <exp>/g1t_sf_seed<s>/g1t_sf/seed<s>/final.pt, whose
     sha256 is stored in the run's config.json. Resumes from checkpoint.pt after a preemption."""

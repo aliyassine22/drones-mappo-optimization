@@ -39,6 +39,14 @@ def _key(arrays):
     return tuple(arrays["ids"]), tuple(arrays["radios"])
 
 
+def b4_expected_config(n: int, size: int) -> dict:
+    """The pre-registered B4 run configuration (configs/b4_sf.yaml + base.yaml at the rung),
+    without the per-run keys seed and device."""
+    from algos.train import config_dict, load_config
+    cfg = config_dict(load_config("configs/b4_sf.yaml", drones=n, size=size))
+    return {k: v for k, v in cfg.items() if k not in ("seed", "device")}
+
+
 def load_b4(base: Path, n: int, size: int, seeds, actions: str) -> dict:
     out = {}
     for s in seeds:
@@ -50,11 +58,11 @@ def load_b4(base: Path, n: int, size: int, seeds, actions: str) -> dict:
         if done["final_sha256"] != header["checkpoint_sha256"]:
             raise SystemExit(f"{d}: evaluated checkpoint does not match done.json")
         cfg = json.loads((d / "config.json").read_text(encoding="utf-8"))
-        on = sorted(k for k, v in (cfg.get("flags") or {}).items() if v)
-        bad = {k: cfg.get(k) for k, v in {"budget": B4_BUDGET, "drones": n, "size": size,
-                                         "method": "mappo"}.items() if cfg.get(k) != v}
-        if bad or on != sorted(B4_FLAGS) or cfg.get("init_sha256"):
-            raise SystemExit(f"{d}: not the pre-registered B4 run: {bad} flags {on}")
+        expect = b4_expected_config(n, size)
+        bad = {k: (cfg.get(k, "<missing>"), v) for k, v in expect.items() if cfg.get(k, "<missing>") != v}
+        if bad or cfg.get("seed") != s:
+            raise SystemExit(f"{d}: not the pre-registered B4 run (configs/b4_sf.yaml at "
+                             f"{n} drones / {size} m): {bad or ''} seed {cfg.get('seed')}")
         if (header.get("drones"), header.get("size")) != (n, size) or not header["full_split"]:
             raise SystemExit(f"{d}: evaluation is not the full split at {n} drones / {size} m")
         if header["actions"] != actions or header.get("seed") != s:
@@ -103,8 +111,9 @@ def summarise(root: Path, rungs, seeds, b4_seeds, actions: str, resamples: int =
                "F_vs_B4": {"diff": i_b.mean, "low": i_b.low, "high": i_b.high,
                            "F_seeds_better": agree_f, "B4_seeds_better": agree_b,
                            "F_better": bool(claim_supported(i_b, agree_f, k, "lower")),
-                           "B4_better": bool(i_b.low > 0 and claim_supported(
-                               two_level_difference(B, F, resamples, 0), agree_b, kb, "lower"))},
+                           # mirror of the F rule: interval above 0 and >= 80% of B4's seeds
+                           # below F's mean over seeds
+                           "B4_better": bool(i_b.low > 0 and agree_b >= np.ceil(0.8 * kb))},
                "F_vs_CEM": {"diff": i_c.mean, "low": i_c.low, "high": i_c.high,
                             "F_seeds_better": int((seed_means < Cm.mean()).sum()),
                             "F_better": bool(i_c.high < 0 and (seed_means < Cm.mean()).all()),

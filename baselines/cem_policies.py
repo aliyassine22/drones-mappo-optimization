@@ -24,8 +24,8 @@ CELLS = GRID * GRID
 
 def require_supported_map(env) -> None:
     """EXP-014 re-tuned Lookahead: any team size and map of sim.arena, standard task only."""
-    if env.difficulty.name != "standard" and getattr(env, "size", 42) != 42:
-        raise ValueError("other map sizes are defined for the standard task only")
+    if env.difficulty.name != "standard":
+        raise ValueError("the re-tuned Lookahead is defined for the standard task only")
 
 
 def require_original_team(env) -> None:
@@ -94,10 +94,12 @@ class LocalSearch:
             sector = np.arange(DRONES)[None, :, None]
             return np.where(sector == 0, x < left,
                             np.where(sector == 1, (x >= left) & (x <= right), x > right))
-        k = np.arange(d - 1)
-        bounds = env.report_view()[:, :, 0, None, None] + 2 * width[..., None] * (k - (d - 2) / 2)
-        band = (x[None, None, :, None] > bounds).sum(-1)                      # 0..d-1 per cell
-        return band == np.arange(d)[None, :, None]
+        bounds = band_bounds(env.report_view()[:, :, 0], width[:, :, 0], d,
+                             getattr(env, "size", 42))                       # (N, d, d - 1)
+        band = (x[None, None, :, None] > bounds[:, :, None, :]).sum(-1)       # 0..d-1 per cell
+        valid = band == np.arange(d)[None, :, None]
+        # never an empty sector (Gate B QA attempt 1): a drone without cells may choose any cell
+        return valid | ~valid.any(-1, keepdims=True)
 
     def __call__(self, env) -> np.ndarray:
         if self.log_evidence is None:
@@ -196,6 +198,25 @@ class RetunedLookahead:
             self.policy = PathSearch(self.n, w)
             self.policy.any_size = True
         return self.policy(env)
+
+
+def band_bounds(report_x, width, drones: int, size: int) -> np.ndarray:
+    """(N, drones, drones - 1) sector boundaries of the extended Lookahead (EXP-014).
+
+    Rule (experiments/EXP-014-rung-baselines.md): boundaries report_x + 2 w (k - (n - 2) / 2),
+    k = 0..n-2 (report_x -/+ w for n = 3); the set is shifted, without changing its spacing, so
+    that it lies in [3, size - 3] m, which leaves every sector at least one 3 m column of cells
+    (spacing 2 w >= 5 m within the CEM bounds); if the set is wider than size - 6 m, the
+    boundaries are the equal-width sectors size * k / n, k = 1..n-1 (as Sweep and Greedy).
+    `report_x` is (N, drones), `width` is (N, 1) or broadcastable to it.
+    """
+    k = np.arange(drones - 1)
+    bounds = report_x[..., None] + 2 * np.asarray(width)[..., None] * (k - (drones - 2) / 2)
+    lo, hi = 3.0, size - 3.0
+    bounds = bounds + np.maximum(0.0, lo - bounds[..., :1]) - np.maximum(0.0, bounds[..., -1:] - hi)
+    too_wide = (bounds[..., -1] - bounds[..., 0]) > hi - lo
+    even = size * (k + 1) / drones
+    return np.where(too_wide[..., None], even, bounds)
 
 
 def retuned_weights_path(drones: int, size: int) -> Path:

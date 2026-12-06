@@ -275,6 +275,13 @@ def check_exp012_run(label: str, cfg: dict, header: dict, where) -> None:
         raise CompareError(f"{where}: {label} trained at {train} but evaluated at {evaluated}")
 
 
+def check_label_settings(label: str, cfg: dict, where) -> None:
+    """Refuse a run whose config differs from its label's fixed settings (LABEL_SETTINGS)."""
+    for k, v in LABEL_SETTINGS.get(label, {}).items():
+        if cfg.get(k, LATER_FIELDS.get(k)) != v:
+            raise CompareError(f"{where}: {k} = {cfg.get(k)!r}, label {label} requires {v!r}")
+
+
 def check_finetune_sources(files: dict, methods, seeds) -> None:
     """EXP-012 (Gate S2 QA attempt 2, blocker 1): when the source/zero-shot label g1t_sf and the
     fine-tune g1t_sf_ft are compared, fine-tune seed k must start from source seed k: its
@@ -331,9 +338,7 @@ def load(args) -> tuple:
             if on != sorted(LABEL_FLAGS[m]):
                 raise CompareError(f"{f['config']}: flags on {on}, but label {m} requires "
                                    f"{sorted(LABEL_FLAGS[m])}")
-            for k, v in LABEL_SETTINGS.get(m, {}).items():
-                if cfg.get(k, LATER_FIELDS.get(k)) != v:
-                    raise CompareError(f"{f['config']}: {k} = {cfg.get(k)!r}, label {m} requires {v!r}")
+            check_label_settings(m, cfg, f["config"])
             if m in EXP012_LABELS:
                 check_exp012_run(m, cfg, header, f["config"])
         if m in CONFIG_METHOD and header.get("method") != CONFIG_METHOD[m]:
