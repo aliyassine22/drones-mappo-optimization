@@ -340,7 +340,8 @@ def test_exp014_b4_better_cem_better_and_seed_mean(tmp_path):
 
 
 @pytest.mark.parametrize("breakage", ["no_done", "hash", "rung", "actions", "gamma", "freeze",
-                                      "init", "seed", "cem_rung", "cem_missions"])
+                                      "init", "seed", "cem_rung", "cem_missions", "flags",
+                                      "trained_rung", "method"])
 def test_exp014_input_checks(tmp_path, breakage):
     """M11, M19-M22 and the full-config B4 check (gamma, init_from, actor_freeze_updates)."""
     from experiments import exp014_baselines as eb
@@ -348,7 +349,10 @@ def test_exp014_input_checks(tmp_path, breakage):
     refs = {p: base + 9 for p in ("b1_sweep", "b2_greedy", "b2_radio_greedy")}
     f = np.stack([base] * 4)
     b4_cfg = {"gamma": {"gamma": 1.0}, "freeze": {"actor_freeze_updates": 5},
-              "init": {"init_from": "x.pt"}, "seed": {"seed": 3}}.get(breakage)
+              "init": {"init_from": "x.pt"}, "seed": {"seed": 3},
+              "flags": {"flags": {**{k: True for k in SF}, "reward.expected_detection": True}},
+              "trained_rung": {"drones": 5, "size": 54},
+              "method": {"method": "ippo"}}.get(breakage)
     _layout(tmp_path, 4, 48, f, np.stack([base] * 4), base, refs, b4_cfg=b4_cfg)
     b4 = tmp_path / "n4_s48" / "b4_sf" / "seed1"
     if breakage == "no_done":
@@ -386,3 +390,72 @@ def test_a_drone_with_an_empty_sector_may_choose_any_cell(monkeypatch):
     monkeypatch.setattr(cem, "band_bounds", lambda rx, w, d, size: np.full(rx.shape + (d - 1,), 1e3))
     valid = pol.policy.sectors(env, pol.policy.weights[4])
     assert valid[:, 0].all() and valid[:, 1:].all()      # drone 0 owns all; others fall back
+
+
+
+# ---- Gate B QA attempt 2, notes 1-2 ------------------------------------------------------------
+def test_exp014_baseline_better_rules_are_exact(tmp_path):
+    """M16b/c/d (B4 better needs the interval above 0 AND >= 80% of B4 seeds) and M18 (CEM
+    better needs every F seed above CEM's mean)."""
+    from experiments import exp014_baselines as eb
+    rng = np.random.default_rng(3)
+    base = rng.uniform(15, 40, (5, 300))
+    refs = {p: base + 9 for p in ("b1_sweep", "b2_greedy", "b2_radio_greedy")}
+    f = np.stack([base + 2.0] * 4)
+    # B4: interval above 0 (B4 faster on average), but only 3 of 4 B4 seeds below F's mean
+    b4 = np.stack([base, base, base, base + 2.05])
+    _layout(tmp_path, 4, 48, f, b4, base + 9, refs)
+    r = eb.summarise(tmp_path, [(4, 48)], [0, 1, 2, 3], [0, 1, 2, 3], "sampled",
+                     resamples=2000)["4@48"]
+    assert r["F_vs_B4"]["low"] > 0 and r["F_vs_B4"]["B4_seeds_better"] == 3
+    assert not r["F_vs_B4"]["B4_better"]                           # 3 of 4 < 80%
+    # CEM: faster than F's seed mean (interval above 0), but one F seed is below CEM's mean
+    f2 = np.stack([base + 2.5, base + 2.5, base + 2.5, base - 1.5])
+    _layout(tmp_path, 5, 54, f2, np.stack([base] * 4), base + 1.0, refs)
+    r = eb.summarise(tmp_path, [(5, 54)], [0, 1, 2, 3], [0, 1, 2, 3], "sampled",
+                     resamples=300)["5@54"]
+    assert r["F_vs_CEM"]["low"] > 0 and r["F_vs_CEM"]["F_seeds_better"] == 1
+    assert not r["F_vs_CEM"]["CEM_better"]                         # not every F seed above
+    # the same with all B4 seeds faster: B4 better; interval above 0 needed, not just high > 0
+    _layout(tmp_path, 4, 48, f, np.stack([base] * 4), base + 1.0, refs)
+    r = eb.summarise(tmp_path, [(4, 48)], [0, 1, 2, 3], [0, 1, 2, 3], "sampled",
+                     resamples=300)["4@48"]
+    assert r["F_vs_B4"]["B4_better"] and r["F_vs_CEM"]["CEM_better"]
+    noise = rng.normal(0, 12, (5, 300))
+    noise -= noise.mean()
+    _layout(tmp_path, 4, 48, np.stack([base + 0.3 + noise] * 4), np.stack([base] * 4),
+            base + 1.0, refs)                                      # interval crosses 0
+    r = eb.summarise(tmp_path, [(4, 48)], [0, 1, 2, 3], [0, 1, 2, 3], "sampled",
+                     resamples=300)["4@48"]
+    assert r["F_vs_B4"]["low"] < 0 < r["F_vs_B4"]["high"] and not r["F_vs_B4"]["B4_better"]
+
+
+def test_exp014_table_reports_the_best_untuned_heuristic(tmp_path):
+    from experiments import exp014_baselines as eb
+    base = np.full((5, 20), 20.0)
+    refs = {"b1_sweep": base + 9, "b2_greedy": base + 3, "b2_radio_greedy": base + 4}
+    _layout(tmp_path, 4, 48, np.stack([base] * 4), np.stack([base] * 4), base, refs)
+    s = eb.summarise(tmp_path, [(4, 48)], [0, 1, 2, 3], [0, 1, 2, 3], "sampled", resamples=50)
+    assert s["4@48"]["best_heuristic"] == {"policy": "b2_greedy", "capped_s": 23.0}
+    assert "23.00 (b2_greedy)" in eb.table(s, "sampled", [0, 1, 2, 3], [0, 1, 2, 3])
+
+
+def test_compare_load_refuses_a_b4_run_with_another_gamma(tmp_path):
+    """M30b: check_label_settings runs inside compare.load."""
+    import argparse
+    from tests.test_map_size import _compare_run
+    root = tmp_path / "n4_s48"
+    for s in range(2):
+        _compare_run(root / "b4_sf" / f"seed{s}", "b4_sf", s, (4, 48), (4, 48))
+        _compare_run(root / "g1t_sf_ft" / f"seed{s}", "g1t_sf_ft", s, (4, 48), (4, 48), "x")
+    for s in range(2):
+        cfg = root / "b4_sf" / f"seed{s}" / "config.json"
+        c = json.loads(cfg.read_text())
+        c["flags"] = {k: True for k in SF}                         # B4: no G1/G1-T flags
+        c["gamma"] = 1.0 if s == 1 else 0.995                      # seed 1 has the wrong gamma
+        cfg.write_text(json.dumps(c))
+    args = argparse.Namespace(root=str(root), methods=["b4_sf", "g1t_sf_ft"], seeds=[0, 1],
+                              split="validation", actions="sampled", scripted=str(root),
+                              policies=[], baseline="b4_sf", parent_commit=None)
+    with pytest.raises(compare.CompareError, match="gamma"):
+        compare.load(args)

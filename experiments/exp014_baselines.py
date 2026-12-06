@@ -84,7 +84,9 @@ def summarise(root: Path, rungs, seeds, b4_seeds, actions: str, resamples: int =
     out = {}
     for n, size in rungs:
         base = root / rung_dir(n, size)
-        learned, _ = load_rung(root, n, size, seeds, actions)
+        learned, heuristics = load_rung(root, n, size, seeds, actions)
+        h_means = {p: float(np.asarray(a["capped_s"], float).mean()) for p, a in heuristics.items()}
+        best_h = min(h_means, key=h_means.get)
         f = learned["F"]
         b4 = load_b4(base, n, size, b4_seeds, actions)
         cem = load_cem(base, n, size)
@@ -106,6 +108,7 @@ def summarise(root: Path, rungs, seeds, b4_seeds, actions: str, resamples: int =
                       "seed_sd": float(B.mean(axis=(1, 2)).std(ddof=1)) if len(b4_seeds) > 1 else 0.0,
                       "detection": float(np.mean([np.asarray(b4[s]["found"], float).mean()
                                                   for s in b4_seeds]))},
+               "best_heuristic": {"policy": best_h, "capped_s": h_means[best_h]},
                "CEM": {"capped_s": float(Cm.mean()),
                        "detection": float(np.asarray(cem["found"], float).mean())},
                "F_vs_B4": {"diff": i_b.mean, "low": i_b.low, "high": i_b.high,
@@ -127,8 +130,9 @@ def table(s: dict, actions: str, seeds, b4_seeds) -> str:
              f"{', '.join(map(str, seeds))}, B4 seeds {', '.join(map(str, b4_seeds))}; validation "
              "1000 missions x 5 radios)", "",
              "| rung | F capped s (SD) | F det. | B4 capped s (SD) | B4 det. | CEM capped s | CEM det. | "
+             "best untuned heuristic | "
              "F - B4 [95%, two-level] | F better / B4 better | F - CEM [95%, missions] | "
-             "F better / CEM better |", "|---|---|---|---|---|---|---|---|---|---|---|"]
+             "F better / CEM better |", "|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for rung, r in s.items():
         a, c = r["F_vs_B4"], r["F_vs_CEM"]
         yn = lambda x: "yes" if x else "no"  # noqa: E731
@@ -136,6 +140,7 @@ def table(s: dict, actions: str, seeds, b4_seeds) -> str:
             f"| {rung} m | {r['F']['capped_s']:.2f} ({r['F']['seed_sd']:.2f}) | {r['F']['detection']:.3f} | "
             f"{r['B4']['capped_s']:.2f} ({r['B4']['seed_sd']:.2f}) | {r['B4']['detection']:.3f} | "
             f"{r['CEM']['capped_s']:.2f} | {r['CEM']['detection']:.3f} | "
+            f"{r['best_heuristic']['capped_s']:.2f} ({r['best_heuristic']['policy']}) | "
             f"{a['diff']:+.2f} [{a['low']:+.2f}, {a['high']:+.2f}] ({a['F_seeds_better']} seeds) | "
             f"{yn(a['F_better'])} / {yn(a['B4_better'])} | "
             f"{c['diff']:+.2f} [{c['low']:+.2f}, {c['high']:+.2f}] ({c['F_seeds_better']} seeds) | "
