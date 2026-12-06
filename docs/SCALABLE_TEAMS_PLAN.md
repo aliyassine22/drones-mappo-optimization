@@ -86,7 +86,7 @@ Any grid size, any team size, permutation-equivariant (actor) and invariant (cri
 `tests/data/g1t_noid_cpu_fingerprint_61791fc.json` (g1t_noid CPU training fingerprint) was recorded on the implementer's laptop at the EXP-011 run commit 61791fc and is registered in `compare.GOLDEN_PARENTS`, so Gate S can compare the EXP-012 source with the EXP-011 runs (`--parent-commit 61791fc…`). Machine-specific (D-025) in the opposite direction to the six older goldens: it passes on this laptop and will likely fail on the other collaborator's.
 
 ### Gate S2 checks
-Default map bit-identical (same-machine base-vs-head equivalence, D-025, plus the suite); arena rules above unit-tested; information rules (radio off, lossy oracle) at 60 m with 6 drones; the private variant and the hard/mismatch variants are refused at other map sizes (Config and VecSearch; they are not defined there); size-free networks equivariant/invariant and running at every grid size; fine-tune loading and the warm-up freezing tested; compare/ledger refuse mixed sizes.
+(Reworded at Gate S2 QA attempt 1.) Default map bit-identical (same-machine base-vs-head equivalence, D-025, plus the suite); arena rules above unit-tested; information rules (radio off, lossy oracle) at 60 m with 6 drones; the private variant and the hard/mismatch variants are refused at other map sizes (Config and VecSearch; they are not defined there); size-free networks equivariant/invariant and running at every grid size; fine-tune loading and the warm-up freezing tested; compare/ledger refuse mixed sizes.
 
 ## Log
 - 2026-12-05: plan agreed with the user (defaults: G1-T base, S0 + S1a now, team sizes {2, 3, 4, 5, 6}); branch created from `e89ba02`; nothing pushed from the test-split work yet.
@@ -98,3 +98,4 @@ Default map bit-identical (same-machine base-vs-head equivalence, D-025, plus th
 - 2026-12-06: EXP-011 QA PASS WITH NOTES (attempt 1). Owed tests added (Gate S0 notes 4–5, EXP-011 note 7); mutants M03–M05, M07 caught.
 - 2026-12-06: D-027: EXP-012 replaced by scaled transfer (team and map grow together); mixed-size draft and S2 absorbed.
 - 2026-12-06: Gate S2 QA attempt 1 FAIL (tests missed 14 of 29 mutants; compare label checks too loose; pre-registration ambiguous). Fixed: tests for each surviving mutant (all caught), compare `check_exp012_run`, experiments/exp012_transfer.py, rewritten EXP-012 rules (H1–H4). User: X dropped (D-028), scratch control C dropped (D-029).
+- 2026-12-06: Gate S2 QA attempt 2 FAIL (fine-tune not tied to its source seed; H4 command missing --policies; compare check untested where called). Fixed with tests (each re-inserted mutant caught).

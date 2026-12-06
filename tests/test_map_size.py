@@ -276,9 +276,10 @@ def test_fine_tune_loads_the_source_and_freezes_the_actor_for_the_warm_up(tmp_pa
     for update in range(3):
         r = t.collect()
         t.targets(r)
-        t.update(r)
+        stats = t.update(r)
         same_actor = all(torch.equal(actor0[k], v) for k, v in t.actor.state_dict().items())
         assert same_actor == (update < 2)
+        assert (stats["grad_actor"] == 0) == (update < 2)      # logged after the freeze
     assert not all(torch.equal(critic0[k], v) for k, v in t.critic.state_dict().items())
 
 
@@ -530,6 +531,8 @@ def _rung(root, n, size, z, f, refs):
             d = base / label / f"seed{s}"
             _write_eval(d / "eval_validation_sampled.npz", n, size, vals[s], seed=s, sha=f"{label}{s}")
             (d / "done.json").write_text(json.dumps({"final_sha256": f"{label}{s}"}))
+            if label == "g1t_sf_ft":                    # fine-tune seed s starts from source seed s
+                (d / "config.json").write_text(json.dumps({"init_sha256": f"g1t_sf{s}"}))
     for p, v in refs.items():
         _write_eval(base / "scripted" / f"eval_validation_{p}.npz", n, size, v)
 
@@ -571,3 +574,96 @@ def test_exp012_transfer_refuses_wrong_map_and_unchecked_checkpoints(tmp_path):
         et.summarise(tmp_path, [(4, 48)], [0, 1, 2, 3], "sampled", resamples=50)
     with pytest.raises(SystemExit, match="pre-registers"):
         et.main(["--root", str(tmp_path), "--rungs", "4@48", "--seeds", "0", "1"])
+
+
+
+# ---- Gate S2 QA attempt 2: fine-tune source and compare.load end to end -----------------------
+def test_exp012_transfer_refuses_a_fine_tune_from_another_source_seed(tmp_path):
+    from experiments import exp012_transfer as et
+    base = np.full((5, 20), 20.0)
+    _rung(tmp_path, 4, 48, np.stack([base] * 4), np.stack([base - 1] * 4),
+          {p: base + 1 for p in et.REFERENCES})
+    et.summarise(tmp_path, [(4, 48)], [0, 1, 2, 3], "sampled", resamples=50)
+    (tmp_path / "n4_s48" / "g1t_sf_ft" / "seed0" / "config.json").write_text(
+        json.dumps({"init_sha256": "g1t_sf3"}))                    # started from seed 3
+    with pytest.raises(SystemExit, match="init_sha256"):
+        et.summarise(tmp_path, [(4, 48)], [0, 1, 2, 3], "sampled", resamples=50)
+
+
+COMMIT = "c" * 40
+HEADER = {"split": "validation", "split_range": "20000000-20000019", "id_first": 20000000,
+          "id_last": 20000019, "missions": 20, "full_split": True, "physics": "fast",
+          "difficulty": "standard", "batch": 100, "device": "cuda", "kind": "rl",
+          "method": "mappo", "provenance": {"git_commit": COMMIT}}
+
+
+def _compare_run(d, label, seed, train, evaluated, init=""):
+    """A fake but complete run directory for eval.compare (config, log, manifest, evaluation)."""
+    from eval.rl_eval import write_results
+    from eval.run_matrix import Outcome
+    d.mkdir(parents=True, exist_ok=True)
+    settings = compare.LABEL_SETTINGS[label]
+    cfg = {"method": "mappo", "seed": seed, "flags": dict(SF), "drones": train[0], "size": train[1],
+           "init_from": "src/final.pt" if init else "", "init_sha256": init, **settings}
+    (d / "config.json").write_text(json.dumps(cfg))
+    (d / "manifest_train.json").write_text(json.dumps({"git_commit": COMMIT}))
+    (d / "log.jsonl").write_text("".join(json.dumps(
+        {"update": u, "kl": 0.01, "clipfrac": 0.1, "explained_variance": 0.9, "entropy": 1.0,
+         "steps": 1000 * u}) + "\n" for u in range(1, 4)))
+    sha = f"{label}-{seed}"
+    (d / "done.json").write_text(json.dumps({"final_sha256": sha}))
+    m, z = 20, np.zeros(20, int)
+    res = {r: Outcome(np.arange(20_000_000, 20_000_000 + m), [r] * m, np.ones(m, bool),
+                      z.astype(bool), np.full(m, 30 + seed), z, z, z, z, z, z, z) for r in C.RADIOS}
+    write_results(d, "eval_validation_sampled", res, {
+        **HEADER, "seed": seed, "actions": "sampled", "checkpoint_sha256": sha,
+        "drones": evaluated[0], "size": evaluated[1]})
+
+
+def _compare_rung(root, ft_train=(4, 48), ft_init=None):
+    rung = root / "n4_s48"
+    for s in range(4):
+        _compare_run(rung / "g1t_sf" / f"seed{s}", "g1t_sf", s, (3, 42), (4, 48))
+        init = (ft_init or (lambda k: f"g1t_sf-{k}"))(s)
+        _compare_run(rung / "g1t_sf_ft" / f"seed{s}", "g1t_sf_ft", s, ft_train, (4, 48), init)
+    from eval.rl_eval import write_results
+    from eval.run_matrix import Outcome
+    z = np.zeros(20, int)
+    for p in ("b1_sweep", "b2_greedy", "b2_radio_greedy"):
+        res = {r: Outcome(np.arange(20_000_000, 20_000_020), [r] * 20, np.ones(20, bool),
+                          z.astype(bool), np.full(20, 60), z, z, z, z, z, z, z) for r in C.RADIOS}
+        write_results(rung / "scripted", f"eval_validation_{p}", res, {
+            **HEADER, "kind": "scripted", "method": p, "policy": p, "drones": 4, "size": 48})
+    return rung
+
+
+def _load(rung):
+    import argparse
+    args = argparse.Namespace(root=str(rung), methods=["g1t_sf", "g1t_sf_ft"], seeds=[0, 1, 2, 3],
+                              split="validation", actions="sampled", scripted=str(rung / "scripted"),
+                              policies=["b1_sweep", "b2_greedy", "b2_radio_greedy"],
+                              baseline="g1t_sf", parent_commit=None)
+    return compare.load(args)
+
+
+def test_compare_load_accepts_the_h4_layout_and_refuses_mislabelled_runs(tmp_path):
+    """N03 / blocker 3: check_exp012_run runs inside compare.load; blocker 1: fine-tune seed k
+    must start from source seed k."""
+    _load(_compare_rung(tmp_path / "ok"))
+    with pytest.raises(compare.CompareError, match="trained at"):
+        _load(_compare_rung(tmp_path / "rung", ft_train=(5, 54)))     # trained 5/54, evaluated 4/48
+    with pytest.raises(compare.CompareError, match="init_sha256"):
+        _load(_compare_rung(tmp_path / "seed", ft_init=lambda k: f"g1t_sf-{(k + 1) % 4}"))
+    with pytest.raises(compare.CompareError, match="init_from"):
+        _load(_compare_rung(tmp_path / "none", ft_init=lambda k: ""))
+
+
+def test_run_field_exemption_is_only_for_exp012_labels():
+    """M27: two non-EXP-012 runs trained on different maps or teams are still refused."""
+    base = {"method": "mappo", "seed": 0, "flags": {}, "gamma": 1.0, "time_cost": 0.01}
+    with pytest.raises(compare.CompareError):
+        compare.check_configs({"g1t/seed0": {**base, "size": 42},
+                               "g1t_noid/seed0": {**base, "size": 48}})
+    with pytest.raises(compare.CompareError):
+        compare.check_configs({"g1t/seed0": {**base, "drones": 3},
+                               "g1t_noid/seed0": {**base, "drones": 5}})

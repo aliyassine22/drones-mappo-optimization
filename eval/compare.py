@@ -271,6 +271,24 @@ def check_exp012_run(label: str, cfg: dict, header: dict, where) -> None:
         raise CompareError(f"{where}: {label} trained at {train} but evaluated at {evaluated}")
 
 
+def check_finetune_sources(files: dict, methods, seeds) -> None:
+    """EXP-012 (Gate S2 QA attempt 2, blocker 1): when the source/zero-shot label g1t_sf and the
+    fine-tune g1t_sf_ft are compared, fine-tune seed k must start from source seed k: its
+    init_sha256 equals the final_sha256 in g1t_sf/seed<k>/done.json."""
+    if not {"g1t_sf", "g1t_sf_ft"} <= set(methods):
+        return
+    for s in seeds:
+        src = files[("g1t_sf", s)]["config"].parent / "done.json"
+        ft = files[("g1t_sf_ft", s)]["config"]
+        if not src.exists():
+            raise CompareError(f"{src} missing: cannot check the fine-tune source of seed {s}")
+        want = json.loads(src.read_text(encoding="utf-8"))["final_sha256"]
+        got = json.loads(ft.read_text(encoding="utf-8")).get("init_sha256")
+        if got != want:
+            raise CompareError(f"{ft}: init_sha256 {str(got)[:12]} is not g1t_sf seed {s}'s "
+                               f"final.pt ({want[:12]})")
+
+
 def check_configs(configs: dict) -> None:
     """Refuse when run configs differ in a key outside ALLOWED_CONFIG_DIFFERENCES."""
     (name0, c0), rest = next(iter(configs.items())), list(configs.items())[1:]
@@ -331,6 +349,7 @@ def load(args) -> tuple:
     items = [(f"{m}/seed{s}", h, a) for (m, s), (h, a) in rl.items()]
     check_same(items, RL_MATCH)
     check_configs(configs)
+    check_finetune_sources(files, args.methods, args.seeds)
     check_same(items[:1] + [(f"scripted/{p}", h, a) for p, (h, a) in sc.items()], MATCH)
     git_commits = check_commits(commits, getattr(args, "parent_commit", None),
                                 (f"{args.baseline}/", "scripted/"))

@@ -13,7 +13,7 @@ seed-mean learned - R, mission-level paired bootstrap (10,000 resamples, seed 0,
 radios as in EXP-011); an arm **transfers** at a rung iff the 95% interval lies below 0 AND each
 of the 4 seeds' mean capped time is below R's mean. Refuses evaluations at another team size or
 map, other missions or radios, a partial split, a missing done.json or a checkpoint that does not
-match it.
+match it, and a fine-tune whose init_sha256 is not its source seed's final.pt.
 """
 from __future__ import annotations
 
@@ -67,6 +67,14 @@ def load_rung(root: Path, n: int, size: int, seeds, actions: str) -> tuple:
                 raise SystemExit(f"{d}: evaluated checkpoint does not match done.json")
             if header["actions"] != actions or header.get("seed") != s:
                 raise SystemExit(f"{d}: actions {header['actions']} / seed {header.get('seed')}")
+            if arm == "F":
+                # fine-tune seed k must start from source seed k (Gate S2 QA attempt 2, blocker 1)
+                init = json.loads((d / "config.json").read_text(encoding="utf-8")).get("init_sha256")
+                src = base / ARMS["Z"] / f"seed{s}" / "done.json"
+                want = json.loads(src.read_text(encoding="utf-8"))["final_sha256"]
+                if init != want:
+                    raise SystemExit(f"{d}: init_sha256 {str(init)[:12]} is not the source seed "
+                                     f"{s}'s final.pt ({want[:12]})")
             ref = _check(str(d), header, arrays, n, size, ref)
             learned[arm][s] = arrays
     for p in REFERENCES:
