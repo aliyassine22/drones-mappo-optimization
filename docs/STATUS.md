@@ -32,7 +32,8 @@
 - **Result:** Gate 1 non-inferior (sampled +0.087 [−0.269, +0.441]; mode +0.002 [−0.406, +0.416]); g1t_noid − g1 −0.30 s (4/4, interval crosses 0); H2 transfers at all four sizes in both action rules. Descriptive: duplicate rate rises away from the trained size (0.028 at 3, 0.134 at 4, 0.179 at 6). Cost about $8.6 of $30.
 - **User:** EXP-013 is not a priority (D-026): order is owed S0 tests, EXP-012, S2.
 - **EXP-011 QA: PASS WITH NOTES** (attempt 1, docs/qa/QA-EXP011-2026-12-06.md); notes 1, 3, 5, 6, 8 applied. Note 2: G1-T re-trained at 61791fc vs G1 is −0.39 s [−0.82, +0.05] (sampled), short of the claim rule EXP-008 met; the G1-T gain should be read as about 0.4 s and not robust at 4 seeds (owed to EXP-008 and the paper).
-- **Next:** owed Gate S0 tests (notes 4–5) and a test for exp011_descriptive, then EXP-012 pre-registration.
+- **Owed tests added (tests only, no package code changed):** PPO policy/entropy terms and KL/clip/entropy diagnostics at 5 drones against an independent reference, unweighted and survival-weighted (Gate S0 note 4, M03–M05); private-report delivery to the right viewer at 5 drones (M07); per-viewer resampling at 5 drones independent of the other drones (note 5); exp011_descriptive table (EXP-011 note 7). Each QA mutant M03, M04, M05 (KL, clip), M07 re-inserted by hand is caught.
+- **Next:** EXP-012 design and pre-registration (needs a training-team-size sampling feature: its own gate before any run).
 
 ### 2026-12-05 — Scalable teams, S0 started
 - **User:** agreed the scalable-teams plan with its defaults (D-021 to D-023) and $30 of new Modal credit (D-024). Branch `feat/scalable-teams` from `e89ba02`; nothing new was pushed to `origin/main` (test-split work not pushed yet).

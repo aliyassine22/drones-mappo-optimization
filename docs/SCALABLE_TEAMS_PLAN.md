@@ -53,3 +53,4 @@ Without `actor.no_drone_id` (and `critic.pooled` for the critic) a run with `dro
 - 2026-12-05: Gate S0 attempt 1 FAIL, fixed (81ed432). D-025: the 6 golden tests are machine-specific (recorded on the other collaborator's laptop) and ignored here; same-machine equivalence replaces them as the gate.
 - 2026-12-06: D-026: EXP-013 is not a priority (user). Order after EXP-011: owed S0 tests, EXP-012, then S2 (map size).
 - 2026-12-06: EXP-011 results recorded (awaiting QA): Gate 1 non-inferior; transfers at 2, 4, 5, 6 drones; duplicate rate rises away from the trained size (input for EXP-012). About $8.6 spent of $30.
+- 2026-12-06: EXP-011 QA PASS WITH NOTES (attempt 1). Owed tests added (Gate S0 notes 4–5, EXP-011 note 7); mutants M03–M05, M07 caught.

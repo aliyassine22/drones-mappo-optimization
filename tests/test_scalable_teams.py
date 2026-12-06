@@ -455,3 +455,142 @@ def test_exp011_transfer_refuses_other_seed_sets(tmp_path):
     from experiments import exp011_transfer as tr
     with pytest.raises(SystemExit, match="pre-registers seeds"):
         tr.main(["--root", str(tmp_path), "--sizes", "2", "--seeds", "0", "1", "2"])
+
+
+# ---- owed before EXP-012 (Gate S0 QA notes 4-5; EXP-011 QA note 9) -------------------------
+ID_FREE_ONLY = {"actor.no_drone_id": True, "critic.pooled": True}
+
+
+@pytest.mark.parametrize("flags", [ID_FREE_ONLY, SCALABLE], ids=["unweighted", "survival_weighted"])
+def test_ppo_terms_and_diagnostics_are_per_drone_step_means_with_five_drones(flags):
+    """M03-M05: with 5 drones the policy and entropy terms and the KL, clip-fraction and entropy
+    diagnostics are means over (steps x 5 drones), checked against an independent reference
+    (one epoch, one minibatch, no gradient clipping, perturbed old log-probabilities so that the
+    ratio, the KL and the clipping are not trivial)."""
+    torch.manual_seed(0)
+    cfg = Config(device="cpu", missions=3, particles=64, budget=10_000, minibatches=1, epochs=1,
+                 chunk=97, max_grad_norm=1e9, gamma=1.0 if "reward.time_aligned" in flags else 0.99,
+                 drones=5, flags=flags)
+    tr = Trainer(cfg)
+    r = tr.collect()
+    tr.targets(r)
+    r.logp = r.logp + 0.3 * torch.randn_like(r.logp)
+    ent_coef = cfg.entropy_start + (cfg.entropy_end - cfg.entropy_start) * min(1.0, tr.progress)
+    tr.opt.step = lambda: None                       # keep the parameters; read the gradients
+    stats = tr.update(r)
+    got = [p.grad.clone() for p in tr.actor.parameters()]
+
+    alive = (r.mask.flatten() > 0).nonzero().squeeze(-1)
+    adv = r.adv.flatten(0, 1)[alive]
+    w = None
+    if getattr(r, "weight", None) is not None:
+        w = r.weight.flatten()[alive]
+        w = w / w.mean()
+        m = (w[:, None] * adv).sum() / (w.sum() * adv.shape[1])
+        v = (w[:, None] * (adv - m) ** 2).sum() / (w.sum() * adv.shape[1])
+        adv = (adv - m) / (v.sqrt() + 1e-8)
+    else:
+        adv = (adv - adv.mean()) / (adv.std(unbiased=False) + 1e-8)
+    assert adv.shape[1] == 5
+    for p in tr.actor.parameters():
+        p.grad = None
+    dist = torch.distributions.Categorical(logits=tr.actor(r.obs.flatten(0, 1)[alive]))
+    logratio = dist.log_prob(r.actions.flatten(0, 1)[alive]) - r.logp.flatten(0, 1)[alive]
+    ratio = logratio.exp()
+    surr = torch.min(ratio * adv, ratio.clamp(1 - cfg.clip, 1 + cfg.clip) * adv)
+    ww = torch.ones(len(alive)) if w is None else w
+    loss = -(ww[:, None] * surr).mean() - ent_coef * (ww[:, None] * dist.entropy()).mean()
+    loss.backward()
+    for g, p in zip(got, tr.actor.parameters()):
+        assert torch.allclose(g, p.grad, rtol=1e-4, atol=1e-7)
+    with torch.no_grad():
+        assert stats["kl"] == pytest.approx(float(((ratio - 1) - logratio).mean()), rel=1e-4)
+        assert stats["clipfrac"] == pytest.approx(
+            float(((ratio - 1).abs() > cfg.clip).float().mean()), rel=1e-4)
+        assert stats["entropy"] == pytest.approx(float(dist.entropy().mean()), rel=1e-4)
+    assert 0 < stats["clipfrac"] < 1 and stats["kl"] > 0
+
+
+def test_private_reports_are_delivered_to_the_right_viewer_with_five_drones():
+    """M07: in the private variant with 5 drones, a delivered report (mission, dst, src) multiplies
+    only viewer 1 + dst of that mission by N(r_src; x0, sigma^2 I), once; computed here directly
+    on the particle arrays."""
+    from types import SimpleNamespace
+    ids, n = IDS[:3], 5
+    env = VecSearch(ids, ["reliable"] * len(ids), difficulty="private", drones=n)
+    belief = ParticleBelief.from_env(env, n=128, resample=False)
+    assert belief.viewers == n + 1
+    before = belief.logw.view(len(ids), n + 1, -1).clone()
+    x0 = belief.x0.view(len(ids), n + 1, -1, 2)
+    events = [(0, 4, 1), (1, 3, 4), (2, 0, 3), (2, 0, 3), (1, 2, 2)]   # duplicate; own report
+    mission, dst, src = (np.array(k) for k in zip(*events))
+    belief.apply_reports(SimpleNamespace(mission=mission, dst=dst, src=src))
+    after = belief.logw.view(len(ids), n + 1, -1)
+    expected = before.clone()
+    for i, d, s in {(0, 4, 1), (1, 3, 4), (2, 0, 3)}:
+        lw = expected[i, 1 + d] - ((x0[i, 1 + d] - belief.reports[i, s]) ** 2).sum(-1) / (
+            2 * belief.sigma ** 2)
+        expected[i, 1 + d] = lw - torch.logsumexp(lw, -1)
+    assert torch.allclose(after, expected, atol=1e-5)
+    changed = {(i, v) for i in range(len(ids)) for v in range(n + 1)
+               if not torch.allclose(after[i, v], before[i, v])}
+    assert changed == {(0, 5), (1, 4), (2, 1)}
+
+
+def test_resampling_of_a_drones_belief_ignores_the_other_drones_with_five_drones():
+    """Gate S0 QA note 5: with resampling on and the radio off, drone 2's belief (viewer 3) is
+    identical whatever the other four drones do, and it was resampled at least once."""
+    ids = IDS[:3]
+    outs = []
+    for other in (0, 4):
+        # missions must not end when another drone detects, or the update count would differ
+        env = VecSearch(ids, ["off"] * len(ids), terminate_on_detection=False, drones=5)
+        # a high threshold makes resampling happen within a short test (own scans are few)
+        belief = ParticleBelief.from_env(env, n=128, ess_fraction=0.95)
+        rng = np.random.default_rng(3)
+        while env.t < 80:
+            act = np.full((len(ids), 5), other)
+            act[:, 2] = rng.choice([0, 2, 4, 6, 8], len(ids))
+            _, _, _, info = env.step(act)
+            belief.update(info, env.t)
+        assert sum(e.viewer == 3 for e in belief.resample_log) >= 2
+        outs.append((belief.x0[:, 3].clone(), belief.weights()[:, 3].clone()))
+    assert torch.equal(outs[0][0], outs[1][0])
+    assert torch.allclose(outs[0][1], outs[1][1], atol=1e-7)
+
+
+def test_exp011_descriptive_table(tmp_path):
+    """EXP-011 QA note 7: the descriptive table reads team size 3 from the run directories and
+    other sizes from n<k>/, uses eval.compare's duplicate rate (duplicate scans / searches per
+    radio) and refuses an evaluation with the wrong team size."""
+    from eval.rl_eval import write_results
+    from eval.run_matrix import Outcome
+    from experiments import exp011_descriptive as ed
+    m = 4
+
+    def write(d, n, dup, searches):
+        z = np.zeros(m, int)
+        results = {radio: Outcome(np.arange(20_000_000, 20_000_000 + m), [radio] * m,
+                                  np.ones(m, bool), z.astype(bool), z, z, z,
+                                  np.full(m, searches), z, z, z, np.full(m, dup))
+                   for radio in RADIOS}
+        header = {"split": "validation", "full_split": True, "drones": n, "actions": "sampled"}
+        write_results(d, "eval_validation_sampled", results, header)
+
+    for n in (2, 3, 4, 5, 6):
+        for s in range(4):
+            d = tmp_path / ("g1t_noid" if n == 3 else f"n{n}/g1t_noid") / f"seed{s}"
+            d.mkdir(parents=True)
+            write(d, n, dup=n, searches=10)
+    text = ed.table(tmp_path)
+    rows = {int(r.split("|")[1]): [c.strip() for c in r.split("|")[2:-1]]
+            for r in text.splitlines() if r.startswith("| ") and r.split("|")[1].strip().isdigit()}
+    assert sorted(rows) == [2, 3, 4, 5, 6]
+    assert all(rows[n][2] == f"{n / 10:.3f}" for n in rows)          # duplicate rate = n / 10
+    assert all(rows[n][1] == "1.000" for n in rows)                  # detection
+    bad = tmp_path / "n4/g1t_noid/seed0"
+    for f in bad.iterdir():
+        f.unlink()
+    write(bad, 5, dup=1, searches=10)
+    with pytest.raises(SystemExit, match="4 drones"):
+        ed.table(tmp_path)
