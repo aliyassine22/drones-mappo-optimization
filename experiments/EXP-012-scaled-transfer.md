@@ -20,31 +20,38 @@ The EXP-011 actor flattens the 14 × 14 grid into a fixed-size layer, so it cann
 
 Scales with the map (fixed before any result): particles ∝ area (all beliefs, global and per drone); belief input rescaling log1p(cells · p) uses the current cell count; time limit ∝ map side; start line and report box scaled to the map. Exact rules: docs/SCALABLE_TEAMS_PLAN.md, section "EXP-012 infrastructure: map size (Gate S2)" (time limits 100/114/129/143 steps, particles 2048/2675/3385/4180, radio loss per link ≈ 25%; drift speed, report noise and sensor unchanged).
 
-## Arms (seeds 0–3)
-| arm | what |
-|---|---|
-| S | source: size-free G1-T, 3 drones, 42 m, 2e6 survival-weighted joint steps |
-| Z | S zero-shot at each rung |
-| F | S fine-tuned at each rung, actor and critic, **3e5 survival-weighted joint steps (15% of a full run)**; critic-only warm-up for the first **5 updates** (actor frozen) |
-| C | short from-scratch control at each rung, same budget as F (3e5), no warm-up |
-| X | full from-scratch run (2e6), **largest rung only (6 drones, 60 m)**, additional observation |
+## Arms (seeds 0–3, D-010)
+| arm | label | what |
+|---|---|---|
+| S | `g1t_sf` | source: size-free G1-T (`configs/g1t_sf.yaml`: G1-T + `actor.no_drone_id` + `critic.pooled` + `net.size_free`), 3 drones, 42 m, 2e6 survival-weighted joint steps |
+| Z | `g1t_sf` (copies under each rung) | S's `final.pt`, unchanged, evaluated at each rung (zero-shot) |
+| F | `g1t_sf_ft` | S fine-tuned at each rung (`configs/g1t_sf_ft.yaml`, `--init-from <S seed k>/final.pt`, same seed k): actor, critic and value normaliser from S, fresh optimizer; **3e5 survival-weighted joint steps (15% of a full run)**; actor frozen for the first **5 updates** (critic-only warm-up); learning rate and entropy coefficient schedules restart over the 3e5 steps |
+| ~~C~~ | `g1t_sf_scratch` | **not run (D-029, user, 2026-12-06)**: same-budget scratch control; code kept, may run later |
+| ~~X~~ | `g1t_sf_x` | **not run (D-028, user, 2026-12-06)**: full scratch run at 6 drones / 60 m; may run later if the budget permits |
 
-## Evaluation
-Validation split, 1000 missions × 5 radios, sampled actions primary, mode secondary, at every rung. Scripted references (Sweep, Greedy, Radio-aware Greedy) re-run at each rung on the same missions. Checkpoint hashes checked against `done.json`.
+Rungs: (3, 42 m) for S; (4, 48), (5, 54), (6, 60) for Z and F. Network weights are the same object in S, Z and F: the size-free networks are used from S's first update; nothing is added or re-initialised for the larger maps (only the input grid grows).
 
-## Decision rules (pre-registered)
-- **Gate S (source, 3 drones, 42 m):** S − EXP-011 g1t_noid, two-level bootstrap, non-inferior iff upper 95% < +0.5 s. If it fails, the transfer arms still run, labelled with that cost.
-- **Transfer (primary), per rung n ∈ {4, 5, 6}, for Z and for F:** reference = best of the three scripted policies at that rung; transfers iff the 95% interval of (learned − reference) lies below 0 and 4/4 seeds are better.
-- **Fine-tune value:** F − Z and F − C per rung, two-level bootstrap; gain iff interval below 0 and 4/4 seeds. F beating C attributes the gain to pre-training.
-- **Descriptive:** X vs Z and F at 6 drones; duplicate rate against Sweep at each rung; capped time and detection along the ladder.
+## Evaluation (fixed before any result)
+Validation split, all 1000 missions × 5 radio conditions (crossed), fast physics, `final.pt`, batch 100, CUDA T4; **sampled actions primary**, mode secondary (D-004). Metric: **capped time to first detection in seconds**, misses (and crashes) scored at the rung's time limit H × 0.5 s (50, 57, 64.5, 71.5 s); detection rate secondary. Scripted references B1 Sweep, B2 Greedy, B2r Radio-aware Greedy re-run at each rung on the same missions and radios (CEM-tuned B3 refuses other maps). Evaluated checkpoint hashes are checked against `done.json`. Particles per belief scale with the area (2048 at 42 m; header field `particles_used`).
 
-## Budget (estimate)
-Source ≈ $3; zero-shot evaluations ≈ $1; F + C, 3 rungs × 4 seeds ≈ $3–4; X at 6 drones, 4 seeds ≈ $6–8. About $13–16 of the ≈ $21 left (D-024). The per-run cost at each rung is measured in the pilots, before Gate S2 closes; if the measured total exceeds the remaining budget, the implementer stops and asks the user before any run (no silent reduction of seeds).
+Modal commands (one commit for all): S `modal run cloud/modal_runs.py --exp exp012 --runs g1t_sf:0,g1t_sf:1,g1t_sf:2,g1t_sf:3`; Z and scripted references `--transfer g1t_sf:4@48,5@54,6@60`; F `--rung-runs g1t_sf_ft --rungs 4@48,5@54,6@60`. Local layout: `runs/exp012/g1t_sf/seed<k>` (S), `runs/exp012/n<k>_s<L>/{g1t_sf,g1t_sf_ft,scripted}/…` (Z, F, references).
+
+## Hypotheses and decision rules (pre-registered)
+- **H1 (Gate S, source quality at 3 drones / 42 m).** Δ_S = S − g1t_noid (EXP-011 runs, commit 61791fc), capped time, sampled, **two-level bootstrap** (missions within seeds, 10,000 resamples, seed 0): `python -m eval.compare --root runs/exp012/gate_s --methods g1t_noid g1t_sf --seeds 0 1 2 3 --baseline g1t_noid --actions sampled --scripted runs/exp011/scripted --parent-commit 61791fc867073f5e526095a7c2f81a69cb1eff49 --out results/exp012/gate_s_sampled` (run directories copied under one root). **Non-inferior iff the upper end of the 95% interval < +0.5 s.** S changes two things against g1t_noid (pooled critic and size-free networks), so Gate S is a source-quality gate only: it attributes nothing to either change. If it fails, Z and F still run and are reported with that cost.
+- **H2 (zero-shot transfer) and H3 (fine-tuned transfer), per rung n ∈ {4@48, 5@54, 6@60}, for Z and for F separately.** Reference R = the scripted policy (of B1, B2, B2r) with the lowest mean capped time over the full split at that rung. Δ = seed-mean learned − R, **mission-level paired bootstrap** of the seed-mean (missions × radios, 10,000 resamples, seed 0), as in EXP-011. **Transfers at that rung iff the 95% interval lies below 0 AND each of the 4 seeds' mean capped time is below R's mean.** Computed by `python -m experiments.exp012_transfer --root runs/exp012 --rungs 4@48 5@54 6@60 --actions sampled --out results/exp012/transfer_sampled.md` (mode: secondary, same command with `--actions mode`). H2/H3 supported iff transfers at all three rungs; partly if at some (reported per rung).
+- **H4 (fine-tuning improves on zero-shot), per rung.** Δ_F = F − Z (same seeds; F seed k starts from S seed k), capped time, sampled, **two-level bootstrap** with eval.compare: `python -m eval.compare --root runs/exp012/n<k>_s<L> --methods g1t_sf g1t_sf_ft --seeds 0 1 2 3 --baseline g1t_sf --actions sampled --scripted runs/exp012/n<k>_s<L>/scripted --out results/exp012/ft_vs_zero_n<k>_s<L>_sampled`. **Gain iff the 95% interval lies below 0 and all 4 F seeds are below Z's mean over seeds** (eval.compare's definition). Without the scratch control (D-029) a gain cannot be attributed to the 3-drone pre-training: 3e5 steps of training from any start might give it. The record will say so.
+- **Multiple comparisons.** 3 rungs × (H2, H3, H4) = 9 per-rung decisions plus Gate S, each with its own pre-registered rule and no correction. Claims are made per rung; an overall "supported" needs all three rungs, which is stricter than any single test. The mode-action results and everything under "Descriptive" make no claims.
+- **Notes fixed before results.** F simulates more mission steps than its 3e5 survival-weighted budget (unweighted steps continue after likely detection, D-012), as all G1/G1-T runs do. F's entropy coefficient restarts at 0.01 and decays to 0.001 over 3e5 steps.
+
+**Descriptive (no decision rule):** capped time and detection along the ladder for Z and F; duplicate rate against Sweep at each rung (density reference, EXP-011 QA note 1); per-radio results; training curves of F.
+
+## Budget (estimate after the pilots; D-028, D-029)
+S ≈ $3 (4 seeds with evaluation); Z evaluations ≈ $1.5; F (12 short runs with evaluation) ≈ $4; scripted references < $0.5. **About $8.5–9** of the ≈ $21.1 left (D-024).
 
 ## Order of work
-1. Code: size-free network, map-size parameter, scaling rules, fine-tune entry point, tests.
-2. Infrastructure gate (QA), including the same-machine check that 3-drone, 42 m results with the new flags off are unchanged (D-025).
-3. Pilots, then S; Gate S; then Z, F, C, X; analysis; EXP-012 QA.
+1. Code: size-free network, map-size parameter, scaling rules, fine-tune entry point, tests (done; Gate S2).
+2. Gate S2 QA (attempt 1 FAIL, docs/qa/QA-S2-map-size-2026-12-06.md; fixed), including the same-machine check that the 42 m results are unchanged (D-025).
+3. S; Gate S; Z and F; analysis; EXP-012 QA.
 
 ## Pilots (not a result)
 - 2026-12-06, commit c7ae224, Modal T4, seed 900 (pilot-only), 10 updates, no evaluation: source `g1t_sf` at 3 drones / 42 m (`--runs g1t_sf:900 --stop-after 10 --no-eval`) and `g1t_sf_scratch` at 4/48, 5/54, 6/60 (`--rung-runs g1t_sf_scratch --rungs 4@48,5@54,6@60 --seeds 900 --stop-after 10`). (A first launch at 229c2af failed at import before training: `experiments` not on the container path; fixed in c7ae224.)

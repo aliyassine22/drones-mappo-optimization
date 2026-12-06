@@ -375,3 +375,199 @@ def test_modal_rung_runs_check_the_source_and_evaluate_at_the_rung():
     transfer = text[text.index("def eval_transfer"):text.index("def rung_dir")]
     assert '"done.json"' in transfer and '"--size", str(size)' in transfer
     assert 'return f"n{drones}" if size == 42 else f"n{drones}_s{size}"' in text
+
+
+# ---- Gate S2 QA attempt 1, blocker 1: mechanisms the first tests missed ----------------------
+def test_size_free_actor_head_uses_the_features_at_the_own_cell():
+    """M03: the head input is [features at the one-hot cell of channel 1, mean, max]."""
+    torch.manual_seed(1)
+    actor = SizeFreeActor()
+    obs = torch.rand(1, 2, ACTOR_CHANNELS, 16, 16)
+    obs[:, :, 1] = 0
+    obs[0, 0, 1, 5, 9] = 1
+    obs[0, 1, 1, 12, 2] = 1
+    f = actor.trunk(obs.flatten(0, 1))
+    own = torch.stack([f[0, :, 5, 9], f[1, :, 12, 2]])
+    z = torch.cat([own, f.mean((-2, -1)), f.amax((-2, -1))], -1)
+    expected = actor.head(actor.mlp(z)).view(1, 2, 9)
+    assert torch.allclose(actor(obs), expected, atol=1e-6)
+
+
+def _spy_sizes(monkeypatch, module):
+    seen = []
+    real = module.VecSearch
+
+    class Spy(real):
+        def __init__(self, *a, **kw):
+            super().__init__(*a, **kw)
+            seen.append((self.drones, self.size))
+    monkeypatch.setattr(module, "VecSearch", Spy)
+    return seen
+
+
+def test_evaluations_simulate_the_map_their_header_names(tmp_path, monkeypatch):
+    """M10/M23: rl_eval and scripted_eval run the 60 m map (spy on VecSearch), a miss scores
+    the 60 m limit (143 steps, 71.5 s), and the actor's beliefs use the scaled particle count."""
+    import eval.run_matrix as rm
+    seen = _spy_sizes(monkeypatch, rm)
+    monkeypatch.setenv("DRONE_EVAL_LEDGER", str(tmp_path / "ledger.jsonl"))
+    doc = scripted_eval.evaluate_policy("b1_sweep", "validation", tmp_path, 2, 2, drones=6,
+                                        size=60)
+    assert set(seen) == {(6, 60)} and doc["header"]["size"] == 60
+    src = _source(tmp_path)
+    used = []
+    real = rl_eval.ActorPolicy
+
+    def policy(actor, n, particles=2048, **kw):
+        used.append(particles)
+        return real(actor, n, particles=particles, **kw)
+    monkeypatch.setattr(rl_eval, "ActorPolicy", policy)
+    seen.clear()
+    rl_eval.main([str(src.parent), "--split", "validation", "--actions", "mode", "--device",
+                  "cpu", "--limit", "2", "--batch", "2", "--drones", "6", "--size", "60"])
+    assert set(seen) == {(6, 60)} and set(used) == {arena(60).particles(2048)}
+    h = json.loads((src.parent / "eval_validation_mode.json").read_text(encoding="utf-8"))
+    assert h["header"]["particles_used"] == 4180
+    _, arrays = rl_eval.read_results(src.parent / "eval_validation_mode.npz")
+    capped = np.asarray(arrays["capped_s"], float)
+    assert capped.max() <= 71.5
+    found = np.asarray(arrays["found"], bool)
+    assert np.all(capped[~found] == 71.5)
+
+
+def test_training_rollouts_use_the_map_and_the_scaled_particle_count(monkeypatch):
+    """M11/M12: Trainer.collect simulates its map and gives every belief round(2048 s^2)."""
+    import algos.mappo as mp
+    seen = _spy_sizes(monkeypatch, mp)
+    counts = []
+    real = mp.ParticleBelief.from_env
+
+    def from_env(env, *a, **kw):
+        counts.append(kw.get("n"))
+        return real(env, *a, **kw)
+    monkeypatch.setattr(mp.ParticleBelief, "from_env", staticmethod(from_env))
+    t = Trainer(Config(device="cpu", missions=2, particles=2048, flags=SF, gamma=1.0, drones=5,
+                       size=54))
+    t.collect()
+    assert seen == [(5, 54)] and counts == [3385]
+
+
+def test_particle_prior_reaches_beyond_the_42_m_clip_at_60_m():
+    """M18: x0 is clipped at size - 2 = 58, not at 40."""
+    env = VecSearch(IDS, ["reliable"] * len(IDS), drones=6, size=60)
+    b = ParticleBelief.from_env(env, n=2048)
+    assert float(b.x0.max()) > 41 and float(b.x0.max()) <= 58
+    b.logw[:] = torch.log(torch.full_like(b.logw, 1e-12))
+    b.logw[..., 0] = 0.0                                 # force resampling of every viewer
+    b.resample_if_needed(1)
+    assert float(b.x0.max()) <= 58 and float(b.x0.min()) >= 2
+
+
+def test_public_forecast_is_clipped_at_the_map_edge():
+    """M16: the forecast (Greedy's prior centre) is clipped to [0, size], not [0, 42]."""
+    env = VecSearch(IDS, ["reliable"] * len(IDS), drones=6, size=60)
+    f = env.scenario.forecast(400)
+    assert float(f.max()) > 42 and float(f.max()) <= 60 and float(f.min()) >= 0
+    env.t = 400
+    assert np.array_equal(env.forecast(), f)
+
+
+def test_fine_tune_loads_the_value_normaliser(tmp_path):
+    """M08: the value normaliser of the source is loaded, not a fresh one."""
+    from eval.provenance import file_sha256
+    src = _source(tmp_path)
+    s = torch.load(src, weights_only=False)
+    t = Trainer(Config(device="cpu", missions=2, particles=64, gamma=1.0, drones=4, size=48,
+                       flags=SF, init_from=str(src), init_sha256=file_sha256(src)))
+    fresh = Trainer(Config(device="cpu", missions=2, particles=64, gamma=1.0, flags=SF))
+    assert json.dumps(t.norm.state(), default=str) == json.dumps(s["norm"], default=str)
+    assert json.dumps(t.norm.state(), default=str) != json.dumps(fresh.norm.state(), default=str)
+
+
+def test_environment_refuses_other_tasks_at_other_map_sizes():
+    with pytest.raises(ValueError, match="standard"):
+        VecSearch(IDS[:1], ["reliable"], difficulty="private", size=48)
+
+
+# ---- Gate S2 QA attempt 1, blocker 2: compare checks the EXP-012 run labels -------------------
+def test_compare_checks_the_exp012_run_labels():
+    ok_src = {"drones": 3, "size": 42}
+    ok_ft = {"drones": 4, "size": 48, "init_from": "x/final.pt", "init_sha256": "ab"}
+    rung = {"drones": 4, "size": 48}
+    compare.check_exp012_run("g1t_sf", ok_src, rung, "z")            # zero-shot copy at a rung
+    compare.check_exp012_run("g1t_sf_ft", ok_ft, rung, "f")
+    compare.check_exp012_run("g1t_sf_scratch", {"drones": 4, "size": 48}, rung, "c")
+    bad = [("g1t_sf", {"drones": 4, "size": 48}, rung),                    # source not at 3/42
+           ("g1t_sf_ft", {"drones": 4, "size": 48}, rung),                 # fine-tune without source
+           ("g1t_sf_scratch", ok_ft, rung),                                # scratch with a source
+           ("g1t_sf_x", {"drones": 6, "size": 60, "init_sha256": "ab"}, {"drones": 6, "size": 60}),
+           ("g1t_sf_ft", ok_ft, {"drones": 6, "size": 60}),                # evaluated elsewhere
+           ("g1t_sf_scratch", {"drones": 6, "size": 60}, rung)]
+    for label, cfg, header in bad:
+        with pytest.raises(compare.CompareError):
+            compare.check_exp012_run(label, cfg, header, "bad")
+
+
+# ---- EXP-012 analysis script (Gate S2 QA attempt 1, blocker 3) --------------------------------
+def _write_eval(path, n, size, capped, seed=None, sha="x", actions="sampled"):
+    from eval.rl_eval import write_results
+    from eval.run_matrix import Outcome
+    m = capped.shape[1]
+    z = np.zeros(m, int)
+    results = {r: Outcome(np.arange(20_000_000, 20_000_000 + m), [r] * m, capped[k] < 70,
+                          z.astype(bool), (capped[k] * 2).astype(int), z, z, z, z, z, z, z)
+               for k, r in enumerate(C.RADIOS)}
+    header = {"split": "validation", "full_split": True, "drones": n, "size": size,
+              "actions": actions, "seed": seed, "checkpoint_sha256": sha}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_results(path.parent, path.stem, results, header)
+
+
+def _rung(root, n, size, z, f, refs):
+    base = root / f"n{n}_s{size}"
+    for arm, label, vals in (("Z", "g1t_sf", z), ("F", "g1t_sf_ft", f)):
+        for s in range(4):
+            d = base / label / f"seed{s}"
+            _write_eval(d / "eval_validation_sampled.npz", n, size, vals[s], seed=s, sha=f"{label}{s}")
+            (d / "done.json").write_text(json.dumps({"final_sha256": f"{label}{s}"}))
+    for p, v in refs.items():
+        _write_eval(base / "scripted" / f"eval_validation_{p}.npz", n, size, v)
+
+
+def test_exp012_transfer_rule_per_rung_and_arm(tmp_path):
+    from experiments import exp012_transfer as et
+    rng = np.random.default_rng(0)
+    base = rng.uniform(15, 40, (5, 300))
+    refs = {"b1_sweep": base + 4, "b2_greedy": base, "b2_radio_greedy": base + 1}
+    noise = rng.normal(0, 15, (5, 300))
+    noise -= noise.mean()
+    # 4@48: Z clearly better, F crosses 0 (tiny noisy gain); 6@60: Z has one worse seed, F better
+    _rung(tmp_path, 4, 48, np.stack([base - 3] * 4), np.stack([base - 0.1 + noise] * 4), refs)
+    _rung(tmp_path, 6, 60, np.stack([base - 4] * 3 + [base + 1]), np.stack([base - 5] * 4), refs)
+    s = et.summarise(tmp_path, [(4, 48), (6, 60)], [0, 1, 2, 3], "sampled", resamples=500)
+    assert s["4@48"]["best_reference"] == "b2_greedy"
+    assert s["4@48"]["arms"]["Z"]["transfers"] and not s["4@48"]["arms"]["F"]["transfers"]
+    f48 = s["4@48"]["arms"]["F"]
+    assert f48["low"] < 0 < f48["high"]
+    z60 = s["6@60"]["arms"]["Z"]
+    assert z60["high"] < 0 and z60["seeds_better"] == 3 and not z60["transfers"]
+    assert s["6@60"]["arms"]["F"]["transfers"]
+    assert "| 4@48 m |" in et.table(s, "sampled", [0, 1, 2, 3])
+
+
+def test_exp012_transfer_refuses_wrong_map_and_unchecked_checkpoints(tmp_path):
+    from experiments import exp012_transfer as et
+    base = np.full((5, 20), 20.0)
+    refs = {p: base + 1 for p in et.REFERENCES}
+    _rung(tmp_path, 4, 48, np.stack([base] * 4), np.stack([base] * 4), refs)
+    _write_eval(tmp_path / "n4_s48" / "scripted" / "eval_validation_b2_greedy.npz", 4, 42,
+                base)                                         # reference simulated at 42 m
+    with pytest.raises(SystemExit, match="42 m"):
+        et.summarise(tmp_path, [(4, 48)], [0, 1, 2, 3], "sampled", resamples=50)
+    _rung(tmp_path, 4, 48, np.stack([base] * 4), np.stack([base] * 4), refs)
+    (tmp_path / "n4_s48" / "g1t_sf_ft" / "seed2" / "done.json").write_text(
+        json.dumps({"final_sha256": "other"}))
+    with pytest.raises(SystemExit, match="done.json"):
+        et.summarise(tmp_path, [(4, 48)], [0, 1, 2, 3], "sampled", resamples=50)
+    with pytest.raises(SystemExit, match="pre-registers"):
+        et.main(["--root", str(tmp_path), "--rungs", "4@48", "--seeds", "0", "1"])

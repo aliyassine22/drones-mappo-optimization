@@ -223,7 +223,9 @@ def main(argv=None) -> None:
     header = {"kind": "rl", "run_dir": str(run.resolve()), "checkpoint": str(checkpoint.resolve()),
               "checkpoint_sha256": sha, **id_header(args.split, ids, args.limit),
               "actions": args.actions, "physics": physics_for(args.split), **settings,
-              "drones": drones, "size": size, "batch": args.batch, "device": args.device,
+              "drones": drones, "size": size,
+              "particles_used": arena(size).particles(settings["particles"]),
+              "batch": args.batch, "device": args.device,
               "timestamp_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(
                   timespec="seconds")}
     entry = ledger.begin(header, key=sha, reuse_test=args.reuse_test)

@@ -256,6 +256,21 @@ def train_commits(run_dir: Path) -> list:
     return found or [None]       # no training manifest: refused as "no commit recorded"
 
 
+def check_exp012_run(label: str, cfg: dict, header: dict, where) -> None:
+    """EXP-012 labels (Gate S2 QA attempt 1, blocker 2): the source is trained at 3 drones on the
+    42 m map; only the fine-tune has a fine-tune source; a run trained at a rung is evaluated at
+    that rung (the training team and map equal the evaluation header's)."""
+    train = (int(cfg.get("drones", 3)), int(cfg.get("size", 42)))
+    evaluated = (int(header.get("drones", 3)), int(header.get("size", 42)))
+    has_init = bool(cfg.get("init_from")) or bool(cfg.get("init_sha256"))
+    if label == "g1t_sf" and train != (3, 42):
+        raise CompareError(f"{where}: {label} must be trained at 3 drones / 42 m, got {train}")
+    if (label == "g1t_sf_ft") != has_init:
+        raise CompareError(f"{where}: init_from must be set for g1t_sf_ft only (label {label})")
+    if label != "g1t_sf" and train != evaluated:
+        raise CompareError(f"{where}: {label} trained at {train} but evaluated at {evaluated}")
+
+
 def check_configs(configs: dict) -> None:
     """Refuse when run configs differ in a key outside ALLOWED_CONFIG_DIFFERENCES."""
     (name0, c0), rest = next(iter(configs.items())), list(configs.items())[1:]
@@ -297,6 +312,8 @@ def load(args) -> tuple:
             for k, v in LABEL_SETTINGS.get(m, {}).items():
                 if cfg.get(k, LATER_FIELDS.get(k)) != v:
                     raise CompareError(f"{f['config']}: {k} = {cfg.get(k)!r}, label {m} requires {v!r}")
+            if m in EXP012_LABELS:
+                check_exp012_run(m, cfg, header, f["config"])
         if m in CONFIG_METHOD and header.get("method") != CONFIG_METHOD[m]:
             raise CompareError(f"{f['npz']} is method {header.get('method')!r}, expected "
                                f"{CONFIG_METHOD[m]!r} for {m}")

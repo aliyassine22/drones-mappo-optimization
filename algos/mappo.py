@@ -493,11 +493,11 @@ class Trainer:
                         ent_sum += float(entropy.sum())
                         pi_sum += float(pi_loss)
                         v_sum += float(v_loss)
-                diag["grad_actor"].append(self._grad_norm(self.actor))
-                diag["grad_critic"].append(self._grad_norm(self.critic))
                 if self.updates < cfg.actor_freeze_updates:
                     for p in self.actor.parameters():      # EXP-012 critic-only warm-up
                         p.grad = None
+                diag["grad_actor"].append(self._grad_norm(self.actor))
+                diag["grad_critic"].append(self._grad_norm(self.critic))
                 grad = nn.utils.clip_grad_norm_(self.params, cfg.max_grad_norm)
                 diag["clipped"].append(float(grad) > cfg.max_grad_norm)
                 self.opt.step()

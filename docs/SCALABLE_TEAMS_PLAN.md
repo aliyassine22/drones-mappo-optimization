@@ -62,7 +62,7 @@ Allowed sides: multiples of the 3 m cell from 30 to 72 m. Scale s = side / 42. P
 | particles | round(2048 s²) per viewer | 2048 | 2675 | 3385 | 4180 |
 | belief input | log1p(cells · p), cells of the map | 196 | 256 | 324 | 400 |
 | time channel | t / H | | | | |
-| scripted references | sectors of width L / n; Sweep lanes scaled with the sector | as now | | | |
+| scripted references | sectors of width L / n; Sweep lanes scaled with the sector; Sweep rows every 5 m from y = 8 m to at most L − 4 m (added at Gate S2 QA attempt 1: 7 rows at 42 m as now, 8/9/10 rows at 48/54/60 m) | as now | | | |
 
 Radio loss fractions at 48/54/60 m (scattered / burst5 / burst25): 24.6/26.3/21.9%, 24.8/23.3/19.4%, 25.2/24.5/17.5% (25% at 42 m). Burst25 cannot keep 25% with whole bursts; reported, not corrected.
 
@@ -82,8 +82,11 @@ Any grid size, any team size, permutation-equivariant (actor) and invariant (cri
 ### Evaluation and records
 `size` in configs, evaluation headers (`eval.rl_eval --size`, `eval.scripted_eval --size`), ledger and `eval.compare` (missing = 42; mixing sizes refused). Modal: transfer evaluations at (drones, size) pairs and fine-tune runs from a run on the volume.
 
+### Parent fingerprint for Gate S
+`tests/data/g1t_noid_cpu_fingerprint_61791fc.json` (g1t_noid CPU training fingerprint) was recorded on the implementer's laptop at the EXP-011 run commit 61791fc and is registered in `compare.GOLDEN_PARENTS`, so Gate S can compare the EXP-012 source with the EXP-011 runs (`--parent-commit 61791fc…`). Machine-specific (D-025) in the opposite direction to the six older goldens: it passes on this laptop and will likely fail on the other collaborator's.
+
 ### Gate S2 checks
-Default map bit-identical (same-machine base-vs-head equivalence, D-025, plus the suite); arena rules above unit-tested; information rules (radio off, lossy oracle, private reports) at 60 m with 6 drones; size-free networks equivariant/invariant and running at every grid size; fine-tune loading and the warm-up freezing tested; compare/ledger refuse mixed sizes.
+Default map bit-identical (same-machine base-vs-head equivalence, D-025, plus the suite); arena rules above unit-tested; information rules (radio off, lossy oracle) at 60 m with 6 drones; the private variant and the hard/mismatch variants are refused at other map sizes (Config and VecSearch; they are not defined there); size-free networks equivariant/invariant and running at every grid size; fine-tune loading and the warm-up freezing tested; compare/ledger refuse mixed sizes.
 
 ## Log
 - 2026-12-05: plan agreed with the user (defaults: G1-T base, S0 + S1a now, team sizes {2, 3, 4, 5, 6}); branch created from `e89ba02`; nothing pushed from the test-split work yet.
@@ -94,3 +97,4 @@ Default map bit-identical (same-machine base-vs-head equivalence, D-025, plus th
 - 2026-12-06: EXP-011 results recorded (awaiting QA): Gate 1 non-inferior; transfers at 2, 4, 5, 6 drones; duplicate rate rises away from the trained size (input for EXP-012). About $8.6 spent of $30.
 - 2026-12-06: EXP-011 QA PASS WITH NOTES (attempt 1). Owed tests added (Gate S0 notes 4–5, EXP-011 note 7); mutants M03–M05, M07 caught.
 - 2026-12-06: D-027: EXP-012 replaced by scaled transfer (team and map grow together); mixed-size draft and S2 absorbed.
+- 2026-12-06: Gate S2 QA attempt 1 FAIL (tests missed 14 of 29 mutants; compare label checks too loose; pre-registration ambiguous). Fixed: tests for each surviving mutant (all caught), compare `check_exp012_run`, experiments/exp012_transfer.py, rewritten EXP-012 rules (H1–H4). User: X dropped (D-028), scratch control C dropped (D-029).

@@ -43,6 +43,8 @@ class VecSearch:
         self.horizon = self.arena.horizon
         if physics == "bullet" and not self.arena.original:
             raise ValueError("physics 'bullet' supports only the original 42 m map")
+        if difficulty != "standard" and not self.arena.original:
+            raise ValueError("other map sizes are defined for the standard task only (Gate S2)")
         self.physics = physics
         self.event_radio = event_radio
         # G1 training rollouts (guide 8): keep running after a real detection, as if every scan
