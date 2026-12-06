@@ -1,6 +1,6 @@
 # EXP-012 G3 Communication Credit (send/silent action + counterfactual message credit)
 
-- **Status:** results recorded; **decision by the pre-registered rule: DROP**; awaiting QA.
+- **Status:** **DROP** by the pre-registered rule; QA PASS WITH NOTES (docs/qa/QA-EXP012-2026-12-06.md). The flag stays in the code, off by default; G3 is not stacked.
 - **Date / author:** 2026-12-06, implementation agent. This plan was written **before** any G3 code or run.
 - **User approval:** "proceed with g3 in modal please" (2026-12-06). This answered the request to raise the Modal budget by about $10 for G3 (D-021).
 - **Increment:** G3 (guide section 8). **Parent:** G1-T Time-Aligned Objective (D-018).
@@ -90,6 +90,7 @@ The plan was: 1 seed (seed 900), 10 updates on Modal, no evaluation. The pilot c
 - The delivery gain is non-zero in about 4% of drone-steps, with |gain| ≤ 1e-5 at the 99th percentile.
 - One send costs 8e-4 (80 bytes × λ).
 - So, early in training, C_i is almost all byte cost (OQ-G3-3). λ stays at the pre-registered value.
+- This changes during training (QA note 4): at the last update the message-value part is 3.1–4.3e-4 per drone-step against a byte cost of about 2.5–3.1e-4, and the net credit is positive in all 4 seeds.
 - A G3 rollout took 18.5 s against 6.4 s for the parent on CPU: the extra cost is the counterfactual actor passes and the grids. The Modal pilot measures this on GPU.
 
 ## Budget
@@ -120,7 +121,7 @@ Validation, 1000 missions × 5 radios, sampled actions; per-seed capped time:
 | G3 forced always-send | 8.58, 8.48, 8.43, 8.72 | 8.55 | 1304 | 0.994 |
 | G3 forced never-send | 10.60, 10.32, 10.01, 10.56 | 10.37 | 0 | 0.991 |
 
-Scripted references on the same variant and missions: B3 Transit 11.74 s, B3 Lookahead 11.97 s. The parent is 3.37 s faster than B3 Transit, interval [2.88, 3.87].
+Scripted references on the same variant and missions: B3 Transit 11.74 s, B3 Lookahead 11.97 s. The G1-T parent is 3.37 s faster than B3 Transit, interval [2.88, 3.87] (this interval is for the parent only).
 
 ### Pre-registered decision
 - (a) Non-inferiority, G3 − parent capped time: **+0.20 s [+0.04, +0.36]**, all 4 seeds slower. The upper end, +0.36 s, exceeds the +0.30 s margin, so (a) **fails**.
@@ -128,18 +129,19 @@ Scripted references on the same variant and missions: B3 Transit 11.74 s, B3 Loo
 - **Decision by the rule: DROP.** G3 is not stacked. Mode actions agree: +0.23 s [+0.07, +0.39].
 
 ### Credit attribution and controls (not part of the rule)
-- **G3a − parent:** time +0.04 s [−0.12, +0.20], no difference; bytes −163 [−215, −111], claim. The send action alone already saves 13% of the bytes at no measurable time cost.
+- **G3a − parent:** time +0.04 s [−0.12, +0.20], no difference; bytes −163 [−215, −111], claim. The send action alone saves 13% of the bytes; its time difference is non-inferior within the 0.30 s margin (not shown to be zero).
 - **G3 − G3a:**
   - bytes −277 [−350, −206], claim: the credit saves another 26%;
   - time +0.16 s [−0.01, +0.32], 0/4 seeds faster: no claim, but the point estimate is slower.
 - **G3's learned send rule versus always-send, same actor:** time +0.02 s [−0.15, +0.19], bytes −498 [−591, −413], claim (−38%).
-  - The learned decision of *when* to stay silent costs no measurable time.
-  - G3's slowdown against the parent is therefore in its movement policy: forced to always send, G3 takes 8.55 s against the parent's 8.38 s.
+  - G3's learned send rule and always-send are not distinguishable in time.
+  - Forced to always send, G3 takes 8.55 s against the parent's 8.38 s: +0.18 s [−0.01, +0.36], 0/4 seeds (QA computation). The point estimate suggests the slowdown is in the movement policy, but this is **inconclusive**.
 - **Value of communication (never-send − always-send):** G3a +2.21 s [+1.84, +2.60]; G3 +1.82 s [+1.42, +2.23]. Communication matters on this variant, as EXP-007 predicted.
 
 ### Interpretation
 - The hypothesis was "as fast as or faster than the parent, with fewer bytes". Only the bytes part holds.
-- The credit does teach selective sending: G3's learned send rule matches always-send speed with 38% fewer bytes. But G3's search policy is about 0.2 s slower than the parent's.
+- The credit is associated with selective sending: G3's learned send rule is not distinguishable in time from always-send, with 38% fewer bytes. But G3 is about 0.2 s slower than the parent.
+- G3 and G3a differ in three ways (the message-value term, the byte cost and the per-drone critic), so the extra 26% byte saving cannot be attributed to the message-value term alone (QA note 4).
 - Plausible causes, **not tested**:
   - the noisier per-drone mixed reward and the V(s, i) critic (G2 showed no benefit from the same pattern);
   - training with fewer delivered messages.
