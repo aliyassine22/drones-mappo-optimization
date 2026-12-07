@@ -1,0 +1,595 @@
+[git status] 
+== scripted 4/48 00:41:21
+b1_sweep             detection 0.872  crash 0.000  capped_s 28.568  duplicate_scans 0.019  coverage 52.813  sent 14511.584
+b2_greedy            detection 0.793  crash 0.000  capped_s 23.408  duplicate_scans 0.061  coverage 26.583  sent 10735.904
+b2_radio_greedy      detection 0.784  crash 0.000  capped_s 23.260  duplicate_scans 0.356  coverage 21.228  sent 9761.844
+b3_lookahead_rt      detection 0.974  crash 0.000  capped_s 13.419  duplicate_scans 0.024  coverage 29.304  sent 5336.232
+[git status]  M results/eval_ledger.jsonl;
+== scripted 5/54 00:44:31
+b1_sweep             detection 0.907  crash 0.000  capped_s 30.733  duplicate_scans 0.108  coverage 71.937  sent 26910.315
+b2_greedy            detection 0.830  crash 0.000  capped_s 23.861  duplicate_scans 0.053  coverage 30.867  sent 17006.933
+b2_radio_greedy      detection 0.810  crash 0.000  capped_s 23.942  duplicate_scans 0.418  coverage 22.053  sent 15491.280
+b3_lookahead_rt      detection 0.985  crash 0.000  capped_s 12.952  duplicate_scans 0.057  coverage 28.177  sent 6861.088
+[git status]  M results/eval_ledger.jsonl;
+== scripted 6/60 00:50:04
+b1_sweep             detection 0.920  crash 0.000  capped_s 33.248  duplicate_scans 0.056  coverage 91.618  sent 45445.307
+b2_greedy            detection 0.852  crash 0.000  capped_s 24.468  duplicate_scans 0.074  coverage 35.037  sent 25380.107
+b2_radio_greedy      detection 0.825  crash 0.000  capped_s 24.873  duplicate_scans 0.507  coverage 23.002  sent 22398.967
+b3_lookahead_rt      detection 0.995  crash 0.000  capped_s 13.207  duplicate_scans 0.046  coverage 30.777  sent 9609.813
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf_ft 4/48 seed0 sampled 00:57:49
+reliable   detection 0.980  crash 0.000  capped_s 12.270  duplicate_scans 0.038  coverage 25.113  sent 5721.660
+scattered  detection 0.983  crash 0.000  capped_s 12.608  duplicate_scans 0.045  coverage 25.795  sent 6007.360
+burst5     detection 0.983  crash 0.000  capped_s 12.318  duplicate_scans 0.049  coverage 25.273  sent 5758.660
+burst25    detection 0.980  crash 0.000  capped_s 13.003  duplicate_scans 0.071  coverage 25.898  sent 6344.060
+off        detection 0.945  crash 0.000  capped_s 13.952  duplicate_scans 0.133  coverage 25.892  sent 0.000
+all        detection 0.974  crash 0.000  capped_s 12.830  duplicate_scans 0.067  coverage 25.594  sent 4766.348
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf_ft 4/48 seed0 mode 00:58:54
+reliable   detection 0.982  crash 0.000  capped_s 12.131  duplicate_scans 0.035  coverage 25.002  sent 5610.100
+scattered  detection 0.982  crash 0.000  capped_s 12.284  duplicate_scans 0.043  coverage 25.365  sent 5743.260
+burst5     detection 0.985  crash 0.000  capped_s 12.232  duplicate_scans 0.053  coverage 25.175  sent 5702.900
+burst25    detection 0.978  crash 0.000  capped_s 12.673  duplicate_scans 0.084  coverage 25.553  sent 6067.580
+off        detection 0.948  crash 0.000  capped_s 13.872  duplicate_scans 0.136  coverage 26.203  sent 0.000
+all        detection 0.975  crash 0.000  capped_s 12.638  duplicate_scans 0.070  coverage 25.460  sent 4624.768
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf_ft 4/48 seed1 sampled 00:59:59
+reliable   detection 0.987  crash 0.000  capped_s 12.202  duplicate_scans 0.032  coverage 25.397  sent 5785.740
+scattered  detection 0.978  crash 0.000  capped_s 12.314  duplicate_scans 0.038  coverage 25.542  sent 5874.960
+burst5     detection 0.990  crash 0.000  capped_s 11.963  duplicate_scans 0.046  coverage 24.858  sent 5581.060
+burst25    detection 0.982  crash 0.000  capped_s 12.824  duplicate_scans 0.073  coverage 26.142  sent 6296.120
+off        detection 0.955  crash 0.000  capped_s 13.547  duplicate_scans 0.122  coverage 26.093  sent 0.000
+all        detection 0.978  crash 0.000  capped_s 12.570  duplicate_scans 0.062  coverage 25.606  sent 4707.576
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf_ft 4/48 seed1 mode 01:01:06
+reliable   detection 0.978  crash 0.000  capped_s 12.519  duplicate_scans 0.038  coverage 26.090  sent 6052.180
+scattered  detection 0.983  crash 0.000  capped_s 12.418  duplicate_scans 0.044  coverage 25.877  sent 5969.200
+burst5     detection 0.973  crash 0.000  capped_s 12.916  duplicate_scans 0.060  coverage 26.650  sent 6386.340
+burst25    detection 0.975  crash 0.000  capped_s 12.747  duplicate_scans 0.065  coverage 26.160  sent 6240.000
+off        detection 0.947  crash 0.000  capped_s 13.882  duplicate_scans 0.123  coverage 26.985  sent 0.000
+all        detection 0.971  crash 0.000  capped_s 12.896  duplicate_scans 0.066  coverage 26.352  sent 4929.544
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf_ft 4/48 seed2 sampled 01:02:14
+reliable   detection 0.987  crash 0.000  capped_s 11.822  duplicate_scans 0.038  coverage 24.562  sent 5450.380
+scattered  detection 0.982  crash 0.000  capped_s 12.320  duplicate_scans 0.043  coverage 25.333  sent 5875.880
+burst5     detection 0.972  crash 0.000  capped_s 12.748  duplicate_scans 0.054  coverage 26.037  sent 6229.020
+burst25    detection 0.965  crash 0.000  capped_s 12.975  duplicate_scans 0.084  coverage 25.977  sent 6415.140
+off        detection 0.943  crash 0.000  capped_s 13.720  duplicate_scans 0.149  coverage 25.545  sent 0.000
+all        detection 0.970  crash 0.000  capped_s 12.717  duplicate_scans 0.074  coverage 25.491  sent 4794.084
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf_ft 4/48 seed2 mode 01:03:27
+reliable   detection 0.972  crash 0.000  capped_s 12.483  duplicate_scans 0.039  coverage 25.827  sent 6021.560
+scattered  detection 0.977  crash 0.000  capped_s 12.175  duplicate_scans 0.045  coverage 25.192  sent 5752.180
+burst5     detection 0.982  crash 0.000  capped_s 12.361  duplicate_scans 0.053  coverage 25.688  sent 5902.020
+burst25    detection 0.973  crash 0.000  capped_s 12.959  duplicate_scans 0.082  coverage 26.183  sent 6411.280
+off        detection 0.942  crash 0.000  capped_s 13.859  duplicate_scans 0.157  coverage 25.972  sent 0.000
+all        detection 0.969  crash 0.000  capped_s 12.768  duplicate_scans 0.075  coverage 25.772  sent 4817.408
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf_ft 4/48 seed3 sampled 01:04:34
+reliable   detection 0.975  crash 0.000  capped_s 12.140  duplicate_scans 0.049  coverage 25.588  sent 5648.680
+scattered  detection 0.968  crash 0.000  capped_s 12.834  duplicate_scans 0.057  coverage 26.708  sent 6250.560
+burst5     detection 0.965  crash 0.000  capped_s 13.373  duplicate_scans 0.062  coverage 27.630  sent 6712.540
+burst25    detection 0.975  crash 0.000  capped_s 12.704  duplicate_scans 0.083  coverage 26.192  sent 6123.880
+off        detection 0.937  crash 0.000  capped_s 14.396  duplicate_scans 0.155  coverage 26.642  sent 0.000
+all        detection 0.964  crash 0.000  capped_s 13.090  duplicate_scans 0.081  coverage 26.552  sent 4947.132
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf_ft 4/48 seed3 mode 01:05:42
+reliable   detection 0.987  crash 0.000  capped_s 12.070  duplicate_scans 0.042  coverage 25.735  sent 5580.840
+scattered  detection 0.975  crash 0.000  capped_s 12.445  duplicate_scans 0.048  coverage 26.337  sent 5909.060
+burst5     detection 0.980  crash 0.000  capped_s 12.327  duplicate_scans 0.065  coverage 25.950  sent 5798.280
+burst25    detection 0.973  crash 0.000  capped_s 12.773  duplicate_scans 0.077  coverage 26.588  sent 6182.780
+off        detection 0.938  crash 0.000  capped_s 14.600  duplicate_scans 0.156  coverage 27.107  sent 0.000
+all        detection 0.971  crash 0.000  capped_s 12.843  duplicate_scans 0.078  coverage 26.343  sent 4694.192
+[git status]  M results/eval_ledger.jsonl;
+== b4_sf 4/48 seed0 sampled 01:06:49
+reliable   detection 0.958  crash 0.000  capped_s 15.600  duplicate_scans 0.114  coverage 25.995  sent 8083.920
+scattered  detection 0.955  crash 0.000  capped_s 15.762  duplicate_scans 0.130  coverage 26.205  sent 8222.040
+burst5     detection 0.958  crash 0.000  capped_s 15.568  duplicate_scans 0.149  coverage 25.683  sent 8041.540
+burst25    detection 0.945  crash 0.000  capped_s 16.259  duplicate_scans 0.185  coverage 25.948  sent 8629.800
+off        detection 0.883  crash 0.000  capped_s 20.578  duplicate_scans 0.368  coverage 25.615  sent 0.000
+all        detection 0.940  crash 0.000  capped_s 16.753  duplicate_scans 0.189  coverage 25.889  sent 6595.460
+[git status]  M results/eval_ledger.jsonl;
+== b4_sf 4/48 seed0 mode 01:08:03
+reliable   detection 0.957  crash 0.000  capped_s 13.567  duplicate_scans 0.112  coverage 24.312  sent 6615.240
+scattered  detection 0.947  crash 0.000  capped_s 14.042  duplicate_scans 0.131  coverage 24.845  sent 7017.560
+burst5     detection 0.957  crash 0.000  capped_s 14.032  duplicate_scans 0.142  coverage 24.467  sent 7001.600
+burst25    detection 0.950  crash 0.000  capped_s 14.519  duplicate_scans 0.175  coverage 24.160  sent 7427.720
+off        detection 0.882  crash 0.000  capped_s 19.032  duplicate_scans 0.379  coverage 23.678  sent 0.000
+all        detection 0.938  crash 0.000  capped_s 15.038  duplicate_scans 0.188  coverage 24.292  sent 5612.424
+[git status]  M results/eval_ledger.jsonl;
+== b4_sf 4/48 seed1 sampled 01:09:13
+reliable   detection 0.955  crash 0.000  capped_s 14.800  duplicate_scans 0.141  coverage 25.878  sent 7467.840
+scattered  detection 0.970  crash 0.000  capped_s 14.521  duplicate_scans 0.154  coverage 25.335  sent 7216.000
+burst5     detection 0.958  crash 0.000  capped_s 15.608  duplicate_scans 0.184  coverage 26.497  sent 8102.980
+burst25    detection 0.945  crash 0.000  capped_s 15.871  duplicate_scans 0.210  coverage 26.367  sent 8329.620
+off        detection 0.892  crash 0.000  capped_s 20.225  duplicate_scans 0.432  coverage 25.627  sent 0.000
+all        detection 0.944  crash 0.000  capped_s 16.205  duplicate_scans 0.224  coverage 25.941  sent 6223.288
+[git status]  M results/eval_ledger.jsonl;
+== b4_sf 4/48 seed1 mode 01:10:20
+reliable   detection 0.968  crash 0.000  capped_s 13.382  duplicate_scans 0.129  coverage 24.227  sent 6424.580
+scattered  detection 0.960  crash 0.000  capped_s 13.635  duplicate_scans 0.153  coverage 24.265  sent 6602.340
+burst5     detection 0.962  crash 0.000  capped_s 13.989  duplicate_scans 0.189  coverage 24.495  sent 6872.180
+burst25    detection 0.967  crash 0.000  capped_s 14.528  duplicate_scans 0.228  coverage 24.717  sent 7326.480
+off        detection 0.910  crash 0.000  capped_s 18.648  duplicate_scans 0.439  coverage 24.110  sent 0.000
+all        detection 0.953  crash 0.000  capped_s 14.837  duplicate_scans 0.228  coverage 24.363  sent 5445.116
+[git status]  M results/eval_ledger.jsonl;
+== b4_sf 4/48 seed2 sampled 01:11:34
+reliable   detection 0.960  crash 0.000  capped_s 14.957  duplicate_scans 0.125  coverage 24.548  sent 7610.820
+scattered  detection 0.965  crash 0.000  capped_s 14.787  duplicate_scans 0.144  coverage 24.195  sent 7455.940
+burst5     detection 0.965  crash 0.002  capped_s 15.128  duplicate_scans 0.158  coverage 24.477  sent 7671.080
+burst25    detection 0.960  crash 0.000  capped_s 15.341  duplicate_scans 0.191  coverage 24.452  sent 7918.220
+off        detection 0.900  crash 0.000  capped_s 19.112  duplicate_scans 0.421  coverage 24.097  sent 0.000
+all        detection 0.950  crash 0.000  capped_s 15.865  duplicate_scans 0.208  coverage 24.354  sent 6131.212
+[git status]  M results/eval_ledger.jsonl;
+== b4_sf 4/48 seed2 mode 01:12:49
+reliable   detection 0.962  crash 0.000  capped_s 14.271  duplicate_scans 0.118  coverage 24.063  sent 7200.860
+scattered  detection 0.955  crash 0.000  capped_s 14.417  duplicate_scans 0.134  coverage 24.188  sent 7310.100
+burst5     detection 0.962  crash 0.000  capped_s 14.899  duplicate_scans 0.159  coverage 24.652  sent 7703.640
+burst25    detection 0.963  crash 0.000  capped_s 14.502  duplicate_scans 0.193  coverage 23.717  sent 7385.000
+off        detection 0.905  crash 0.000  capped_s 17.497  duplicate_scans 0.381  coverage 23.243  sent 0.000
+all        detection 0.949  crash 0.000  capped_s 15.117  duplicate_scans 0.197  coverage 23.973  sent 5919.920
+[git status]  M results/eval_ledger.jsonl;
+== b4_sf 4/48 seed3 sampled 01:13:58
+reliable   detection 0.960  crash 0.002  capped_s 15.273  duplicate_scans 0.099  coverage 26.382  sent 7753.500
+scattered  detection 0.962  crash 0.000  capped_s 15.279  duplicate_scans 0.116  coverage 26.180  sent 7770.920
+burst5     detection 0.967  crash 0.000  capped_s 15.376  duplicate_scans 0.125  coverage 26.117  sent 7844.100
+burst25    detection 0.958  crash 0.000  capped_s 15.268  duplicate_scans 0.151  coverage 25.808  sent 7727.280
+off        detection 0.902  crash 0.000  capped_s 18.400  duplicate_scans 0.314  coverage 25.312  sent 0.000
+all        detection 0.950  crash 0.000  capped_s 15.919  duplicate_scans 0.161  coverage 25.960  sent 6219.160
+[git status]  M results/eval_ledger.jsonl;
+== b4_sf 4/48 seed3 mode 01:15:12
+reliable   detection 0.948  crash 0.003  capped_s 14.298  duplicate_scans 0.131  coverage 25.765  sent 7164.880
+scattered  detection 0.957  crash 0.000  capped_s 13.701  duplicate_scans 0.145  coverage 24.910  sent 6662.400
+burst5     detection 0.957  crash 0.005  capped_s 14.286  duplicate_scans 0.159  coverage 25.592  sent 7118.960
+burst25    detection 0.947  crash 0.007  capped_s 14.370  duplicate_scans 0.178  coverage 25.263  sent 7117.480
+off        detection 0.925  crash 0.000  capped_s 16.674  duplicate_scans 0.338  coverage 24.122  sent 0.000
+all        detection 0.947  crash 0.003  capped_s 14.666  duplicate_scans 0.190  coverage 25.130  sent 5612.744
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf 4/48 seed0 sampled 01:16:25
+reliable   detection 0.978  crash 0.000  capped_s 12.618  duplicate_scans 0.047  coverage 25.565  sent 6035.200
+scattered  detection 0.970  crash 0.000  capped_s 12.953  duplicate_scans 0.048  coverage 26.213  sent 6338.080
+burst5     detection 0.975  crash 0.000  capped_s 12.624  duplicate_scans 0.057  coverage 25.668  sent 6043.060
+burst25    detection 0.982  crash 0.000  capped_s 12.736  duplicate_scans 0.078  coverage 25.668  sent 6118.840
+off        detection 0.942  crash 0.000  capped_s 14.016  duplicate_scans 0.136  coverage 26.187  sent 0.000
+all        detection 0.969  crash 0.000  capped_s 12.989  duplicate_scans 0.074  coverage 25.860  sent 4907.036
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf 4/48 seed0 mode 01:17:38
+reliable   detection 0.977  crash 0.000  capped_s 12.787  duplicate_scans 0.052  coverage 26.165  sent 6161.040
+scattered  detection 0.977  crash 0.000  capped_s 12.857  duplicate_scans 0.068  coverage 26.302  sent 6230.860
+burst5     detection 0.978  crash 0.000  capped_s 12.867  duplicate_scans 0.067  coverage 26.283  sent 6234.260
+burst25    detection 0.975  crash 0.000  capped_s 13.085  duplicate_scans 0.083  coverage 26.305  sent 6403.540
+off        detection 0.945  crash 0.000  capped_s 13.844  duplicate_scans 0.143  coverage 26.108  sent 0.000
+all        detection 0.970  crash 0.000  capped_s 13.088  duplicate_scans 0.082  coverage 26.233  sent 5005.940
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf 4/48 seed1 sampled 01:18:46
+reliable   detection 0.983  crash 0.000  capped_s 12.502  duplicate_scans 0.046  coverage 25.828  sent 5980.160
+scattered  detection 0.975  crash 0.000  capped_s 12.660  duplicate_scans 0.048  coverage 26.103  sent 6113.520
+burst5     detection 0.973  crash 0.000  capped_s 12.797  duplicate_scans 0.062  coverage 26.277  sent 6229.660
+burst25    detection 0.983  crash 0.000  capped_s 12.666  duplicate_scans 0.076  coverage 25.772  sent 6094.640
+off        detection 0.950  crash 0.000  capped_s 14.078  duplicate_scans 0.131  coverage 26.810  sent 0.000
+all        detection 0.973  crash 0.000  capped_s 12.941  duplicate_scans 0.073  coverage 26.158  sent 4883.596
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf 4/48 seed1 mode 01:19:59
+reliable   detection 0.982  crash 0.000  capped_s 12.219  duplicate_scans 0.050  coverage 25.272  sent 5760.240
+scattered  detection 0.977  crash 0.000  capped_s 12.550  duplicate_scans 0.055  coverage 25.823  sent 6056.680
+burst5     detection 0.973  crash 0.000  capped_s 12.511  duplicate_scans 0.075  coverage 25.528  sent 6009.640
+burst25    detection 0.978  crash 0.000  capped_s 12.561  duplicate_scans 0.080  coverage 25.458  sent 6033.100
+off        detection 0.945  crash 0.002  capped_s 14.173  duplicate_scans 0.131  coverage 26.777  sent 0.000
+all        detection 0.971  crash 0.000  capped_s 12.803  duplicate_scans 0.078  coverage 25.772  sent 4771.932
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf 4/48 seed2 sampled 01:21:11
+reliable   detection 0.982  crash 0.000  capped_s 12.235  duplicate_scans 0.037  coverage 25.357  sent 5783.520
+scattered  detection 0.975  crash 0.000  capped_s 12.621  duplicate_scans 0.049  coverage 25.918  sent 6117.920
+burst5     detection 0.968  crash 0.000  capped_s 12.879  duplicate_scans 0.066  coverage 26.075  sent 6337.920
+burst25    detection 0.975  crash 0.000  capped_s 12.923  duplicate_scans 0.074  coverage 26.105  sent 6356.700
+off        detection 0.955  crash 0.000  capped_s 13.912  duplicate_scans 0.147  coverage 26.053  sent 0.000
+all        detection 0.971  crash 0.000  capped_s 12.914  duplicate_scans 0.075  coverage 25.902  sent 4919.212
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf 4/48 seed2 mode 01:22:24
+reliable   detection 0.980  crash 0.000  capped_s 12.492  duplicate_scans 0.040  coverage 25.698  sent 5999.020
+scattered  detection 0.973  crash 0.000  capped_s 12.575  duplicate_scans 0.046  coverage 25.820  sent 6064.020
+burst5     detection 0.990  crash 0.000  capped_s 12.213  duplicate_scans 0.054  coverage 25.310  sent 5743.300
+burst25    detection 0.977  crash 0.000  capped_s 12.891  duplicate_scans 0.085  coverage 26.040  sent 6313.340
+off        detection 0.955  crash 0.000  capped_s 13.464  duplicate_scans 0.145  coverage 25.603  sent 0.000
+all        detection 0.975  crash 0.000  capped_s 12.727  duplicate_scans 0.074  coverage 25.694  sent 4823.936
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf 4/48 seed3 sampled 01:23:32
+reliable   detection 0.973  crash 0.000  capped_s 12.771  duplicate_scans 0.046  coverage 26.445  sent 6177.760
+scattered  detection 0.973  crash 0.000  capped_s 12.953  duplicate_scans 0.056  coverage 26.627  sent 6336.880
+burst5     detection 0.980  crash 0.000  capped_s 12.857  duplicate_scans 0.061  coverage 26.677  sent 6251.380
+burst25    detection 0.967  crash 0.000  capped_s 13.173  duplicate_scans 0.078  coverage 26.838  sent 6516.820
+off        detection 0.940  crash 0.002  capped_s 14.969  duplicate_scans 0.166  coverage 27.287  sent 0.000
+all        detection 0.967  crash 0.000  capped_s 13.345  duplicate_scans 0.082  coverage 26.775  sent 5056.568
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf 4/48 seed3 mode 01:24:46
+reliable   detection 0.980  crash 0.000  capped_s 12.251  duplicate_scans 0.048  coverage 25.703  sent 5767.520
+scattered  detection 0.987  crash 0.000  capped_s 12.232  duplicate_scans 0.053  coverage 25.788  sent 5753.780
+burst5     detection 0.983  crash 0.000  capped_s 12.539  duplicate_scans 0.068  coverage 26.038  sent 6007.860
+burst25    detection 0.975  crash 0.000  capped_s 12.880  duplicate_scans 0.083  coverage 26.358  sent 6298.960
+off        detection 0.947  crash 0.000  capped_s 14.313  duplicate_scans 0.172  coverage 26.560  sent 0.000
+all        detection 0.974  crash 0.000  capped_s 12.843  duplicate_scans 0.085  coverage 26.090  sent 4765.624
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf_ft 5/54 seed0 sampled 01:25:58
+reliable   detection 0.995  crash 0.000  capped_s 12.592  duplicate_scans 0.064  coverage 29.163  sent 8533.360
+scattered  detection 0.988  crash 0.000  capped_s 12.539  duplicate_scans 0.067  coverage 29.110  sent 8465.573
+burst5     detection 0.990  crash 0.000  capped_s 12.906  duplicate_scans 0.087  coverage 29.780  sent 8963.093
+burst25    detection 0.987  crash 0.000  capped_s 13.393  duplicate_scans 0.103  coverage 30.335  sent 9668.133
+off        detection 0.967  crash 0.000  capped_s 14.372  duplicate_scans 0.193  coverage 30.562  sent 0.000
+all        detection 0.985  crash 0.000  capped_s 13.160  duplicate_scans 0.103  coverage 29.790  sent 7126.032
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf_ft 5/54 seed0 mode 01:27:29
+reliable   detection 0.988  crash 0.000  capped_s 12.803  duplicate_scans 0.073  coverage 29.890  sent 8801.360
+scattered  detection 0.990  crash 0.000  capped_s 13.272  duplicate_scans 0.092  coverage 30.805  sent 9483.520
+burst5     detection 0.988  crash 0.000  capped_s 13.112  duplicate_scans 0.095  coverage 30.452  sent 9246.507
+burst25    detection 0.987  crash 0.000  capped_s 13.246  duplicate_scans 0.112  coverage 30.272  sent 9442.453
+off        detection 0.968  crash 0.000  capped_s 13.739  duplicate_scans 0.191  coverage 29.873  sent 0.000
+all        detection 0.984  crash 0.000  capped_s 13.234  duplicate_scans 0.112  coverage 30.258  sent 7394.768
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf_ft 5/54 seed1 sampled 01:29:00
+reliable   detection 0.990  crash 0.000  capped_s 12.751  duplicate_scans 0.061  coverage 29.430  sent 8643.787
+scattered  detection 0.987  crash 0.000  capped_s 12.898  duplicate_scans 0.074  coverage 29.633  sent 8849.067
+burst5     detection 0.990  crash 0.000  capped_s 12.625  duplicate_scans 0.082  coverage 28.877  sent 8466.160
+burst25    detection 0.993  crash 0.000  capped_s 12.840  duplicate_scans 0.098  coverage 29.110  sent 8761.147
+off        detection 0.960  crash 0.000  capped_s 14.262  duplicate_scans 0.191  coverage 29.732  sent 0.000
+all        detection 0.984  crash 0.000  capped_s 13.075  duplicate_scans 0.101  coverage 29.356  sent 6944.032
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf_ft 5/54 seed1 mode 01:30:36
+reliable   detection 0.990  crash 0.000  capped_s 12.329  duplicate_scans 0.066  coverage 28.298  sent 8073.440
+scattered  detection 0.990  crash 0.000  capped_s 12.423  duplicate_scans 0.071  coverage 28.480  sent 8202.933
+burst5     detection 0.985  crash 0.000  capped_s 12.786  duplicate_scans 0.087  coverage 29.013  sent 8712.000
+burst25    detection 0.988  crash 0.000  capped_s 12.645  duplicate_scans 0.100  coverage 28.458  sent 8521.067
+off        detection 0.968  crash 0.000  capped_s 13.663  duplicate_scans 0.179  coverage 29.127  sent 0.000
+all        detection 0.984  crash 0.000  capped_s 12.769  duplicate_scans 0.100  coverage 28.675  sent 6701.888
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf_ft 5/54 seed2 sampled 01:32:05
+reliable   detection 0.993  crash 0.000  capped_s 12.831  duplicate_scans 0.068  coverage 29.903  sent 8829.787
+scattered  detection 0.983  crash 0.000  capped_s 13.194  duplicate_scans 0.083  coverage 30.685  sent 9338.187
+burst5     detection 0.995  crash 0.000  capped_s 12.920  duplicate_scans 0.091  coverage 30.090  sent 8943.067
+burst25    detection 0.992  crash 0.000  capped_s 12.591  duplicate_scans 0.106  coverage 29.053  sent 8477.040
+off        detection 0.962  crash 0.000  capped_s 13.982  duplicate_scans 0.197  coverage 29.692  sent 0.000
+all        detection 0.985  crash 0.000  capped_s 13.104  duplicate_scans 0.109  coverage 29.885  sent 7117.616
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf_ft 5/54 seed2 mode 01:33:34
+reliable   detection 0.990  crash 0.000  capped_s 12.998  duplicate_scans 0.079  coverage 30.328  sent 9060.720
+scattered  detection 0.988  crash 0.000  capped_s 13.165  duplicate_scans 0.089  coverage 30.638  sent 9301.120
+burst5     detection 0.990  crash 0.000  capped_s 12.842  duplicate_scans 0.095  coverage 29.808  sent 8840.880
+burst25    detection 0.987  crash 0.000  capped_s 13.318  duplicate_scans 0.113  coverage 30.283  sent 9510.480
+off        detection 0.967  crash 0.000  capped_s 13.647  duplicate_scans 0.198  coverage 29.103  sent 0.000
+all        detection 0.984  crash 0.000  capped_s 13.194  duplicate_scans 0.115  coverage 30.032  sent 7342.640
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf_ft 5/54 seed3 sampled 01:35:05
+reliable   detection 0.995  crash 0.000  capped_s 12.598  duplicate_scans 0.069  coverage 29.437  sent 8329.840
+scattered  detection 0.987  crash 0.000  capped_s 12.592  duplicate_scans 0.076  coverage 29.230  sent 8334.533
+burst5     detection 0.988  crash 0.000  capped_s 12.928  duplicate_scans 0.089  coverage 29.858  sent 8803.707
+burst25    detection 0.992  crash 0.002  capped_s 13.198  duplicate_scans 0.095  coverage 30.067  sent 9099.653
+off        detection 0.950  crash 0.000  capped_s 14.986  duplicate_scans 0.201  coverage 30.283  sent 0.000
+all        detection 0.982  crash 0.000  capped_s 13.260  duplicate_scans 0.106  coverage 29.775  sent 6913.547
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf_ft 5/54 seed3 mode 01:36:32
+reliable   detection 0.997  crash 0.000  capped_s 12.365  duplicate_scans 0.075  coverage 29.222  sent 8014.720
+scattered  detection 0.988  crash 0.000  capped_s 12.902  duplicate_scans 0.080  coverage 29.888  sent 8787.707
+burst5     detection 0.988  crash 0.000  capped_s 12.810  duplicate_scans 0.090  coverage 29.858  sent 8647.333
+burst25    detection 0.983  crash 0.000  capped_s 13.014  duplicate_scans 0.105  coverage 29.977  sent 8930.507
+off        detection 0.952  crash 0.000  capped_s 15.022  duplicate_scans 0.210  coverage 30.662  sent 0.000
+all        detection 0.982  crash 0.000  capped_s 13.223  duplicate_scans 0.112  coverage 29.921  sent 6876.053
+[git status]  M results/eval_ledger.jsonl;
+== b4_sf 5/54 seed0 sampled 01:38:03
+reliable   detection 0.960  crash 0.002  capped_s 16.293  duplicate_scans 0.114  coverage 33.342  sent 13918.480
+scattered  detection 0.975  crash 0.002  capped_s 16.023  duplicate_scans 0.117  coverage 33.187  sent 13583.093
+burst5     detection 0.978  crash 0.000  capped_s 15.943  duplicate_scans 0.129  coverage 32.893  sent 13438.933
+burst25    detection 0.973  crash 0.002  capped_s 15.965  duplicate_scans 0.151  coverage 32.485  sent 13435.067
+off        detection 0.925  crash 0.000  capped_s 20.363  duplicate_scans 0.344  coverage 31.942  sent 0.000
+all        detection 0.962  crash 0.001  capped_s 16.917  duplicate_scans 0.171  coverage 32.770  sent 10875.115
+[git status]  M results/eval_ledger.jsonl;
+== b4_sf 5/54 seed0 mode 01:39:42
+reliable   detection 0.970  crash 0.000  capped_s 15.637  duplicate_scans 0.199  coverage 31.197  sent 12567.547
+scattered  detection 0.982  crash 0.000  capped_s 15.291  duplicate_scans 0.206  coverage 30.885  sent 12088.560
+burst5     detection 0.967  crash 0.000  capped_s 15.185  duplicate_scans 0.217  coverage 30.272  sent 11941.467
+burst25    detection 0.963  crash 0.000  capped_s 15.498  duplicate_scans 0.225  coverage 30.668  sent 12385.467
+off        detection 0.923  crash 0.000  capped_s 18.371  duplicate_scans 0.416  coverage 29.173  sent 0.000
+all        detection 0.961  crash 0.000  capped_s 15.997  duplicate_scans 0.252  coverage 30.439  sent 9796.608
+[git status]  M results/eval_ledger.jsonl;
+== b4_sf 5/54 seed1 sampled 01:41:19
+reliable   detection 0.973  crash 0.000  capped_s 15.867  duplicate_scans 0.166  coverage 29.228  sent 12018.560
+scattered  detection 0.965  crash 0.002  capped_s 16.701  duplicate_scans 0.176  coverage 30.708  sent 13105.467
+burst5     detection 0.975  crash 0.000  capped_s 16.213  duplicate_scans 0.188  coverage 30.168  sent 12456.640
+burst25    detection 0.972  crash 0.002  capped_s 16.354  duplicate_scans 0.185  coverage 29.778  sent 12630.747
+off        detection 0.898  crash 0.000  capped_s 21.363  duplicate_scans 0.371  coverage 30.537  sent 0.000
+all        detection 0.957  crash 0.001  capped_s 17.300  duplicate_scans 0.217  coverage 30.084  sent 10042.283
+[git status]  M results/eval_ledger.jsonl;
+== b4_sf 5/54 seed1 mode 01:42:56
+reliable   detection 0.960  crash 0.002  capped_s 15.290  duplicate_scans 0.190  coverage 27.837  sent 11101.653
+scattered  detection 0.958  crash 0.002  capped_s 14.958  duplicate_scans 0.209  coverage 27.050  sent 10679.387
+burst5     detection 0.967  crash 0.000  capped_s 14.752  duplicate_scans 0.218  coverage 26.977  sent 10537.307
+burst25    detection 0.960  crash 0.000  capped_s 15.433  duplicate_scans 0.231  coverage 27.778  sent 11395.547
+off        detection 0.913  crash 0.000  capped_s 19.713  duplicate_scans 0.390  coverage 27.235  sent 0.000
+all        detection 0.952  crash 0.001  capped_s 16.029  duplicate_scans 0.248  coverage 27.375  sent 8742.779
+[git status]  M results/eval_ledger.jsonl;
+== b4_sf 5/54 seed2 sampled 01:44:32
+reliable   detection 0.970  crash 0.000  capped_s 15.924  duplicate_scans 0.128  coverage 29.367  sent 12638.320
+scattered  detection 0.972  crash 0.000  capped_s 15.848  duplicate_scans 0.141  coverage 29.215  sent 12514.560
+burst5     detection 0.983  crash 0.000  capped_s 15.729  duplicate_scans 0.152  coverage 28.873  sent 12320.160
+burst25    detection 0.968  crash 0.002  capped_s 16.427  duplicate_scans 0.180  coverage 29.202  sent 13327.733
+off        detection 0.887  crash 0.002  capped_s 21.391  duplicate_scans 0.389  coverage 29.632  sent 0.000
+all        detection 0.956  crash 0.001  capped_s 17.064  duplicate_scans 0.198  coverage 29.258  sent 10160.155
+[git status]  M results/eval_ledger.jsonl;
+== b4_sf 5/54 seed2 mode 01:46:10
+reliable   detection 0.953  crash 0.005  capped_s 16.446  duplicate_scans 0.164  coverage 28.382  sent 13187.120
+scattered  detection 0.957  crash 0.002  capped_s 16.220  duplicate_scans 0.166  coverage 28.282  sent 12985.440
+burst5     detection 0.958  crash 0.003  capped_s 16.290  duplicate_scans 0.191  coverage 27.755  sent 13015.733
+burst25    detection 0.955  crash 0.005  capped_s 16.791  duplicate_scans 0.208  coverage 27.978  sent 13718.987
+off        detection 0.822  crash 0.065  capped_s 22.558  duplicate_scans 0.431  coverage 25.612  sent 0.000
+all        detection 0.929  crash 0.016  capped_s 17.661  duplicate_scans 0.232  coverage 27.602  sent 10581.456
+[git status]  M results/eval_ledger.jsonl;
+== b4_sf 5/54 seed3 sampled 01:47:49
+reliable   detection 0.977  crash 0.000  capped_s 15.672  duplicate_scans 0.102  coverage 28.107  sent 11883.067
+scattered  detection 0.970  crash 0.000  capped_s 15.656  duplicate_scans 0.107  coverage 28.120  sent 11882.267
+burst5     detection 0.962  crash 0.000  capped_s 15.988  duplicate_scans 0.115  coverage 28.473  sent 12338.720
+burst25    detection 0.977  crash 0.000  capped_s 15.909  duplicate_scans 0.139  coverage 28.057  sent 12247.920
+off        detection 0.915  crash 0.002  capped_s 19.948  duplicate_scans 0.344  coverage 27.585  sent 0.000
+all        detection 0.960  crash 0.000  capped_s 16.635  duplicate_scans 0.161  coverage 28.068  sent 9670.395
+[git status]  M results/eval_ledger.jsonl;
+== b4_sf 5/54 seed3 mode 01:49:26
+reliable   detection 0.967  crash 0.002  capped_s 15.748  duplicate_scans 0.111  coverage 26.705  sent 10899.200
+scattered  detection 0.963  crash 0.002  capped_s 15.615  duplicate_scans 0.130  coverage 26.475  sent 10741.493
+burst5     detection 0.975  crash 0.000  capped_s 15.072  duplicate_scans 0.127  coverage 25.820  sent 10061.227
+burst25    detection 0.958  crash 0.002  capped_s 16.108  duplicate_scans 0.160  coverage 26.832  sent 11442.080
+off        detection 0.913  crash 0.008  capped_s 19.336  duplicate_scans 0.327  coverage 25.420  sent 0.000
+all        detection 0.955  crash 0.003  capped_s 16.376  duplicate_scans 0.171  coverage 26.250  sent 8628.800
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf 5/54 seed0 sampled 01:51:02
+reliable   detection 0.985  crash 0.000  capped_s 13.716  duplicate_scans 0.075  coverage 31.293  sent 10163.920
+scattered  detection 0.990  crash 0.000  capped_s 13.292  duplicate_scans 0.076  coverage 30.623  sent 9556.000
+burst5     detection 0.980  crash 0.000  capped_s 13.757  duplicate_scans 0.086  coverage 31.475  sent 10210.533
+burst25    detection 0.985  crash 0.000  capped_s 13.587  duplicate_scans 0.096  coverage 30.960  sent 9956.773
+off        detection 0.955  crash 0.002  capped_s 15.280  duplicate_scans 0.181  coverage 31.718  sent 0.000
+all        detection 0.979  crash 0.000  capped_s 13.926  duplicate_scans 0.103  coverage 31.214  sent 7977.445
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf 5/54 seed0 mode 01:52:39
+reliable   detection 0.993  crash 0.000  capped_s 12.637  duplicate_scans 0.065  coverage 28.912  sent 8453.413
+scattered  detection 0.995  crash 0.000  capped_s 12.848  duplicate_scans 0.077  coverage 29.227  sent 8762.507
+burst5     detection 0.982  crash 0.000  capped_s 13.053  duplicate_scans 0.094  coverage 29.443  sent 9050.267
+burst25    detection 0.982  crash 0.000  capped_s 13.120  duplicate_scans 0.102  coverage 29.417  sent 9139.173
+off        detection 0.958  crash 0.003  capped_s 14.866  duplicate_scans 0.173  coverage 30.740  sent 0.000
+all        detection 0.982  crash 0.001  capped_s 13.305  duplicate_scans 0.102  coverage 29.548  sent 7081.072
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf 5/54 seed1 sampled 01:54:13
+reliable   detection 0.995  crash 0.000  capped_s 12.645  duplicate_scans 0.055  coverage 29.488  sent 8683.093
+scattered  detection 0.993  crash 0.000  capped_s 12.766  duplicate_scans 0.074  coverage 29.733  sent 8870.000
+burst5     detection 0.987  crash 0.000  capped_s 12.925  duplicate_scans 0.077  coverage 29.742  sent 9091.120
+burst25    detection 0.992  crash 0.000  capped_s 12.738  duplicate_scans 0.078  coverage 29.577  sent 8797.280
+off        detection 0.965  crash 0.000  capped_s 14.165  duplicate_scans 0.157  coverage 30.720  sent 0.000
+all        detection 0.986  crash 0.000  capped_s 13.048  duplicate_scans 0.088  coverage 29.852  sent 7088.299
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf 5/54 seed1 mode 01:55:43
+reliable   detection 0.990  crash 0.002  capped_s 13.130  duplicate_scans 0.071  coverage 30.268  sent 9376.480
+scattered  detection 0.988  crash 0.000  capped_s 13.089  duplicate_scans 0.077  coverage 30.192  sent 9325.387
+burst5     detection 0.990  crash 0.000  capped_s 13.041  duplicate_scans 0.079  coverage 30.170  sent 9243.147
+burst25    detection 0.990  crash 0.000  capped_s 12.783  duplicate_scans 0.092  coverage 29.240  sent 8877.093
+off        detection 0.965  crash 0.003  capped_s 13.926  duplicate_scans 0.160  coverage 30.045  sent 0.000
+all        detection 0.985  crash 0.001  capped_s 13.194  duplicate_scans 0.096  coverage 29.983  sent 7364.421
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf 5/54 seed2 sampled 01:57:15
+reliable   detection 0.990  crash 0.000  capped_s 13.631  duplicate_scans 0.067  coverage 31.443  sent 10050.773
+scattered  detection 0.987  crash 0.000  capped_s 13.604  duplicate_scans 0.073  coverage 31.315  sent 10029.600
+burst5     detection 0.992  crash 0.000  capped_s 13.520  duplicate_scans 0.081  coverage 31.212  sent 9894.720
+burst25    detection 0.987  crash 0.000  capped_s 13.389  duplicate_scans 0.090  coverage 30.772  sent 9698.960
+off        detection 0.948  crash 0.008  capped_s 15.207  duplicate_scans 0.178  coverage 31.063  sent 0.000
+all        detection 0.981  crash 0.002  capped_s 13.870  duplicate_scans 0.098  coverage 31.161  sent 7934.811
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf 5/54 seed2 mode 01:58:46
+reliable   detection 0.990  crash 0.000  capped_s 13.205  duplicate_scans 0.066  coverage 30.100  sent 9246.640
+scattered  detection 0.993  crash 0.000  capped_s 12.730  duplicate_scans 0.066  coverage 29.063  sent 8577.627
+burst5     detection 0.992  crash 0.000  capped_s 13.207  duplicate_scans 0.081  coverage 29.978  sent 9234.213
+burst25    detection 0.990  crash 0.000  capped_s 12.878  duplicate_scans 0.084  coverage 29.250  sent 8777.120
+off        detection 0.958  crash 0.000  capped_s 14.387  duplicate_scans 0.181  coverage 29.743  sent 0.000
+all        detection 0.985  crash 0.000  capped_s 13.281  duplicate_scans 0.096  coverage 29.627  sent 7167.120
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf 5/54 seed3 sampled 02:00:30
+reliable   detection 0.985  crash 0.000  capped_s 13.708  duplicate_scans 0.077  coverage 31.375  sent 10066.907
+scattered  detection 0.988  crash 0.000  capped_s 13.109  duplicate_scans 0.081  coverage 29.972  sent 9208.933
+burst5     detection 0.985  crash 0.000  capped_s 13.534  duplicate_scans 0.082  coverage 31.050  sent 9784.720
+burst25    detection 0.990  crash 0.000  capped_s 13.759  duplicate_scans 0.096  coverage 31.402  sent 10095.200
+off        detection 0.943  crash 0.003  capped_s 15.797  duplicate_scans 0.197  coverage 31.852  sent 0.000
+all        detection 0.978  crash 0.001  capped_s 13.982  duplicate_scans 0.106  coverage 31.130  sent 7831.152
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf 5/54 seed3 mode 02:02:05
+reliable   detection 0.992  crash 0.000  capped_s 13.727  duplicate_scans 0.082  coverage 31.908  sent 10076.187
+scattered  detection 0.983  crash 0.000  capped_s 14.131  duplicate_scans 0.096  coverage 32.460  sent 10656.187
+burst5     detection 0.980  crash 0.000  capped_s 14.032  duplicate_scans 0.098  coverage 32.055  sent 10497.547
+burst25    detection 0.985  crash 0.000  capped_s 14.272  duplicate_scans 0.100  coverage 32.973  sent 10789.093
+off        detection 0.948  crash 0.008  capped_s 15.733  duplicate_scans 0.186  coverage 31.790  sent 0.000
+all        detection 0.978  crash 0.002  capped_s 14.379  duplicate_scans 0.113  coverage 32.237  sent 8403.803
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf_ft 6/60 seed0 sampled 02:03:40
+reliable   detection 0.995  crash 0.000  capped_s 12.572  duplicate_scans 0.116  coverage 30.150  sent 10043.133
+scattered  detection 0.997  crash 0.000  capped_s 12.650  duplicate_scans 0.122  coverage 30.288  sent 10244.167
+burst5     detection 0.998  crash 0.000  capped_s 12.743  duplicate_scans 0.138  coverage 30.535  sent 10390.867
+burst25    detection 0.993  crash 0.000  capped_s 12.849  duplicate_scans 0.147  coverage 30.555  sent 10635.833
+off        detection 0.972  crash 0.000  capped_s 13.872  duplicate_scans 0.232  coverage 30.247  sent 0.000
+all        detection 0.991  crash 0.000  capped_s 12.937  duplicate_scans 0.151  coverage 30.355  sent 8262.800
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf_ft 6/60 seed0 mode 02:05:32
+reliable   detection 0.995  crash 0.000  capped_s 12.823  duplicate_scans 0.108  coverage 30.813  sent 10506.300
+scattered  detection 0.995  crash 0.000  capped_s 12.674  duplicate_scans 0.116  coverage 30.502  sent 10193.167
+burst5     detection 0.995  crash 0.000  capped_s 12.967  duplicate_scans 0.133  coverage 31.158  sent 10799.533
+burst25    detection 0.995  crash 0.000  capped_s 12.732  duplicate_scans 0.140  coverage 30.322  sent 10305.200
+off        detection 0.967  crash 0.002  capped_s 14.530  duplicate_scans 0.245  coverage 31.225  sent 0.000
+all        detection 0.989  crash 0.000  capped_s 13.145  duplicate_scans 0.148  coverage 30.804  sent 8360.840
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf_ft 6/60 seed1 sampled 02:07:26
+reliable   detection 0.997  crash 0.000  capped_s 13.127  duplicate_scans 0.094  coverage 32.008  sent 11330.133
+scattered  detection 0.992  crash 0.000  capped_s 13.438  duplicate_scans 0.108  coverage 32.608  sent 12041.233
+burst5     detection 0.995  crash 0.000  capped_s 13.273  duplicate_scans 0.120  coverage 32.028  sent 11668.500
+burst25    detection 0.995  crash 0.000  capped_s 13.298  duplicate_scans 0.136  coverage 32.007  sent 11658.567
+off        detection 0.977  crash 0.000  capped_s 14.308  duplicate_scans 0.219  coverage 32.438  sent 0.000
+all        detection 0.991  crash 0.000  capped_s 13.489  duplicate_scans 0.135  coverage 32.218  sent 9339.687
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf_ft 6/60 seed1 mode 02:09:23
+reliable   detection 0.995  crash 0.000  capped_s 12.762  duplicate_scans 0.093  coverage 31.177  sent 10650.733
+scattered  detection 0.993  crash 0.000  capped_s 12.752  duplicate_scans 0.109  coverage 30.988  sent 10646.367
+burst5     detection 0.997  crash 0.000  capped_s 13.018  duplicate_scans 0.125  coverage 31.262  sent 11182.400
+burst25    detection 0.995  crash 0.000  capped_s 12.832  duplicate_scans 0.137  coverage 30.735  sent 10771.000
+off        detection 0.973  crash 0.000  capped_s 14.403  duplicate_scans 0.232  coverage 32.245  sent 0.000
+all        detection 0.991  crash 0.000  capped_s 13.153  duplicate_scans 0.139  coverage 31.281  sent 8650.100
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf_ft 6/60 seed2 sampled 02:11:13
+reliable   detection 0.998  crash 0.000  capped_s 12.844  duplicate_scans 0.089  coverage 31.703  sent 10868.233
+scattered  detection 0.997  crash 0.000  capped_s 12.656  duplicate_scans 0.092  coverage 31.370  sent 10468.433
+burst5     detection 0.995  crash 0.000  capped_s 12.787  duplicate_scans 0.102  coverage 31.525  sent 10757.933
+burst25    detection 0.992  crash 0.000  capped_s 13.447  duplicate_scans 0.117  coverage 32.743  sent 12133.367
+off        detection 0.980  crash 0.000  capped_s 14.102  duplicate_scans 0.225  coverage 32.463  sent 0.000
+all        detection 0.992  crash 0.000  capped_s 13.167  duplicate_scans 0.125  coverage 31.961  sent 8845.593
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf_ft 6/60 seed2 mode 02:13:02
+reliable   detection 0.995  crash 0.000  capped_s 13.048  duplicate_scans 0.079  coverage 32.425  sent 11272.667
+scattered  detection 0.993  crash 0.000  capped_s 13.070  duplicate_scans 0.090  coverage 32.393  sent 11335.200
+burst5     detection 0.997  crash 0.000  capped_s 13.198  duplicate_scans 0.114  coverage 32.427  sent 11592.833
+burst25    detection 0.992  crash 0.000  capped_s 13.301  duplicate_scans 0.113  coverage 32.428  sent 11815.333
+off        detection 0.980  crash 0.000  capped_s 14.258  duplicate_scans 0.237  coverage 32.197  sent 0.000
+all        detection 0.991  crash 0.000  capped_s 13.375  duplicate_scans 0.127  coverage 32.374  sent 9203.207
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf_ft 6/60 seed3 sampled 02:14:57
+reliable   detection 0.997  crash 0.000  capped_s 13.116  duplicate_scans 0.073  coverage 32.493  sent 11316.033
+scattered  detection 0.997  crash 0.000  capped_s 12.832  duplicate_scans 0.078  coverage 31.853  sent 10730.300
+burst5     detection 0.995  crash 0.000  capped_s 13.423  duplicate_scans 0.096  coverage 32.972  sent 11946.833
+burst25    detection 0.993  crash 0.000  capped_s 13.186  duplicate_scans 0.095  coverage 32.103  sent 11417.600
+off        detection 0.960  crash 0.000  capped_s 14.990  duplicate_scans 0.212  coverage 31.788  sent 0.000
+all        detection 0.988  crash 0.000  capped_s 13.509  duplicate_scans 0.111  coverage 32.242  sent 9082.153
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf_ft 6/60 seed3 mode 02:16:54
+reliable   detection 0.997  crash 0.000  capped_s 12.681  duplicate_scans 0.079  coverage 31.318  sent 10279.400
+scattered  detection 0.993  crash 0.000  capped_s 12.948  duplicate_scans 0.086  coverage 31.875  sent 10843.033
+burst5     detection 1.000  crash 0.000  capped_s 12.931  duplicate_scans 0.106  coverage 31.498  sent 10799.233
+burst25    detection 0.993  crash 0.002  capped_s 13.040  duplicate_scans 0.101  coverage 31.485  sent 10774.867
+off        detection 0.955  crash 0.010  capped_s 15.468  duplicate_scans 0.213  coverage 31.787  sent 0.000
+all        detection 0.988  crash 0.002  capped_s 13.414  duplicate_scans 0.117  coverage 31.593  sent 8539.307
+[git status]  M results/eval_ledger.jsonl;
+== b4_sf 6/60 seed0 sampled 02:18:49
+reliable   detection 0.988  crash 0.002  capped_s 16.421  duplicate_scans 0.302  coverage 26.720  sent 13928.833
+scattered  detection 0.983  crash 0.000  capped_s 16.760  duplicate_scans 0.323  coverage 27.232  sent 14802.033
+burst5     detection 0.987  crash 0.000  capped_s 16.484  duplicate_scans 0.343  coverage 26.515  sent 14190.200
+burst25    detection 0.985  crash 0.000  capped_s 16.448  duplicate_scans 0.343  coverage 26.385  sent 14142.667
+off        detection 0.933  crash 0.000  capped_s 22.388  duplicate_scans 0.536  coverage 27.723  sent 0.000
+all        detection 0.975  crash 0.000  capped_s 17.700  duplicate_scans 0.370  coverage 26.915  sent 11412.747
+[git status]  M results/eval_ledger.jsonl;
+== b4_sf 6/60 seed0 mode 02:20:55
+reliable   detection 0.978  crash 0.000  capped_s 17.247  duplicate_scans 0.432  coverage 25.863  sent 15254.433
+scattered  detection 0.982  crash 0.000  capped_s 17.225  duplicate_scans 0.433  coverage 26.040  sent 15136.967
+burst5     detection 0.968  crash 0.000  capped_s 17.508  duplicate_scans 0.433  coverage 26.343  sent 16006.133
+burst25    detection 0.975  crash 0.000  capped_s 17.611  duplicate_scans 0.440  coverage 26.635  sent 16112.000
+off        detection 0.928  crash 0.000  capped_s 21.963  duplicate_scans 0.591  coverage 26.407  sent 0.000
+all        detection 0.966  crash 0.000  capped_s 18.311  duplicate_scans 0.466  coverage 26.258  sent 12501.907
+[git status]  M results/eval_ledger.jsonl;
+== b4_sf 6/60 seed1 sampled 02:23:05
+reliable   detection 0.993  crash 0.002  capped_s 15.736  duplicate_scans 0.209  coverage 31.413  sent 15356.967
+scattered  detection 0.988  crash 0.000  capped_s 15.998  duplicate_scans 0.238  coverage 31.875  sent 16070.667
+burst5     detection 0.982  crash 0.000  capped_s 16.563  duplicate_scans 0.248  coverage 32.382  sent 17205.000
+burst25    detection 0.992  crash 0.000  capped_s 16.326  duplicate_scans 0.256  coverage 31.733  sent 16707.033
+off        detection 0.940  crash 0.000  capped_s 20.583  duplicate_scans 0.459  coverage 31.573  sent 0.000
+all        detection 0.979  crash 0.000  capped_s 17.041  duplicate_scans 0.282  coverage 31.795  sent 13067.933
+[git status]  M results/eval_ledger.jsonl;
+== b4_sf 6/60 seed1 mode 02:25:10
+reliable   detection 0.988  crash 0.000  capped_s 14.451  duplicate_scans 0.252  coverage 30.390  sent 13654.600
+scattered  detection 0.990  crash 0.000  capped_s 14.531  duplicate_scans 0.287  coverage 30.460  sent 13851.067
+burst5     detection 0.987  crash 0.000  capped_s 14.832  duplicate_scans 0.316  coverage 30.397  sent 14399.867
+burst25    detection 0.992  crash 0.000  capped_s 14.202  duplicate_scans 0.304  coverage 29.328  sent 13070.167
+off        detection 0.940  crash 0.000  capped_s 19.218  duplicate_scans 0.516  coverage 29.627  sent 0.000
+all        detection 0.979  crash 0.000  capped_s 15.447  duplicate_scans 0.335  coverage 30.040  sent 10995.140
+[git status]  M results/eval_ledger.jsonl;
+== b4_sf 6/60 seed2 sampled 02:27:11
+reliable   detection 0.980  crash 0.000  capped_s 17.520  duplicate_scans 0.210  coverage 35.575  sent 19417.267
+scattered  detection 0.982  crash 0.003  capped_s 17.388  duplicate_scans 0.225  coverage 35.028  sent 18961.667
+burst5     detection 0.980  crash 0.000  capped_s 17.403  duplicate_scans 0.230  coverage 34.845  sent 19190.967
+burst25    detection 0.982  crash 0.002  capped_s 17.773  duplicate_scans 0.241  coverage 35.090  sent 19839.233
+off        detection 0.930  crash 0.002  capped_s 21.515  duplicate_scans 0.414  coverage 34.218  sent 0.000
+all        detection 0.971  crash 0.001  capped_s 18.320  duplicate_scans 0.264  coverage 34.951  sent 15481.827
+[git status]  M results/eval_ledger.jsonl;
+== b4_sf 6/60 seed2 mode 02:29:20
+reliable   detection 0.983  crash 0.000  capped_s 16.137  duplicate_scans 0.309  coverage 29.697  sent 15244.567
+scattered  detection 0.987  crash 0.000  capped_s 15.773  duplicate_scans 0.328  coverage 29.248  sent 14545.367
+burst5     detection 0.978  crash 0.002  capped_s 16.087  duplicate_scans 0.348  coverage 29.473  sent 15137.967
+burst25    detection 0.988  crash 0.002  capped_s 16.179  duplicate_scans 0.358  coverage 29.058  sent 15158.033
+off        detection 0.943  crash 0.000  capped_s 20.547  duplicate_scans 0.529  coverage 28.828  sent 0.000
+all        detection 0.976  crash 0.001  capped_s 16.945  duplicate_scans 0.374  coverage 29.261  sent 12017.187
+[git status]  M results/eval_ledger.jsonl;
+== b4_sf 6/60 seed3 sampled 02:31:26
+reliable   detection 0.985  crash 0.000  capped_s 16.709  duplicate_scans 0.201  coverage 31.628  sent 17368.100
+scattered  detection 0.983  crash 0.000  capped_s 16.624  duplicate_scans 0.215  coverage 31.542  sent 17127.767
+burst5     detection 0.987  crash 0.000  capped_s 16.452  duplicate_scans 0.225  coverage 31.165  sent 16773.367
+burst25    detection 0.985  crash 0.000  capped_s 16.450  duplicate_scans 0.225  coverage 31.022  sent 16731.767
+off        detection 0.932  crash 0.000  capped_s 21.552  duplicate_scans 0.369  coverage 31.613  sent 0.000
+all        detection 0.974  crash 0.000  capped_s 17.557  duplicate_scans 0.247  coverage 31.394  sent 13600.200
+[git status]  M results/eval_ledger.jsonl;
+== b4_sf 6/60 seed3 mode 02:33:33
+reliable   detection 0.995  crash 0.000  capped_s 14.842  duplicate_scans 0.320  coverage 29.750  sent 14021.067
+scattered  detection 0.992  crash 0.000  capped_s 14.918  duplicate_scans 0.332  coverage 29.685  sent 14208.233
+burst5     detection 0.992  crash 0.000  capped_s 14.922  duplicate_scans 0.348  coverage 29.345  sent 14184.667
+burst25    detection 0.990  crash 0.000  capped_s 15.001  duplicate_scans 0.341  coverage 29.368  sent 14335.767
+off        detection 0.930  crash 0.000  capped_s 19.767  duplicate_scans 0.475  coverage 29.395  sent 0.000
+all        detection 0.980  crash 0.000  capped_s 15.890  duplicate_scans 0.363  coverage 29.509  sent 11349.947
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf 6/60 seed0 sampled 02:35:31
+reliable   detection 0.993  crash 0.000  capped_s 13.694  duplicate_scans 0.083  coverage 35.278  sent 13302.100
+scattered  detection 0.998  crash 0.000  capped_s 13.513  duplicate_scans 0.090  coverage 34.810  sent 12934.367
+burst5     detection 0.995  crash 0.000  capped_s 13.973  duplicate_scans 0.097  coverage 35.647  sent 13895.267
+burst25    detection 0.992  crash 0.000  capped_s 13.795  duplicate_scans 0.102  coverage 35.285  sent 13503.867
+off        detection 0.960  crash 0.015  capped_s 16.214  duplicate_scans 0.169  coverage 36.078  sent 0.000
+all        detection 0.988  crash 0.003  capped_s 14.238  duplicate_scans 0.108  coverage 35.420  sent 10727.120
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf 6/60 seed0 mode 02:37:29
+reliable   detection 0.990  crash 0.000  capped_s 14.002  duplicate_scans 0.084  coverage 34.182  sent 13057.700
+scattered  detection 0.992  crash 0.000  capped_s 14.119  duplicate_scans 0.100  coverage 34.460  sent 13316.467
+burst5     detection 0.992  crash 0.002  capped_s 14.165  duplicate_scans 0.101  coverage 34.475  sent 13170.867
+burst25    detection 0.990  crash 0.002  capped_s 14.135  duplicate_scans 0.103  coverage 34.278  sent 13110.200
+off        detection 0.918  crash 0.050  capped_s 18.407  duplicate_scans 0.181  coverage 34.300  sent 0.000
+all        detection 0.976  crash 0.011  capped_s 14.965  duplicate_scans 0.114  coverage 34.339  sent 10531.047
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf 6/60 seed1 sampled 02:39:30
+reliable   detection 0.998  crash 0.000  capped_s 13.326  duplicate_scans 0.065  coverage 33.660  sent 12191.000
+scattered  detection 0.998  crash 0.000  capped_s 13.723  duplicate_scans 0.088  coverage 34.317  sent 13034.633
+burst5     detection 0.993  crash 0.000  capped_s 13.565  duplicate_scans 0.085  coverage 33.870  sent 12668.367
+burst25    detection 0.995  crash 0.000  capped_s 13.498  duplicate_scans 0.092  coverage 33.398  sent 12541.533
+off        detection 0.967  crash 0.007  capped_s 15.665  duplicate_scans 0.179  coverage 35.887  sent 0.000
+all        detection 0.990  crash 0.001  capped_s 13.955  duplicate_scans 0.102  coverage 34.226  sent 10087.107
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf 6/60 seed1 mode 02:41:25
+reliable   detection 0.998  crash 0.000  capped_s 13.074  duplicate_scans 0.074  coverage 32.167  sent 11433.000
+scattered  detection 0.998  crash 0.000  capped_s 13.233  duplicate_scans 0.080  coverage 32.505  sent 11793.933
+burst5     detection 1.000  crash 0.000  capped_s 13.394  duplicate_scans 0.093  coverage 32.942  sent 12099.800
+burst25    detection 0.998  crash 0.000  capped_s 13.172  duplicate_scans 0.092  coverage 32.095  sent 11623.333
+off        detection 0.958  crash 0.027  capped_s 15.713  duplicate_scans 0.171  coverage 33.377  sent 0.000
+all        detection 0.991  crash 0.005  capped_s 13.717  duplicate_scans 0.102  coverage 32.617  sent 9390.013
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf 6/60 seed2 sampled 07:22:15
+reliable   detection 0.993  crash 0.003  capped_s 14.063  duplicate_scans 0.071  coverage 34.653  sent 13238.267
+scattered  detection 0.988  crash 0.007  capped_s 14.476  duplicate_scans 0.079  coverage 34.987  sent 13788.167
+burst5     detection 0.992  crash 0.003  capped_s 14.438  duplicate_scans 0.096  coverage 35.477  sent 14049.867
+burst25    detection 0.988  crash 0.003  capped_s 14.631  duplicate_scans 0.096  coverage 35.765  sent 14481.900
+off        detection 0.950  crash 0.020  capped_s 16.851  duplicate_scans 0.182  coverage 36.243  sent 0.000
+all        detection 0.982  crash 0.007  capped_s 14.892  duplicate_scans 0.105  coverage 35.425  sent 11111.640
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf 6/60 seed2 mode 07:24:10
+reliable   detection 0.990  crash 0.005  capped_s 14.478  duplicate_scans 0.073  coverage 33.730  sent 13235.800
+scattered  detection 0.990  crash 0.002  capped_s 14.277  duplicate_scans 0.084  coverage 33.460  sent 13006.767
+burst5     detection 0.998  crash 0.000  capped_s 14.098  duplicate_scans 0.086  coverage 33.658  sent 12757.267
+burst25    detection 0.987  crash 0.005  capped_s 14.485  duplicate_scans 0.100  coverage 33.385  sent 13221.200
+off        detection 0.915  crash 0.068  capped_s 17.687  duplicate_scans 0.170  coverage 31.488  sent 0.000
+all        detection 0.976  crash 0.016  capped_s 15.005  duplicate_scans 0.103  coverage 33.144  sent 10444.207
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf 6/60 seed3 sampled 07:25:57
+reliable   detection 0.997  crash 0.000  capped_s 14.533  duplicate_scans 0.077  coverage 35.550  sent 14069.167
+scattered  detection 0.995  crash 0.000  capped_s 14.632  duplicate_scans 0.086  coverage 35.642  sent 14238.433
+burst5     detection 0.987  crash 0.000  capped_s 14.881  duplicate_scans 0.092  coverage 35.843  sent 14726.500
+burst25    detection 0.992  crash 0.002  capped_s 14.901  duplicate_scans 0.089  coverage 35.802  sent 14532.367
+off        detection 0.915  crash 0.052  capped_s 18.899  duplicate_scans 0.179  coverage 34.115  sent 0.000
+all        detection 0.977  crash 0.011  capped_s 15.569  duplicate_scans 0.105  coverage 35.390  sent 11513.293
+[git status]  M results/eval_ledger.jsonl;
+== g1t_sf 6/60 seed3 mode 07:27:44
+reliable   detection 0.993  crash 0.000  capped_s 13.772  duplicate_scans 0.082  coverage 33.403  sent 12317.933
+scattered  detection 0.992  crash 0.002  capped_s 14.336  duplicate_scans 0.092  coverage 34.615  sent 13459.867
+burst5     detection 0.988  crash 0.002  capped_s 14.324  duplicate_scans 0.096  coverage 34.098  sent 13274.833
+burst25    detection 0.987  crash 0.005  capped_s 14.562  duplicate_scans 0.104  coverage 34.177  sent 13282.700
+off        detection 0.925  crash 0.055  capped_s 17.863  duplicate_scans 0.156  coverage 31.985  sent 0.000
+all        detection 0.977  crash 0.013  capped_s 14.971  duplicate_scans 0.106  coverage 33.656  sent 10467.067
+ALL DONE 07:29:31
