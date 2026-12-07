@@ -64,4 +64,5 @@ The simulator is CPU-bound and the network is small, so a large GPU would sit mo
 | 2026-12-06 | EXP-014 B4 pilots: b4_sf at 48/54/60 m, seed 900, 10 updates each (Modal T4) | 0.2 | about 0.19 (runner estimate) | about 12.2 left |
 | 2026-12-06 | EXP-014 CEM tuning + validation evaluation (local CPU) | - | 0 | about 12.2 left |
 | 2026-12-07 | EXP-014 B4 seeds 0-3 at 48/54/60 m with evaluation (Modal T4, 154 min wall) | 9.5 | about 8.47 (runner estimate) | about 3.7 left (EXP-014 total about 8.7) |
+| 2026-12-07 | EXP-015 test_fast evaluations, 84 (local laptop GPU/CPU) | - | 0 | about 3.7 left |
 - Batches between 2026-11-29 and 2026-12-01 (EXP-003 to EXP-008) are costed in their EXP records.

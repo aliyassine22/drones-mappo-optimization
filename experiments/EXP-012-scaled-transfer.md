@@ -111,6 +111,7 @@ Mode actions (results/exp012/transfer_mode.md): Z −9.11, −9.69, −9.04; F �
 - The scripted references here are untuned heuristics (the CEM-tuned B3 policies exist only for 3 / 42 m); EXP-014 compares F with a CEM policy re-tuned at each rung and with vanilla MAPPO trained there.
 
 ## Decision
+- **Test split (EXP-015, 2026-12-07):** H2 and H3 confirmed at all three rungs; H4 gain confirmed at 6/60 m only. The 5/54 m gain does not hold on test (−0.56 [−1.11, +0.04]) and is withdrawn; the test result is the result (experiments/EXP-015-test-confirmation.md).
 - **Transfer (H2, H3): supported at all rungs**, reported with the Gate S result (non-inferiority at 3/42 m not shown). **Fine-tuning (H4): partly supported** (54 and 60 m). No claim about pre-training's contribution (no scratch control).
 - The size-free source is kept for the scalable-team line as the transfer source, labelled with its Gate S result; G1-T / g1t_noid remain the 3-drone parents. Follow-up (not pre-registered): a pooled-critic-only run at 3/42 m would separate the two changes behind the Gate S cost.
 - Next: EXP-014 (F against re-tuned CEM and vanilla MAPPO at the rungs, D-030), after Gate B.

@@ -63,5 +63,66 @@ $0 Modal (local evaluation). About 3–4 hours of laptop time.
 ## Gate T QA history
 - **Attempt 1: FAIL** (docs/qa/QA-T-test-confirmation-2026-12-07.md). Blocking: (1) the H4 compare command refuses evaluations at a commit other than the training commit; (2) mutants M11 / M13 (seed rules of HR1 "F faster" and HR2 "reverse") survived; (3) the interrupted-run rule contradicted the ledger. **Fixed:** `compare --eval-commit` (tests: refused without the flag, one later commit accepted, other commit / missing commit / non-ancestor / combination with `--parent-commit` refused) in the H4 commands; mirror tests for M11 and M13 and a test that `main()` uses 10,000 resamples and seed 0 (M11, M13, M20, M21 re-inserted: all caught); the interrupted-run rule rewritten. Notes: the split-check test matches the exact message; split checks also require mission ids inside the split's range; evaluation commit and ledger stated above; D-033. Dry run: all 12 pre-registered analysis commands (sampled and mode) run on a synthetic test_fast fixture (validation files relabelled in the scratchpad, never the repository ledger or runs/).
 
-## Results / Interpretation / Decision / QA
-(not yet run)
+## Run record
+- **Evaluation commit E = f2566c3** (docs-only against the Gate T code d1239ea: `git diff --stat d1239ea f2566c3` lists docs/STATUS.md and the QA report only). All 84 test evaluations (12 scripted, 72 learned) ran locally in this worktree with `DRONE_EVAL_LEDGER` unset, 00:41–07:29 UTC on 2026-12-07; every one exited 0 and wrote its output.
+- **Ledger:** 84 `start` + 84 `done` test_fast lines, one start per key (84 keys), `reuses_test` and `reuse_test_flag` false on every line; `--i-know-this-reuses-test` was never used (no interrupted evaluation). Committed with the results.
+- **Headers:** all 84 have `git_commit` = E, `split` test_fast, full split, 600 missions. All record `git_dirty: true`: the runner's `git status` before each evaluation showed nothing before the first one and only `results/eval_ledger.jsonl` (the ledger's own new lines) before every later one; the first evaluation is dirty for the same reason, since the ledger `start` line is written before the provenance is recorded (Gate T attempt 2, note 3). Runner log kept in the scratchpad; per-evaluation status lines are in it.
+- **Pause:** the laptop paused for about 4.7 h between the 60 m Z seed 1 mode evaluation (finished) and seed 2 sampled (started 07:22); no evaluation was interrupted.
+- File hashes: `results/exp015/raw_files_sha256.txt` (168 evaluation files, 84 manifests, the ledger).
+
+## Results (test_fast, 600 missions × 5 radios, capped time in s; sampled primary)
+Files: `results/exp015/transfer_test_fast_{sampled,mode}.md`, `ft_vs_zero_n<k>_s<L>_test_fast_{sampled,mode}/`, `baselines_test_fast_{sampled,mode}.md`, `radio_test_fast_{sampled,mode}.md` (+ `.json`).
+
+### A: confirmation, decision by decision (sampled)
+| comparison | rung | validation (EXP-012 / 014) | test_fast | confirmed? |
+|---|---|---|---|---|
+| H2 Z transfers | 4/48 | yes, −9.09 | **yes**, −10.21 [−11.58, −8.86], 4/4 (R = B2r 23.26) | yes |
+| H2 Z transfers | 5/54 | yes, −9.35 | **yes**, −10.15 [−11.76, −8.58], 4/4 (R = B2 23.86) | yes |
+| H2 Z transfers | 6/60 | yes, −9.46 | **yes**, −9.80 [−11.55, −8.07], 4/4 (R = B2 24.47) | yes |
+| H3 F transfers | 4/48 | yes, −9.32 | **yes**, −10.46 [−11.85, −9.12], 4/4 | yes |
+| H3 F transfers | 5/54 | yes, −10.22 | **yes**, −10.71 [−12.34, −9.12], 4/4 | yes |
+| H3 F transfers | 6/60 | yes, −10.65 | **yes**, −11.19 [−12.97, −9.46], 4/4 | yes |
+| H4 F − Z gain | 4/48 | no, −0.23 [−0.62, +0.13] | **no**, −0.25 [−0.69, +0.18], 3/4 | yes |
+| H4 F − Z gain | 5/54 | **yes**, −0.87 [−1.39, −0.40] | **no**, −0.56 [−1.11, +0.04], 4/4 | **no** |
+| H4 F − Z gain | 6/60 | yes, −1.19 [−1.94, −0.50] | **yes**, −1.39 [−2.23, −0.60], 4/4 | yes |
+| F better than B4 | 4/48 | yes, −3.14 | **yes**, −3.38 [−4.15, −2.66], 4/4 | yes |
+| F better than B4 | 5/54 | yes, −4.07 | **yes**, −3.83 [−4.53, −3.13], 4/4 | yes |
+| F better than B4 | 6/60 | yes, −4.27 | **yes**, −4.38 [−5.17, −3.60], 4/4 | yes |
+| F vs CEM | 4/48 | **F better**, −0.84 [−1.45, −0.24] | **no difference**, −0.62 [−1.38, +0.14], 4/4 below | **no** |
+| F vs CEM | 5/54 | no difference, −0.43 | **no difference**, +0.20 [−0.48, +0.85], 0/4 below | yes |
+| F vs CEM | 6/60 | no difference, −0.10 | **no difference**, +0.07 [−0.55, +0.67], 2/4 below | yes |
+
+Capped time (test, sampled): F 12.80 / 13.15 / 13.28; Z 13.05 / 13.71 / 14.66; B4 16.19 / 16.98 / 17.65; CEM 13.42 / 12.95 / 13.21; best untuned heuristic 23.26 / 23.86 / 24.47. Detection: F 0.972 / 0.984 / 0.991, CEM 0.974 / 0.985 / 0.995, B4 0.946 / 0.959 / 0.975.
+
+**13 of 15 decisions confirmed.** Two validation claims do not hold on test: the fine-tuning gain at 5/54 m (interval now crosses 0) and F better than CEM at 4/48 m (interval now crosses 0). Per the pre-registration the test results are the results for these comparisons.
+
+**Mode (secondary):** the same 15 decisions as sampled on test (H4 at 5/54: −0.44 [−1.15, +0.18], no gain; F vs CEM at 4/48: −0.63 [−1.38, +0.11], no difference).
+
+### B: radio analysis (confirmatory)
+| rung | HR1 F − CEM, radio off [95%] | F seeds above CEM | HR1 decision | HR2 D [95%] | seeds D > 0 | HR2 decision |
+|---|---|---|---|---|---|---|
+| 4/48 | +0.35 [−0.59, +1.28] | 3/4 | no difference | +1.20 [+0.34, +2.07] | 4/4 | **depends on communication** |
+| 5/54 | +1.12 [+0.30, +1.92] | 4/4 | **CEM faster** | +1.15 [+0.47, +1.83] | 4/4 | **depends on communication** |
+| 6/60 | +0.99 [+0.27, +1.74] | 4/4 | **CEM faster** | +1.15 [+0.49, +1.85] | 4/4 | **depends on communication** |
+
+- Bonferroni (6 decisions, descriptive): HR2 stays above 0 at every rung ([+0.04, +2.38], [+0.23, +2.02], [+0.26, +2.09]); HR1 at 5/54 touches 0 ([−0.01, +2.24]), at 6/60 just above ([+0.01, +1.96]).
+- Mode: HR2 depends on communication at all three rungs; HR1 CEM faster at 6/60 only (5/54: +0.73 [−0.06, +1.52]).
+- The decisions match the exploratory validation run at every rung (HR1: no difference / CEM faster / CEM faster; HR2: yes at all three).
+- Descriptive, F − CEM per radio (sampled): with radio, F is ahead at 4/48 (reliable −1.37 [−2.28, −0.48]; other radio-on conditions −0.51 to −0.85, intervals touching 0) and level at 5/54 and 6/60 (−0.46 to +0.11, all intervals crossing 0); without radio, CEM is ahead at 5/54 and 6/60.
+
+## Interpretation
+- **Transfer holds on held-out missions.** Zero-shot and fine-tuned policies are 9.8–11.2 s faster than the best untuned heuristic at every rung, all seeds, both action rules. This is the strongest result of the scalable-team line.
+- **Fine-tuning:** a gain is confirmed only at 6/60 m (−1.39 s). At 5/54 m the point estimate still favours F (−0.56 s, all 4 seeds) but the interval reaches +0.04, so the validation claim is withdrawn. Consistent with fine-tuning mattering more the further the rung is from the source; this trend is not tested.
+- **Against vanilla MAPPO:** F's advantage (3.4–4.4 s) is confirmed at every rung, with the EXP-014 caveats (fixed budget, different reward and pre-training, B4 not converged).
+- **Against the re-tuned CEM:** no difference is shown at any rung on test. The 4/48 m advantage on validation (−0.84) shrinks to −0.62 with an interval reaching +0.14, so "F beats CEM at 4/48" is withdrawn. Point estimates at 5/54 and 6/60 are now slightly positive (+0.20, +0.07). The defensible statement is that F is on par with a CEM-tuned scripted policy at every rung, with no equivalence margin tested.
+- **Communication (B):** HR2 is confirmed at all three rungs: removing the radio costs F about 1.2 s more than it costs CEM, relative to the radio-on conditions. Without radio CEM is faster at 5/54 and 6/60. So F's parity with CEM depends on communication, and CEM is the more robust policy when the radio is off. HR2 does not show which messages matter, nor whether F uses messages better or relies on them more.
+- **Caveats:** the Gate S label applies to every Z and F result. 21 decisions without correction; claims per rung. Test evaluated once per frozen method (D-033); the validation results were known when this record was written, but every rule was fixed at Gate T before any test evaluation.
+
+## Decision
+- **Paper claims (test split):** (1) zero-shot and fine-tuned transfer beats the best untuned heuristic at 4/48, 5/54, 6/60 m; (2) fine-tuning improves on zero-shot at 6/60 m (not shown at 4/48, 5/54); (3) F beats rung-trained vanilla MAPPO at every rung (fixed-budget comparison); (4) F vs the CEM-tuned Lookahead: no difference shown at any rung; (5) F's standing relative to CEM depends on communication at every rung, and without radio CEM is faster at 5/54 and 6/60 m.
+- **Withdrawn validation claims:** H4 gain at 5/54 m (EXP-012), F better than CEM at 4/48 m (EXP-014). Their records point here.
+- Owed (Gate T attempt 2 notes 1–2, tests only, after this experiment): end-to-end tests for the `--eval-commit` wiring (scripted and RL header commit, unknown commit), the split upper bound.
+- Next: EXP-015 QA, then push and PR (D-032 E).
+
+## QA
+(awaiting QA)

@@ -75,6 +75,7 @@ Detection: F 0.975 / 0.986 / 0.990; B4 0.949 / 0.960 / 0.974; CEM 0.977 / 0.988 
 - **Caveats.** F's source failed Gate S (EXP-012), so all F results carry that label. Validation split only; no test-split result. 4 seeds per learned arm; CEM is one deterministic policy tuned on training missions. Multiplicity: under a Bonferroni correction for the 6 decisions, the 4/48 F − CEM result only just survives ([−1.67, −0.02], QA); the F − B4 results survive easily.
 
 ## Decision
+- **Test split (EXP-015, 2026-12-07):** F better than B4 confirmed at all three rungs. F better than CEM at 4/48 m does not hold on test (−0.62 [−1.38, +0.14]) and is withdrawn; no difference is shown at any rung. Without radio, CEM is faster at 5/54 and 6/60 m (pre-registered HR1) and F's gap to CEM depends on communication at every rung (HR2). The test results are the results (experiments/EXP-015-test-confirmation.md).
 - Record: F beats vanilla MAPPO (B4 reward, size-free networks, 2e6 steps from scratch) at all three rungs. F beats the re-tuned CEM at 4/48 only; at 5/54 and 6/60 no difference is shown.
 - Claims for the paper: "fine-tuned transfer outperforms rung-trained vanilla MAPPO at every rung" and "beats the CEM-tuned scripted policy at 4 drones / 48 m; no difference shown at 5 / 54 m and 6 / 60 m". Not claimed: "beats CEM" at 5 or 6 drones, nor "matches CEM" (no equivalence margin was pre-registered).
 - Next steps are the user's decision. Possible: a longer F fine-tune at 54/60 m, a no-radio analysis of F vs CEM, or test-split confirmation (needs the user's permission).
