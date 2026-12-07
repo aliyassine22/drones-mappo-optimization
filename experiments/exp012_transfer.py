@@ -52,6 +52,11 @@ def _check(name, header, arrays, n, size, ref, split="validation"):
                          f"{header.get('size', 42)} m, expected {n} / {size}")
     if header["split"] != split or not header["full_split"]:
         raise SystemExit(f"{name}: not the full {split} split")
+    from eval.splits import SPLITS as RANGES
+    low, high = RANGES[split]
+    ids = np.asarray(arrays["ids"])
+    if len(ids) == 0 or ids.min() < low or ids.max() >= high:
+        raise SystemExit(f"{name}: mission ids outside the {split} range [{low}, {high})")
     key = (tuple(arrays["ids"]), tuple(arrays["radios"]))
     if ref is not None and key != ref:
         raise SystemExit(f"{name}: other missions or radios")

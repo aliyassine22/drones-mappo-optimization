@@ -253,6 +253,37 @@ def check_commits(sources: dict, parent_commit: str | None = None,
     return sorted(by_commit)
 
 
+def check_eval_commit(train: dict, evals: dict, eval_commit: str, is_ancestor=None) -> list:
+    """`--eval-commit` (opt-in, EXP-015): the evaluations (every RL evaluation and scripted
+    reference) all come from `eval_commit`, while the training runs still share one commit among
+    themselves, and that training commit is an ancestor of `eval_commit` (later code evaluating
+    earlier checkpoints; allowed because EXP-015 Gate T showed the validation analyses
+    byte-identical and the same-machine equivalence 46/46 at the newer code).
+    `train` maps an RL label to its training-manifest commits, `evals` maps every label to its
+    evaluation commit. Returns the sorted distinct commits."""
+    import re
+    if not re.fullmatch(r"[0-9a-f]{40}", eval_commit or ""):
+        raise CompareError(f"--eval-commit must be a full 40-character commit hash, got {eval_commit!r}")
+    bad = sorted(k for k, c in evals.items() if c != eval_commit)
+    if bad:
+        raise CompareError(f"--eval-commit {eval_commit[:12]}: these evaluations come from another "
+                           "commit (or none): " + ", ".join(bad))
+    used = check_commits(train)
+    is_ancestor = is_ancestor or _git_is_ancestor
+    late = [c for c in used if not is_ancestor(c, eval_commit)]
+    if late:
+        raise CompareError(f"--eval-commit {eval_commit[:12]}: training commit(s) {', '.join(late)} "
+                           "are not ancestors of the evaluation commit")
+    return sorted(set(used) | {eval_commit})
+
+
+def _git_is_ancestor(old: str, new: str) -> bool:
+    import subprocess
+    r = subprocess.run(["git", "merge-base", "--is-ancestor", old, new],
+                       cwd=Path(__file__).resolve().parents[1], capture_output=True)
+    return r.returncode == 0
+
+
 def train_commits(run_dir: Path) -> list:
     """git_commit of every manifest_train*.json in a run directory (one per invocation)."""
     found = [json.loads(p.read_text(encoding="utf-8")).get("git_commit")
@@ -326,11 +357,13 @@ def load(args) -> tuple:
     files = expected_files(root, args.methods, args.seeds, args.split, args.actions, scripted,
                            args.policies)
     rl, sc, logs, configs, commits = {}, {}, {}, {}, {}
+    train_src, eval_src = {}, {}    # for --eval-commit
     for (m, s), f in files.items():
         header, arrays = read_results(f["npz"])
         if m == "scripted":
             sc[s] = (header, arrays)
             commits[f"scripted/{s}"] = [(header.get("provenance") or {}).get("git_commit")]
+            eval_src[f"scripted/{s}"] = commits[f"scripted/{s}"][0]
             continue
         cfg = json.loads(f["config"].read_text(encoding="utf-8"))
         if m in LABEL_FLAGS:
@@ -351,6 +384,8 @@ def load(args) -> tuple:
         configs[f"{m}/seed{s}"] = cfg
         commits[f"{m}/seed{s}"] = (train_commits(f["config"].parent)
                                    + [(header.get("provenance") or {}).get("git_commit")])
+        train_src[f"{m}/seed{s}"] = train_commits(f["config"].parent)
+        eval_src[f"{m}/seed{s}"] = (header.get("provenance") or {}).get("git_commit")
         logs[(m, s)] = diagnostics(read_log(f["log"]), int(cfg["budget"]))
     shas = [h["checkpoint_sha256"] for h, _ in rl.values()]
     if len(set(shas)) != len(shas):
@@ -360,8 +395,14 @@ def load(args) -> tuple:
     check_configs(configs)
     check_finetune_sources(files, args.methods, args.seeds)
     check_same(items[:1] + [(f"scripted/{p}", h, a) for p, (h, a) in sc.items()], MATCH)
-    git_commits = check_commits(commits, getattr(args, "parent_commit", None),
-                                (f"{args.baseline}/", "scripted/"))
+    eval_commit = getattr(args, "eval_commit", None)
+    if eval_commit and getattr(args, "parent_commit", None):
+        raise CompareError("--eval-commit and --parent-commit cannot be combined")
+    if eval_commit:
+        git_commits = check_eval_commit(train_src, eval_src, eval_commit)
+    else:
+        git_commits = check_commits(commits, getattr(args, "parent_commit", None),
+                                    (f"{args.baseline}/", "scripted/"))
     return rl, sc, logs, files, git_commits
 
 
@@ -514,6 +555,9 @@ def main(argv=None) -> None:
     parser.add_argument("--parent-commit", nargs="+", default=None,
                         help="Phase 5 only: the baseline runs and scripted references may come "
                              "from this earlier commit (needs the flag-off regression test)")
+    parser.add_argument("--eval-commit", default=None,
+                        help="EXP-015 only: all evaluations come from this one later commit; the "
+                             "training runs share one commit that is its ancestor")
     args = parser.parse_args(argv)
     if args.baseline not in args.methods:
         raise CompareError(f"baseline {args.baseline} is not among --methods")

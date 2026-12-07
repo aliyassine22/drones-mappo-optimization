@@ -167,7 +167,7 @@ def test_split_checks_refuse_a_file_from_another_split(tmp_path):
         extra = {"policy_files": header["policy_files"]} if "policy_files" in header else None
         _eval(target, 4, 48, np.asarray(arrays["capped_s"], float), "validation", seed=seed,
               sha=sha, extra=extra)
-        with pytest.raises(SystemExit, match="split"):
+        with pytest.raises(SystemExit, match="full test_fast split"):
             call()
         target.write_bytes(backup[0])
         target.with_suffix(".json").write_bytes(backup[1])
@@ -261,3 +261,136 @@ def test_radio_analysis_refuses_mismatched_missions(tmp_path):
           extra={"policy_files": {"weights/lookahead-n4-s48.npy": "h"}})
     with pytest.raises(SystemExit, match="missions"):
         er.summarise(tmp_path, [(4, 48)], [0, 1, 2, 3], "sampled", "test_fast", resamples=50)
+
+
+# ---- Gate T attempt 2: eval.compare --eval-commit (the H4 command at a later evaluation commit) ---
+NEW = "e" * 40
+
+
+def _h4_rung(root, monkeypatch, eval_commit=NEW):
+    from tests import test_map_size as tms
+    monkeypatch.setitem(tms.HEADER, "provenance", {"git_commit": eval_commit})
+    return tms._compare_rung(root)                 # training manifests stay at tms.COMMIT
+
+
+def _h4_load(rung, eval_commit=None, parent=None):
+    import argparse
+    from eval import compare
+    args = argparse.Namespace(root=str(rung), methods=["g1t_sf", "g1t_sf_ft"], seeds=[0, 1, 2, 3],
+                              split="validation", actions="sampled", scripted=str(rung / "scripted"),
+                              policies=["b1_sweep", "b2_greedy", "b2_radio_greedy"],
+                              baseline="g1t_sf", parent_commit=parent, eval_commit=eval_commit)
+    return compare.load(args)
+
+
+def test_compare_refuses_a_later_evaluation_commit_without_the_flag(tmp_path, monkeypatch):
+    from eval import compare
+    rung = _h4_rung(tmp_path, monkeypatch)
+    with pytest.raises(compare.CompareError, match="different git commits"):
+        _h4_load(rung)
+
+
+def test_compare_eval_commit_accepts_one_later_evaluation_commit(tmp_path, monkeypatch):
+    from eval import compare
+    from tests.test_map_size import COMMIT
+    rung = _h4_rung(tmp_path, monkeypatch)
+    monkeypatch.setattr(compare, "_git_is_ancestor", lambda old, new: (old, new) == (COMMIT, NEW))
+    *_, commits = _h4_load(rung, eval_commit=NEW)
+    assert commits == sorted([COMMIT, NEW])
+    with pytest.raises(compare.CompareError, match="another commit"):
+        _h4_load(rung, eval_commit="f" * 40)                      # evaluations are not from it
+    with pytest.raises(compare.CompareError, match="cannot be combined"):
+        _h4_load(rung, eval_commit=NEW, parent=[COMMIT])
+    monkeypatch.setattr(compare, "_git_is_ancestor", lambda old, new: False)
+    with pytest.raises(compare.CompareError, match="not ancestors"):
+        _h4_load(rung, eval_commit=NEW)
+
+
+def test_check_eval_commit_rules():
+    from eval import compare
+    yes = lambda old, new: True  # noqa: E731
+    train = {"a/seed0": ["t" * 40], "b/seed0": ["t" * 40]}
+    evals = {"a/seed0": NEW, "b/seed0": NEW, "scripted/b1_sweep": NEW}
+    assert compare.check_eval_commit(train, evals, NEW, yes) == sorted(["t" * 40, NEW])
+    with pytest.raises(compare.CompareError, match="different git commits"):   # training must agree
+        compare.check_eval_commit({**train, "b/seed0": ["u" * 40]}, evals, NEW, yes)
+    with pytest.raises(compare.CompareError, match="another commit"):          # one scripted off
+        compare.check_eval_commit(train, {**evals, "scripted/b1_sweep": "t" * 40}, NEW, yes)
+    with pytest.raises(compare.CompareError, match="another commit"):          # missing commit
+        compare.check_eval_commit(train, {**evals, "a/seed0": None}, NEW, yes)
+    with pytest.raises(compare.CompareError, match="no git commit"):           # no training manifest
+        compare.check_eval_commit({**train, "a/seed0": [None]}, evals, NEW, yes)
+    with pytest.raises(compare.CompareError, match="40-character"):
+        compare.check_eval_commit(train, evals, NEW[:12], yes)
+
+
+def test_git_is_ancestor_on_this_repository():
+    from eval.compare import _git_is_ancestor
+    import subprocess
+    head = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    assert _git_is_ancestor("57799cb", head) and not _git_is_ancestor(head, "57799cb")
+
+
+# ---- Gate T attempt 2: mirror rules of HR1 / HR2 and the main() settings -----------------------
+def test_hr1_f_faster_needs_every_seed(tmp_path):
+    """M11: interval below 0 but one F seed above CEM off: neither decision."""
+    from experiments import exp015_radio as er
+    rng = np.random.default_rng(4)
+    cem = rng.uniform(10, 20, (5, 400))
+    f = np.stack([cem.copy() for _ in range(4)])
+    f[:3, OFF] -= 1.5
+    f[3, OFF] += 0.2
+    f[:, OFF] += rng.normal(0, 0.2, (4, 400))
+    _radio_layout(tmp_path, f, cem)
+    s = er.summarise(tmp_path, [(4, 48)], [0, 1, 2, 3], "sampled", "test_fast", resamples=300)["4@48"]
+    assert s["HR1"]["high"] < 0 and s["HR1"]["F_seeds_above_CEM"] == 1
+    assert not s["HR1"]["F_faster"] and not s["HR1"]["CEM_faster"]
+
+
+def test_hr2_reverse_needs_every_seed(tmp_path):
+    """M13: interval of D below 0 but one seed's D above 0: neither decision."""
+    from experiments import exp015_radio as er
+    rng = np.random.default_rng(5)
+    cem = rng.uniform(10, 20, (5, 400))
+    f = np.stack([cem.copy() for _ in range(4)])
+    f[:3, OFF] -= 1.5
+    f[3, OFF] += 0.2
+    f[:, OFF] += rng.normal(0, 0.2, (4, 400))
+    _radio_layout(tmp_path, f, cem)
+    s = er.summarise(tmp_path, [(4, 48)], [0, 1, 2, 3], "sampled", "test_fast", resamples=300)["4@48"]
+    assert s["HR2"]["high"] < 0 and s["HR2"]["F_seeds_positive"] == 1
+    assert not s["HR2"]["reverse"] and not s["HR2"]["depends_on_communication"]
+
+
+def test_radio_main_uses_10000_resamples_and_seed_0(tmp_path, monkeypatch):
+    """M20 / M21: the pre-registered bootstrap settings reach paired_difference from main()."""
+    from experiments import exp015_radio as er
+    cem = np.random.default_rng(6).uniform(10, 20, (5, 30))
+    _radio_layout(tmp_path, np.stack([cem] * 4), cem)
+    seen = []
+    real = er.paired_difference
+
+    def spy(a, b, resamples=10_000, seed=0, level=0.95):
+        seen.append((resamples, seed))
+        return real(a, b, 50, seed, level)
+    monkeypatch.setattr(er, "paired_difference", spy)
+    er.main(["--root", str(tmp_path), "--rungs", "4@48"])
+    assert seen and set(seen) == {(10_000, 0)}
+
+
+def test_split_check_refuses_mission_ids_outside_the_split(tmp_path):
+    """Gate T note: a file whose header says test_fast but whose missions are validation ids."""
+    from experiments import exp012_transfer as et
+    base = np.full((5, 30), 20.0)
+    _layout(tmp_path, 4, 48, np.stack([base] * 4), np.stack([base] * 4), base, _refs(base))
+    from eval.rl_eval import write_results
+    from eval.run_matrix import Outcome
+    target = tmp_path / "n4_s48" / "g1t_sf_ft" / "seed0"
+    z = np.zeros(30, int)
+    res = {r: Outcome(np.arange(20_000_000, 20_000_030), [r] * 30, np.ones(30, bool), z.astype(bool),
+                      np.full(30, 40), z, z, z, z, z, z, z) for r in C.RADIOS}
+    write_results(target, "eval_test_fast_sampled", res, {
+        "split": "test_fast", "full_split": True, "drones": 4, "size": 48, "actions": "sampled",
+        "seed": 0, "checkpoint_sha256": "f0"})
+    with pytest.raises(SystemExit, match="outside the test_fast range"):
+        et.load_rung(tmp_path, 4, 48, [0, 1, 2, 3], "sampled", "test_fast")
