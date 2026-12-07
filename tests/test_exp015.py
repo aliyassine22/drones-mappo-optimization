@@ -394,3 +394,47 @@ def test_split_check_refuses_mission_ids_outside_the_split(tmp_path):
         "seed": 0, "checkpoint_sha256": "f0"})
     with pytest.raises(SystemExit, match="outside the test_fast range"):
         et.load_rung(tmp_path, 4, 48, [0, 1, 2, 3], "sampled", "test_fast")
+
+
+# ---- owed after EXP-015 (Gate T attempt 2 notes 1-2; tests only) --------------------------------
+def test_git_is_ancestor_false_for_an_unknown_commit():
+    """E08: a git error (unknown commit) is not 'is an ancestor'."""
+    from eval.compare import _git_is_ancestor
+    import subprocess
+    head = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    assert not _git_is_ancestor("0" * 40, head)
+
+
+def _rewrite_commit(npz, commit):
+    from eval.rl_eval import read_results
+    header, arrays = read_results(npz)
+    header["provenance"] = {**(header.get("provenance") or {}), "git_commit": commit}
+    np.savez_compressed(npz, header=np.array(json.dumps(header)), **arrays)
+
+
+@pytest.mark.parametrize("which", ["scripted/b2_greedy", "g1t_sf_ft/seed2"])
+def test_eval_commit_reads_each_evaluation_commit_from_its_file(tmp_path, monkeypatch, which):
+    """E11 / E12: one scripted or one RL evaluation at another commit is refused under --eval-commit
+    (the commit is read from each file, scripted references included)."""
+    from eval import compare
+    from tests.test_map_size import COMMIT
+    rung = _h4_rung(tmp_path, monkeypatch)
+    monkeypatch.setattr(compare, "_git_is_ancestor", lambda old, new: True)
+    _h4_load(rung, eval_commit=NEW)
+    label, _, name = which.partition("/")
+    npz = (rung / "scripted" / f"eval_validation_{name}.npz" if label == "scripted"
+           else rung / label / name / "eval_validation_sampled.npz")
+    _rewrite_commit(npz, COMMIT)
+    with pytest.raises(compare.CompareError, match="another commit"):
+        _h4_load(rung, eval_commit=NEW)
+
+
+def test_split_check_refuses_an_id_equal_to_the_upper_bound(tmp_path):
+    """E15: the split range is half-open; an id equal to its upper end is outside."""
+    from experiments import exp012_transfer as et
+    arrays = {"ids": np.array([30_000_000, 30_000_600]), "radios": np.array(list(C.RADIOS))}
+    header = {"drones": 4, "size": 48, "split": "test_fast", "full_split": True}
+    with pytest.raises(SystemExit, match="outside the test_fast range"):
+        et._check("x", header, arrays, 4, 48, None, "test_fast")
+    et._check("x", header, {**arrays, "ids": np.array([30_000_000, 30_000_599])}, 4, 48, None,
+              "test_fast")
