@@ -1,0 +1,11 @@
+# EXP-012 arm X (D-027): the source configuration trained from scratch, full budget, at the
+# largest rung: run with --drones 6 --size 60.
+method: mappo
+gamma: 1.0
+time_cost: 0.01
+flags:
+  reward.expected_detection: true
+  reward.time_aligned: true
+  actor.no_drone_id: true
+  critic.pooled: true
+  net.size_free: true

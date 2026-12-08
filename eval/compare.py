@@ -30,7 +30,10 @@ METRICS = {"capped_s": ("capped_s", "lower"), "detection": ("found", "higher"),
            "coverage": ("coverage", "higher")}
 CLAIMED = ("capped_s", "detection")     # pre-registered comparisons (EXP-001)
 MATCH = ("split", "split_range", "id_first", "id_last", "missions", "full_split", "physics",
-         "difficulty")
+         "difficulty", "drones", "size")
+# Header fields added later; a header without one predates it and used this value (scalable
+# teams: every evaluation before D-021 ran the original 3-drone team).
+HEADER_DEFAULTS = {"drones": 3, "size": 42}
 RL_MATCH = MATCH + ("actions", "batch", "device")   # sampled numbers depend on batch and device
 # Training-config keys that may differ between the compared runs. Everything else (budget, lr,
 # gamma, lam, clip, epochs, minibatches, entropy schedule, value_coef, max_grad_norm, particles,
@@ -45,13 +48,20 @@ RL_MATCH = MATCH + ("actions", "batch", "device")   # sampled numbers depend on 
 #   flags   - the research flag of a Phase 5 increment (G1: reward.expected_detection); an
 #             increment and its parent differ only in its flag (guide rule 2)
 ALLOWED_CONFIG_DIFFERENCES = ("method", "seed", "device", "flags")
+# EXP-012: per-run provenance and the training map; the evaluated map is checked in the headers
+# (MATCH "size"), the fine-tune source by its sha256 (init_sha256).
+RUN_FIELDS = ("init_from", "init_sha256", "size", "drones")
+EXP012_LABELS = ("g1t_sf", "g1t_sf_ft", "g1t_sf_scratch", "g1t_sf_x", "b4_sf")
 CONFIG_METHOD = {"b4": "mappo", "b5": "ippo", "b6": "shaping", "b7": "coma", "g1": "mappo",
                  "g2_wi05": "mappo", "g2_wi10": "mappo",
                  "b4_hard": "mappo", "b5_hard": "ippo", "b6_hard": "shaping", "b7_hard": "coma",
                  "g1_hard": "mappo", "g1t": "mappo", "g1t_hard": "mappo", "g1_gamma1": "mappo",
-                 "g1t_gamma0995": "mappo"}
+                 "g1t_gamma0995": "mappo", "g1t_noid": "mappo",
+                 **{k: "mappo" for k in ("g1t_sf", "g1t_sf_ft", "g1t_sf_scratch", "g1t_sf_x",
+                                         "b4_sf")}}
 # Research flags that must be on for each label (all other flags off). QA G1 r2: a label cannot
 # silently hold a run with other flags.
+SIZE_FREE_FLAGS = ("reward.expected_detection", "reward.time_aligned", "actor.no_drone_id", "critic.pooled", "net.size_free")
 LABEL_FLAGS = {"b4": (), "b5": (), "b6": (), "b7": (), "g1": ("reward.expected_detection",),
                "g2_wi05": ("reward.expected_detection", "credit.individual"),
                "g2_wi10": ("reward.expected_detection", "credit.individual"),
@@ -60,14 +70,30 @@ LABEL_FLAGS = {"b4": (), "b5": (), "b6": (), "b7": (), "g1": ("reward.expected_d
                "g1t": ("reward.expected_detection", "reward.time_aligned"),
                "g1t_hard": ("reward.expected_detection", "reward.time_aligned"),
                "g1_gamma1": ("reward.expected_detection",),
-               "g1t_gamma0995": ("reward.expected_detection", "reward.time_aligned")}
+               "g1t_gamma0995": ("reward.expected_detection", "reward.time_aligned"),
+               # Scalable teams (D-021): G1-T with the ID-free actor (EXP-011).
+               "g1t_noid": ("reward.expected_detection", "reward.time_aligned", "actor.no_drone_id"),
+               # EXP-012 (D-027): size-free source, fine-tune, short scratch, full scratch
+               **{k: SIZE_FREE_FLAGS for k in ("g1t_sf", "g1t_sf_ft", "g1t_sf_scratch",
+                                               "g1t_sf_x")},
+               # EXP-014: vanilla MAPPO (B4 reward) on the size-free networks, trained at a rung
+               "b4_sf": ("actor.no_drone_id", "critic.pooled", "net.size_free")}
 LABEL_SETTINGS = {"g2_wi05": {"credit_w_individual": 0.5}, "g2_wi10": {"credit_w_individual": 1.0},
                   "g1t": {"gamma": 1.0, "time_cost": 0.01},
                   "g1t_hard": {"gamma": 1.0, "time_cost": 0.01},
                   "g1_gamma1": {"gamma": 1.0},
-                  "g1t_gamma0995": {"gamma": 0.995, "time_cost": 0.01}}
+                  "g1t_gamma0995": {"gamma": 0.995, "time_cost": 0.01},
+                  "g1t_noid": {"gamma": 1.0, "time_cost": 0.01},
+                  "g1t_sf": {"gamma": 1.0, "time_cost": 0.01, "budget": 2_000_000},
+                  "g1t_sf_x": {"gamma": 1.0, "time_cost": 0.01, "budget": 2_000_000},
+                  "g1t_sf_ft": {"gamma": 1.0, "time_cost": 0.01, "budget": 300_000,
+                                "actor_freeze_updates": 5},
+                  "g1t_sf_scratch": {"gamma": 1.0, "time_cost": 0.01, "budget": 300_000,
+                                     "actor_freeze_updates": 0},
+                  "b4_sf": {"gamma": 0.995, "budget": 2_000_000, "actor_freeze_updates": 0}}
 # Config fields added after EXP-001; a config.json without one predates it and used this default.
-LATER_FIELDS = {"credit_w_team": 1.0, "credit_w_individual": 1.0, "time_cost": 0.01}
+LATER_FIELDS = {"credit_w_team": 1.0, "credit_w_individual": 1.0, "time_cost": 0.01, "drones": 3,
+                "size": 42, "init_from": "", "init_sha256": "", "actor_freeze_updates": 0}
 # Parent commits accepted by --parent-commit, each with the golden fingerprint proving that the
 # newer code reproduces it with the newer flags off.
 GOLDEN_PARENTS = {
@@ -76,6 +102,9 @@ GOLDEN_PARENTS = {
     "a44b78477733227dabf334a6a388b4ec011e91a8": "tests/data/g1t_cpu_fingerprint_a44b784.json",
     # EXP-004 hard-task G1 runs and hard scripted references (EXP-009 parent).
     "158a0e3152b414a08d4c37067ffd494e3e223548": "tests/data/g1_hard_cpu_fingerprint_158a0e3.json",
+    # EXP-011 g1t_noid runs (EXP-012 Gate S parent). Recorded on the implementer's laptop at
+    # 61791fc (D-025: fingerprints are machine-specific; checked on the same machine).
+    "61791fc867073f5e526095a7c2f81a69cb1eff49": "tests/data/g1t_noid_cpu_fingerprint_61791fc.json",
 }
 KL_MAX, CLIP_BAND, ENTROPY_FLOOR = 0.03, (0.05, 0.3), 0.1
 
@@ -168,11 +197,14 @@ def expected_files(root: Path, methods, seeds, split, actions, scripted: Path, p
 def check_same(items: list, keys) -> None:
     """Refuse evaluations whose headers differ on `keys` or that ran on other missions."""
     (name0, h0, a0), rest = items[0], items[1:]
+
+    def get(h, k):
+        return h.get(k, HEADER_DEFAULTS.get(k))
     for name, h, a in rest:
-        diff = [k for k in keys if h.get(k) != h0.get(k)]
+        diff = [k for k in keys if get(h, k) != get(h0, k)]
         if diff:
             raise CompareError(f"{name} differs from {name0} in " + ", ".join(
-                f"{k}: {h.get(k)!r} vs {h0.get(k)!r}" for k in diff))
+                f"{k}: {get(h, k)!r} vs {get(h0, k)!r}" for k in diff))
         if not np.array_equal(a["ids"], a0["ids"]) or list(a["radios"]) != list(a0["radios"]):
             raise CompareError(f"{name} was evaluated on other missions or radios than {name0}")
 
@@ -221,11 +253,82 @@ def check_commits(sources: dict, parent_commit: str | None = None,
     return sorted(by_commit)
 
 
+def check_eval_commit(train: dict, evals: dict, eval_commit: str, is_ancestor=None) -> list:
+    """`--eval-commit` (opt-in, EXP-015): the evaluations (every RL evaluation and scripted
+    reference) all come from `eval_commit`, while the training runs still share one commit among
+    themselves, and that training commit is an ancestor of `eval_commit` (later code evaluating
+    earlier checkpoints; allowed because EXP-015 Gate T showed the validation analyses
+    byte-identical and the same-machine equivalence 46/46 at the newer code).
+    `train` maps an RL label to its training-manifest commits, `evals` maps every label to its
+    evaluation commit. Returns the sorted distinct commits."""
+    import re
+    if not re.fullmatch(r"[0-9a-f]{40}", eval_commit or ""):
+        raise CompareError(f"--eval-commit must be a full 40-character commit hash, got {eval_commit!r}")
+    bad = sorted(k for k, c in evals.items() if c != eval_commit)
+    if bad:
+        raise CompareError(f"--eval-commit {eval_commit[:12]}: these evaluations come from another "
+                           "commit (or none): " + ", ".join(bad))
+    used = check_commits(train)
+    is_ancestor = is_ancestor or _git_is_ancestor
+    late = [c for c in used if not is_ancestor(c, eval_commit)]
+    if late:
+        raise CompareError(f"--eval-commit {eval_commit[:12]}: training commit(s) {', '.join(late)} "
+                           "are not ancestors of the evaluation commit")
+    return sorted(set(used) | {eval_commit})
+
+
+def _git_is_ancestor(old: str, new: str) -> bool:
+    import subprocess
+    r = subprocess.run(["git", "merge-base", "--is-ancestor", old, new],
+                       cwd=Path(__file__).resolve().parents[1], capture_output=True)
+    return r.returncode == 0
+
+
 def train_commits(run_dir: Path) -> list:
     """git_commit of every manifest_train*.json in a run directory (one per invocation)."""
     found = [json.loads(p.read_text(encoding="utf-8")).get("git_commit")
              for p in sorted(run_dir.glob("manifest_train*.json"))]
     return found or [None]       # no training manifest: refused as "no commit recorded"
+
+
+def check_exp012_run(label: str, cfg: dict, header: dict, where) -> None:
+    """EXP-012 labels (Gate S2 QA attempt 1, blocker 2): the source is trained at 3 drones on the
+    42 m map; only the fine-tune has a fine-tune source; a run trained at a rung is evaluated at
+    that rung (the training team and map equal the evaluation header's)."""
+    train = (int(cfg.get("drones", 3)), int(cfg.get("size", 42)))
+    evaluated = (int(header.get("drones", 3)), int(header.get("size", 42)))
+    has_init = bool(cfg.get("init_from")) or bool(cfg.get("init_sha256"))
+    if label == "g1t_sf" and train != (3, 42):
+        raise CompareError(f"{where}: {label} must be trained at 3 drones / 42 m, got {train}")
+    if (label == "g1t_sf_ft") != has_init:
+        raise CompareError(f"{where}: init_from must be set for g1t_sf_ft only (label {label})")
+    if label != "g1t_sf" and train != evaluated:
+        raise CompareError(f"{where}: {label} trained at {train} but evaluated at {evaluated}")
+
+
+def check_label_settings(label: str, cfg: dict, where) -> None:
+    """Refuse a run whose config differs from its label's fixed settings (LABEL_SETTINGS)."""
+    for k, v in LABEL_SETTINGS.get(label, {}).items():
+        if cfg.get(k, LATER_FIELDS.get(k)) != v:
+            raise CompareError(f"{where}: {k} = {cfg.get(k)!r}, label {label} requires {v!r}")
+
+
+def check_finetune_sources(files: dict, methods, seeds) -> None:
+    """EXP-012 (Gate S2 QA attempt 2, blocker 1): when the source/zero-shot label g1t_sf and the
+    fine-tune g1t_sf_ft are compared, fine-tune seed k must start from source seed k: its
+    init_sha256 equals the final_sha256 in g1t_sf/seed<k>/done.json."""
+    if not {"g1t_sf", "g1t_sf_ft"} <= set(methods):
+        return
+    for s in seeds:
+        src = files[("g1t_sf", s)]["config"].parent / "done.json"
+        ft = files[("g1t_sf_ft", s)]["config"]
+        if not src.exists():
+            raise CompareError(f"{src} missing: cannot check the fine-tune source of seed {s}")
+        want = json.loads(src.read_text(encoding="utf-8"))["final_sha256"]
+        got = json.loads(ft.read_text(encoding="utf-8")).get("init_sha256")
+        if got != want:
+            raise CompareError(f"{ft}: init_sha256 {str(got)[:12]} is not g1t_sf seed {s}'s "
+                               f"final.pt ({want[:12]})")
 
 
 def check_configs(configs: dict) -> None:
@@ -239,6 +342,8 @@ def check_configs(configs: dict) -> None:
         for k in sorted(set(c) | set(c0)):
             if k in LABEL_SETTINGS.get(name.split("/")[0], {}) or k in LABEL_SETTINGS.get(name0.split("/")[0], {}):
                 continue                                   # the swept setting itself (checked per label)
+            if k in RUN_FIELDS and any(n.split("/")[0] in EXP012_LABELS for n in (name, name0)):
+                continue                                   # EXP-012 provenance (see RUN_FIELDS)
             if k not in ALLOWED_CONFIG_DIFFERENCES and get(c, k) != get(c0, k):
                 bad.append(f"  {name}: {k} = {get(c, k)!r} vs {get(c0, k)!r} in {name0}")
     if bad:
@@ -252,11 +357,13 @@ def load(args) -> tuple:
     files = expected_files(root, args.methods, args.seeds, args.split, args.actions, scripted,
                            args.policies)
     rl, sc, logs, configs, commits = {}, {}, {}, {}, {}
+    train_src, eval_src = {}, {}    # for --eval-commit
     for (m, s), f in files.items():
         header, arrays = read_results(f["npz"])
         if m == "scripted":
             sc[s] = (header, arrays)
             commits[f"scripted/{s}"] = [(header.get("provenance") or {}).get("git_commit")]
+            eval_src[f"scripted/{s}"] = commits[f"scripted/{s}"][0]
             continue
         cfg = json.loads(f["config"].read_text(encoding="utf-8"))
         if m in LABEL_FLAGS:
@@ -264,9 +371,9 @@ def load(args) -> tuple:
             if on != sorted(LABEL_FLAGS[m]):
                 raise CompareError(f"{f['config']}: flags on {on}, but label {m} requires "
                                    f"{sorted(LABEL_FLAGS[m])}")
-            for k, v in LABEL_SETTINGS.get(m, {}).items():
-                if cfg.get(k, LATER_FIELDS.get(k)) != v:
-                    raise CompareError(f"{f['config']}: {k} = {cfg.get(k)!r}, label {m} requires {v!r}")
+            check_label_settings(m, cfg, f["config"])
+            if m in EXP012_LABELS:
+                check_exp012_run(m, cfg, header, f["config"])
         if m in CONFIG_METHOD and header.get("method") != CONFIG_METHOD[m]:
             raise CompareError(f"{f['npz']} is method {header.get('method')!r}, expected "
                                f"{CONFIG_METHOD[m]!r} for {m}")
@@ -277,6 +384,8 @@ def load(args) -> tuple:
         configs[f"{m}/seed{s}"] = cfg
         commits[f"{m}/seed{s}"] = (train_commits(f["config"].parent)
                                    + [(header.get("provenance") or {}).get("git_commit")])
+        train_src[f"{m}/seed{s}"] = train_commits(f["config"].parent)
+        eval_src[f"{m}/seed{s}"] = (header.get("provenance") or {}).get("git_commit")
         logs[(m, s)] = diagnostics(read_log(f["log"]), int(cfg["budget"]))
     shas = [h["checkpoint_sha256"] for h, _ in rl.values()]
     if len(set(shas)) != len(shas):
@@ -284,9 +393,16 @@ def load(args) -> tuple:
     items = [(f"{m}/seed{s}", h, a) for (m, s), (h, a) in rl.items()]
     check_same(items, RL_MATCH)
     check_configs(configs)
+    check_finetune_sources(files, args.methods, args.seeds)
     check_same(items[:1] + [(f"scripted/{p}", h, a) for p, (h, a) in sc.items()], MATCH)
-    git_commits = check_commits(commits, getattr(args, "parent_commit", None),
-                                (f"{args.baseline}/", "scripted/"))
+    eval_commit = getattr(args, "eval_commit", None)
+    if eval_commit and getattr(args, "parent_commit", None):
+        raise CompareError("--eval-commit and --parent-commit cannot be combined")
+    if eval_commit:
+        git_commits = check_eval_commit(train_src, eval_src, eval_commit)
+    else:
+        git_commits = check_commits(commits, getattr(args, "parent_commit", None),
+                                    (f"{args.baseline}/", "scripted/"))
     return rl, sc, logs, files, git_commits
 
 
@@ -301,7 +417,11 @@ def compare(args) -> dict:
     h0 = next(iter(rl.values()))[0]
     radios = [str(r) for r in next(iter(rl.values()))[1]["radios"]]
     boot = {"resamples": args.resamples, "seed": args.bootstrap_seed}
-    out = {"setting": {k: h0.get(k) for k in RL_MATCH + ("split_range",)},
+    setting = {k: h0.get(k, HEADER_DEFAULTS.get(k)) for k in RL_MATCH + ("split_range",)}
+    for k in ("drones", "size"):      # original team / map: summaries stay byte-identical
+        if setting[k] == HEADER_DEFAULTS[k]:
+            del setting[k]
+    out = {"setting": setting,
            "git_commits": git_commits,
            "methods": {}, "scripted": {}, "differences": {}, "scripted_vs_baseline": {},
            "diagnostics": {f"{m}/seed{s}": d for (m, s), d in logs.items()},
@@ -357,7 +477,10 @@ def table(s: dict, baseline: str) -> str:
     st = s["setting"]
     lines = [f"# Comparison ({st['split']} {st['id_first']}-{st['id_last']}, {st['missions']} "
              f"missions x {len(s['radios'])} radios, {st['physics']}, {st['difficulty']}, "
-             f"actions {st['actions']})", ""]
+             f"actions {st['actions']}"
+             # Team size only when it is not the original 3, so earlier tables stay byte-identical.
+             + (f", {st['drones']} drones" if st.get("drones", 3) != 3 else "")
+             + (f", {st['size']} m map" if st.get("size", 42) != 42 else "") + ")", ""]
     if s.get("git_commits"):
         lines += ["Code: git commit " + ", ".join(s["git_commits"]), ""]
     if not st["full_split"]:
@@ -432,6 +555,9 @@ def main(argv=None) -> None:
     parser.add_argument("--parent-commit", nargs="+", default=None,
                         help="Phase 5 only: the baseline runs and scripted references may come "
                              "from this earlier commit (needs the flag-off regression test)")
+    parser.add_argument("--eval-commit", default=None,
+                        help="EXP-015 only: all evaluations come from this one later commit; the "
+                             "training runs share one commit that is its ancestor")
     args = parser.parse_args(argv)
     if args.baseline not in args.methods:
         raise CompareError(f"baseline {args.baseline} is not among --methods")

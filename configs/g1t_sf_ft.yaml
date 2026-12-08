@@ -1,0 +1,14 @@
+# EXP-012 arm F (D-027): fine-tune of the source S at a rung; run with --init-from <S>/final.pt
+# --drones N --size L. 3e5 survival-weighted joint steps (15% of a full run); the actor is
+# frozen for the first 5 updates (critic-only warm-up).
+method: mappo
+gamma: 1.0
+time_cost: 0.01
+budget: 300000
+actor_freeze_updates: 5
+flags:
+  reward.expected_detection: true
+  reward.time_aligned: true
+  actor.no_drone_id: true
+  critic.pooled: true
+  net.size_free: true

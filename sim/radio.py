@@ -5,34 +5,63 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from sim.constants import DRONES, GRID, HORIZON, LINKS, LOSS, RADIOS, RING
+from sim.arena import arena
+from sim.constants import DRONES, LINKS, RADIOS, RING, SIZE
+from sim.team import check, links
 
 HEADER_BYTES = 4
 RECORD_BYTES = 4
 
 
-def radio_trace(seed: int, kind: str) -> np.ndarray:
-    """Blocked slots, shape (HORIZON, links). Lossy kinds block exactly 25 per link.
+def _block(rng, kind: str, column: np.ndarray, size: int = SIZE) -> None:
+    """Draw one link's offset and permutation from `rng` and block its slots in `column`.
+
+    The number of blocked slots follows the map (`sim.arena`: 25 of 100 on the 42 m map)."""
+    ar = arena(size)
+    horizon = ar.horizon
+    offset = rng.integers(0, horizon)
+    shuffled = rng.permutation(horizon)
+    if kind == "scattered":
+        column[shuffled[:ar.loss_slots()]] = True
+    elif kind in ("burst5", "burst25"):
+        length = 5 if kind == "burst5" else 25
+        slots = np.concatenate([np.arange(length) + i * (length + 11)
+                                for i in range(ar.loss_slots(length) // length)])
+        column[(offset + slots) % horizon] = True
+    elif kind == "off":
+        column[:] = True
+
+
+def radio_trace(seed: int, kind: str, drones: int = DRONES, size: int = SIZE) -> np.ndarray:
+    """Blocked slots, shape (horizon, links). Lossy kinds block exactly 25 per link on the
+    42 m map (`size`, EXP-012: the map's horizon and loss slots, sim.arena).
 
     Offset and permutation are drawn for every kind, so one mission's traces use the same
     random stream in every radio condition.
+
+    `drones` (scalable teams): columns follow `sim.team.links(drones)`. Links among drones 0-2
+    take their column of the original 3-drone trace (same stream, same order); every other link
+    (a, b) draws from its own stream SeedSequence([seed, 701, a, b]) with the same rule, so a
+    link's trace is the same in every team size that contains it.
     """
     if kind not in RADIOS:
         raise ValueError(kind)
+    drones = check(drones)
+    horizon = arena(size).horizon
     rng = np.random.default_rng(np.random.SeedSequence([int(seed), 701]))
-    blocked = np.zeros((HORIZON, len(LINKS)), bool)
+    base = np.zeros((horizon, len(LINKS)), bool)
     for link in range(len(LINKS)):
-        offset = rng.integers(0, HORIZON)
-        shuffled = rng.permutation(HORIZON)
-        if kind == "scattered":
-            blocked[shuffled[:LOSS], link] = True
-        elif kind in ("burst5", "burst25"):
-            length = 5 if kind == "burst5" else 25
-            slots = np.concatenate([np.arange(length) + i * (length + 11)
-                                    for i in range(LOSS // length)])
-            blocked[(offset + slots) % HORIZON, link] = True
-        elif kind == "off":
-            blocked[:, link] = True
+        _block(rng, kind, base[:, link], size)
+    if drones == DRONES:
+        return base
+    pairs = links(drones)
+    blocked = np.zeros((horizon, len(pairs)), bool)
+    for k, (a, b) in enumerate(pairs):
+        if a < DRONES and b < DRONES:
+            blocked[:, k] = base[:, LINKS.index((a, b))]
+        else:
+            _block(np.random.default_rng(np.random.SeedSequence([int(seed), 701, a, b])), kind,
+                   blocked[:, k], size)
     return blocked
 
 
@@ -77,23 +106,26 @@ class Channel:
     dst holds src's report, and `delivered_reports` lists first deliveries only.
     """
 
-    def __init__(self, ids, radios, private: bool = False) -> None:
+    def __init__(self, ids, radios, private: bool = False, drones: int = DRONES,
+                 size: int = SIZE) -> None:
         n = len(ids)
         self.n = n
-        self.trace = np.stack([radio_trace(s, k) for s, k in zip(ids, radios)], axis=1)
+        self.drones = d = check(drones)
+        self.links = links(d)
+        self.trace = np.stack([radio_trace(s, k, d, size) for s, k in zip(ids, radios)], axis=1)
         self.transmit = np.array([k != "off" for k in radios])
-        self.ring_cells = np.full((n, DRONES, RING), -1, int)
-        self.ring_stamps = np.zeros((n, DRONES, RING), int)
-        self.slot = np.zeros((n, DRONES), int)
-        self.remote = np.zeros((n, DRONES, GRID * GRID), dtype=np.int16)
-        self.watermark = np.zeros((n, DRONES, DRONES), int)  # [mission, src, dst]
+        self.ring_cells = np.full((n, d, RING), -1, int)
+        self.ring_stamps = np.zeros((n, d, RING), int)
+        self.slot = np.zeros((n, d), int)
+        self.remote = np.zeros((n, d, arena(size).cells), dtype=np.int16)
+        self.watermark = np.zeros((n, d, d), int)  # [mission, src, dst]
         self.sent = np.zeros(n, int)
         self.received = np.zeros(n, int)
         self.delivered = Delivered.empty()
         self.private = private
         if private:
-            eye = np.eye(DRONES, dtype=bool)
-            self.report_known = np.broadcast_to(eye, (n, DRONES, DRONES)).copy()
+            eye = np.eye(d, dtype=bool)
+            self.report_known = np.broadcast_to(eye, (n, d, d)).copy()
             self.delivered_reports = DeliveredReports.empty()
 
     def record(self, missions, drones, cells, t: int) -> None:
@@ -104,16 +136,16 @@ class Channel:
         self.slot[missions, drones] = (slot + 1) % RING
 
     def link_up(self, t: int) -> np.ndarray:
-        """(missions, DRONES, DRONES) bool: True if src -> dst was unblocked in step t."""
-        up = np.zeros((self.n, DRONES, DRONES), bool)
-        for link, (src, dst) in enumerate(LINKS):
+        """(missions, drones, drones) bool: True if src -> dst was unblocked in step t."""
+        up = np.zeros((self.n, self.drones, self.drones), bool)
+        for link, (src, dst) in enumerate(self.links):
             up[:, src, dst] = ~self.trace[t - 1, :, link]
         return up
 
     def deliver(self, running: np.ndarray, t: int) -> Delivered:
         """Transmit all rings for step t, updating `remote`, byte counts and `delivered`."""
         new, reports = [], []
-        for link, (src, dst) in enumerate(LINKS):
+        for link, (src, dst) in enumerate(self.links):
             stamps = self.ring_stamps[:, src]
             count = np.count_nonzero(stamps, axis=-1)
             if self.private:
@@ -138,7 +170,8 @@ class Channel:
                 self.report_known[first, dst, src] = True
                 reports.append((first, np.full_like(first, dst), np.full_like(first, src)))
         if self.private:
-            self.delivered_reports = DeliveredReports(*(np.concatenate(c) for c in zip(*reports)))
+            self.delivered_reports = (DeliveredReports(*(np.concatenate(c) for c in zip(*reports)))
+                                      if reports else DeliveredReports.empty())   # no links: 1 drone
         self.delivered = (Delivered(*(np.concatenate(c) for c in zip(*new)))
                           if new else Delivered.empty())
         return self.delivered

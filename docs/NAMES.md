@@ -17,6 +17,8 @@
 | G4 | **Multi-Head Critic** (planned) | Separate value heads for team, individual and communication rewards | only if G3 is kept |
 | G5a / G5b | **Network-Aware Critic** (planned) | Critic sees link states and message ages (G5a), then uses graph attention (G5b) | after G3 |
 | G6 | **Credit Annealing** (planned) | Fade the communication reward out over training to keep the team objective | only if G3 is kept |
+| G1-T-NoID | **ID-Free Actor** (scalable teams) | G1-T whose shared actor has no drone-ID input, so one network runs any number of drones | S1a, EXP-011 (planned) |
+| — | **Pooled Critic** (scalable teams) | Critic with fixed-width inputs for any team size (mean/max of local beliefs, drone-count map) | S1b, EXP-012 (planned) |
 
 ## Task variants
 | name | what changes |
