@@ -68,7 +68,7 @@ class Actor(nn.Module):
 
 
 class ActorComm(Actor):
-    """G3 (EXP-012): the shared actor with a second head, silent/send, on the same trunk.
+    """G3 (EXP-017): the shared actor with a second head, silent/send, on the same trunk.
 
     Output (B, DRONES, 9 + 2): move/scan logits, then silent/send logits. Inputs are unchanged
     (local observation and drone ID only).

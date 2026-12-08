@@ -1,4 +1,4 @@
-"""G3 communication credit (guide section 8, EXP-012): the counterfactual value of each message.
+"""G3 communication credit (guide section 8, EXP-017): the counterfactual value of each message.
 
 For each message delivered from drone i to drone j in step t, the credit compares j's policy on
 the observation it will act on at t + 1 (o_j) with the same observation without that message

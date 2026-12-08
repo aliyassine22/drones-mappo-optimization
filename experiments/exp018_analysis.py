@@ -1,7 +1,7 @@
-"""EXP-013 analysis: hand-written send rule (on_new) vs G3's learned send rule, and scripted refs.
+"""EXP-018 analysis: hand-written send rule (on_new) vs G3's learned send rule, and scripted refs.
 
-Usage: python -m experiments.exp013_analysis [--exp012 runs/exp012/vol] [--exp013 runs/exp013/vol]
-Same statistics as EXP-012 (two-level bootstrap, 10,000 resamples; seeds unpaired).
+Usage: python -m experiments.exp018_analysis [--exp012 runs/exp012/vol] [--exp013 runs/exp013/vol]
+Same statistics as EXP-017 (two-level bootstrap, 10,000 resamples; seeds unpaired).
 """
 from __future__ import annotations
 
@@ -55,24 +55,24 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--exp012", default="runs/exp012/vol")
     ap.add_argument("--exp013", default="runs/exp013/vol")
-    ap.add_argument("--out", default="results/exp013/analysis.md")
+    ap.add_argument("--out", default="results/exp018/analysis.md")
     a = ap.parse_args(argv)
     arms = {
-        "G1-T, always sends (EXP-012)": rl(a.exp012, "g1t_priv", "sampled", True),
+        "G1-T, always sends (EXP-017)": rl(a.exp012, "g1t_priv", "sampled", True),
         "G1-T + hand-written on_new rule": rl(a.exp013, "g1t_priv", "sampled_on_new", False),
-        "G3, learned send (EXP-012)": rl(a.exp012, "g3_priv", "sampled", True),
+        "G3, learned send (EXP-017)": rl(a.exp012, "g3_priv", "sampled", True),
         "G3 actor + hand-written on_new rule": rl(a.exp013, "g3_priv", "sampled_on_new", False),
     }
     ids = next(iter(arms.values()))["ids"]
     for k, v in arms.items():
         assert np.array_equal(v["ids"], ids), k
-    lines = ["# EXP-013 analysis (private variant, validation 1000 missions x 5 radios, seeds 0-3, sampled)", "",
+    lines = ["# EXP-018 analysis (private variant, validation 1000 missions x 5 radios, seeds 0-3, sampled)", "",
              "| Policy | Time per seed (s) | Mean time (s) | Bytes / mission | Found |", "|---|---|---|---|---|"]
     for k, v in arms.items():
         ps = v["capped_s"].mean(axis=(1, 2))
         lines.append(f"| {k} | {' · '.join(f'{x:.2f}' for x in ps)} | {ps.mean():.2f} | {v['sent'].mean():.0f} | {v['found'].mean():.3f} |")
-    g3, rule, parent, g3rule = (arms[k] for k in ("G3, learned send (EXP-012)", "G1-T + hand-written on_new rule",
-                                                  "G1-T, always sends (EXP-012)", "G3 actor + hand-written on_new rule"))
+    g3, rule, parent, g3rule = (arms[k] for k in ("G3, learned send (EXP-017)", "G1-T + hand-written on_new rule",
+                                                  "G1-T, always sends (EXP-017)", "G3 actor + hand-written on_new rule"))
     lines += ["", "## Comparisons (difference = first - second; two-level bootstrap 95% interval)", "",
               f"- G3 (learned send) - G1-T with on_new, time: {diff(g3['capped_s'], rule['capped_s'])}",
               f"- G3 (learned send) - G1-T with on_new, bytes: {diff_bytes(g3['sent'], rule['sent'])}",
@@ -95,7 +95,7 @@ def main(argv=None):
             iv = paired_difference(r["on_new"]["capped_s"], r["always"]["capped_s"])
             rows.append(f"|  ↳ on_new − always, time | {iv.mean:+.2f} [{iv.low:+.2f}, {iv.high:+.2f}] (mission bootstrap) | | |")
     lines += ["", "## Scripted references (time / bytes per mission)", "",
-              "| Policy | always (EXP-012) | on_new | never |", "|---|---|---|---|", *rows]
+              "| Policy | always (EXP-017) | on_new | never |", "|---|---|---|---|", *rows]
     out = Path(a.out); out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))

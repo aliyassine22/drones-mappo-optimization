@@ -1,4 +1,4 @@
-# EXP-011 Final test-split evaluation (fast simulator)
+# EXP-016 Final test-split evaluation (fast simulator)
 
 - **Status:** results recorded (all methods on test_fast); awaiting QA (approved by the user on 2026-12-05: "can you do the test runs and report results").
 - **Type:** evaluation only. No training, no tuning, no checkpoint selection.

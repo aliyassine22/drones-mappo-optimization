@@ -51,7 +51,7 @@ class Config:
     credit_w_team: float = 1.0         # G2 (guide 8): r_i = w_T r~ + w_I D_i; read only with
     credit_w_individual: float = 1.0   # the flag credit.individual (EXP-003 sweeps w_I)
     time_cost: float = 0.01            # G1-T (reward.time_aligned): cost per running step
-    comm_action: bool = False          # G3 (EXP-012): send/silent action per drone
+    comm_action: bool = False          # G3 (EXP-017): send/silent action per drone
     credit_w_communication: float = 0.5  # G3: r_i = w_T r~ + w_C C_i (flag credit.communication)
     byte_cost: float = 1e-5            # G3: lambda, cost per attempted byte (guide 12)
     radios: tuple = RADIOS
@@ -344,7 +344,7 @@ class Trainer:
             f = shaping(r.phi, phi_next, done_after, cfg.gamma, cfg.shaping_mask_terminal)
             reward = reward + cfg.shaping_coef * f * r.mask
         if self.g2 or self.g3:
-            # Per-drone reward r_i = w_T r~ + w_I D_i (G2) or w_T r~ + w_C C_i (G3, EXP-012);
+            # Per-drone reward r_i = w_T r~ + w_I D_i (G2) or w_T r~ + w_C C_i (G3, EXP-017);
             # shared G1 discount; V(s, i) (D-015).
             if self.g2:
                 rew = g2_rewards(reward, r.d, r.mask, cfg.credit_w_team, cfg.credit_w_individual)
@@ -571,7 +571,7 @@ class ActorPolicy:
             raise ValueError(comm)
         self.comm = comm
         self.rule = None
-        if comm == "on_new":   # EXP-013 hand-written rule (baselines/send_rules.py)
+        if comm == "on_new":   # EXP-018 hand-written rule (baselines/send_rules.py)
             from baselines.send_rules import SendRule
             self.rule = SendRule(n, "on_new")
         self.actor, self.n, self.particles = actor, n, particles

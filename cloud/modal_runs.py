@@ -176,7 +176,7 @@ def eval_variant(src: str, method: str, seed: int, variant: str, out_exp: str) -
 
 @app.function(gpu="T4", cpu=CORES, memory=GIB * 1024, max_containers=MAX_GPUS, timeout=3600, volumes={"/vol": volume})
 def eval_comm(src_exp: str, method: str, seed: int, rule: str, out_exp: str) -> dict:
-    """EXP-013: evaluate a finished EXP-012 run with a hand-written send rule (sampled actions),
+    """EXP-018: evaluate a finished EXP-017 run with a hand-written send rule (sampled actions),
     in a separate copy of the run directory."""
     import os
     import shutil
@@ -197,7 +197,7 @@ def eval_comm(src_exp: str, method: str, seed: int, rule: str, out_exp: str) -> 
 
 @app.function(cpu=CORES, memory=GIB * 1024, timeout=4 * 3600, volumes={"/vol": volume})
 def scripted_comm(exp: str, rule: str) -> dict:
-    """EXP-013: scripted references on the private variant with a hand-written send rule."""
+    """EXP-018: scripted references on the private variant with a hand-written send rule."""
     import os
     out = Path("/vol") / exp / "scripted"
     out.mkdir(parents=True, exist_ok=True)
@@ -234,7 +234,7 @@ def main(exp: str, runs: str = "", stop_after: int = 0, no_eval: bool = False,
         print(status.remote(exp))
         return
     if comm_baselines:
-        # EXP-013: hand-written send rules on the private variant (evaluation only, one app)
+        # EXP-018: hand-written send rules on the private variant (evaluation only, one app)
         start = time.time()
         scs = [scripted_comm.spawn(exp, rule) for rule in ("on_new", "never")]
         jobs = [("exp012", m, sd, "on_new", exp) for m in ("g1t_priv", "g3_priv") for sd in range(4)]

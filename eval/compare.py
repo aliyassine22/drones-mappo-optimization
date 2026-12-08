@@ -62,7 +62,7 @@ LABEL_FLAGS = {"b4": (), "b5": (), "b6": (), "b7": (), "g1": ("reward.expected_d
                "g1t_hard": ("reward.expected_detection", "reward.time_aligned"),
                "g1_gamma1": ("reward.expected_detection",),
                "g1t_gamma0995": ("reward.expected_detection", "reward.time_aligned"),
-               # EXP-012 (private variant): parent, action only, G3
+               # EXP-017 (private variant): parent, action only, G3
                "g1t_priv": ("reward.expected_detection", "reward.time_aligned"),
                "g3a_priv": ("reward.expected_detection", "reward.time_aligned"),
                "g3_priv": ("reward.expected_detection", "reward.time_aligned",

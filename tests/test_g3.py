@@ -1,4 +1,4 @@
-"""G3 (EXP-012): send/silent action and counterfactual communication credit (guide 8)."""
+"""G3 (EXP-017): send/silent action and counterfactual communication credit (guide 8)."""
 
 import numpy as np
 import pytest
@@ -231,7 +231,7 @@ def test_short_training_runs_and_logs(arm):
         assert t.critic.per_drone
 
 
-# ---- QA EXP-012 follow-ups (note 1) ------------------------------------------------------------
+# ---- QA EXP-017 follow-ups (note 1) ------------------------------------------------------------
 from sim.constants import DETECTION_PROBABILITY, SIZE  # noqa: E402
 from belief.particles import GLOBAL  # noqa: E402
 

@@ -1,4 +1,4 @@
-"""EXP-013: hand-written send rules (baseline for G3)."""
+"""EXP-018: hand-written send rules (baseline for G3)."""
 import numpy as np
 
 from baselines import cem_policies as cem

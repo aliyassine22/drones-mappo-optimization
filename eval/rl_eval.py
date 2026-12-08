@@ -163,7 +163,7 @@ def main(argv=None) -> None:
     parser.add_argument("--i-know-this-reuses-test", dest="reuse_test", action="store_true")
     parser.add_argument("--comm", default="policy", choices=["policy", "always", "never", "on_new"],
                         help="send rule: the learned head (G3 runs), always/never, or the "
-                             "hand-written on_new rule (EXP-013; any private-variant run)")
+                             "hand-written on_new rule (EXP-018; any private-variant run)")
     args = parser.parse_args(argv)
     from eval.provenance import file_sha256, write_manifest
 

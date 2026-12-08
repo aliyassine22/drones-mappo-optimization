@@ -32,7 +32,7 @@ class VecSearch:
         self.n = len(ids)
         self.physics = physics
         self.event_radio = event_radio
-        # G3 (EXP-012): actions are (N, DRONES, 2) = (move/scan 0..8, send 0/1). A silent drone
+        # G3 (EXP-017): actions are (N, DRONES, 2) = (move/scan 0..8, send 0/1). A silent drone
         # transmits nothing that step; with every drone sending, behaviour equals comm_action=False.
         self.comm_action = comm_action
         # G1 training rollouts (guide 8): keep running after a real detection, as if every scan

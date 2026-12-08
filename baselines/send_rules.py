@@ -1,4 +1,4 @@
-"""Hand-written send rules for the send/silent action (EXP-013, a baseline for G3).
+"""Hand-written send rules for the send/silent action (EXP-018, a baseline for G3).
 
 A rule decides, per drone and step, whether to transmit, using only what the drone knows:
 - "always": send every step (equals the environment without comm_action);

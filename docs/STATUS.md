@@ -1,12 +1,12 @@
 # Status
 
-**2026-12-06, EXP-012 G3 Communication Credit: DROP by the pre-registered rule; QA PASS WITH NOTES (docs/qa/QA-EXP012-2026-12-06.md).** Private-reports variant, seeds 0-3, Modal commit ece7252, about $13.88 (experiments/EXP-012-g3-comm-credit.md, results/exp012/).
+**2026-12-06, EXP-017 G3 Communication Credit: DROP by the pre-registered rule; QA PASS WITH NOTES (docs/qa/QA-EXP017-2026-12-06.md).** Private-reports variant, seeds 0-3, Modal commit ece7252, about $13.88 (experiments/EXP-017-g3-comm-credit.md, results/exp017/).
 - G3 - G1-T parent: capped time +0.20 s [+0.04, +0.36] (upper end above the +0.30 s margin, non-inferiority fails); bytes -439 [-523, -360], 4/4 (-35%, claim).
 - G3's learned send rule is not distinguishable in time from its own always-send (+0.02 s [-0.15, +0.19]) and uses 38% fewer bytes. Whether the slowdown is in the movement policy is inconclusive (+0.18 s [-0.01, +0.36]). Send action alone (G3a): -13% bytes, time non-inferior within the margin.
 - Value of communication on this variant: about 1.8-2.2 s (never-send vs always-send). The G1-T parent beats B3 Transit by 3.37 s [2.88, 3.87] here.
 - Next (needs the user): by D-017, G4/G5b/G6 only if G3 is kept; G5a or a pre-registered lambda / w_C tuning of G3 need budget (about $37.7 of the credit spent).
 
-**2026-12-05, EXP-011 test split (awaiting QA):** test_fast was used once, sampled actions, seeds 0–3, all methods (experiments/EXP-011-test-split.md).
+**2026-12-05, EXP-016 test split (awaiting QA):** test_fast was used once, sampled actions, seeds 0–3, all methods (experiments/EXP-016-test-split.md).
 - G1 − B4 −9.22 s [−10.28, −8.15], 4/4, and G1-T − B4 −9.54 s, 4/4: both gain claims replicate.
 - G1-T − G1 −0.32 s [−0.83, +0.21], 4/4: **not confirmed on test** (it was a claim on validation).
 - G1-T vs B3 Transit −0.41 s [−1.24, +0.41]: not significant.
@@ -33,7 +33,7 @@
 | EXP-008 G1-T time-aligned objective | PASS, keep (−0.48 s vs G1, 4/4) | increment gate | PASS WITH NOTES (docs/qa/QA-EXP007-EXP008-2026-12-01.md) | 2026-12-01 | experiments/EXP-008-g1t-time-aligned.md, results/exp008/ |
 | EXP-009 G1-T on the hard task | PASS; inconclusive by rule (+0.38 s [−0.43, +1.21] vs G1 hard, 1/4); not shown to transfer at 2e6 steps | increment follow-up | PASS WITH NOTES (docs/qa/QA-EXP009-EXP010-2026-12-04.md) | 2026-12-04 | experiments/EXP-009-g1t-hard-task.md |
 | EXP-010 G1-T ablation (γ = 1 vs time cost) | PASS; one arm explains the gain: the time cost (−0.54 s vs G1, 4/4); γ = 1 alone was worse at 2e6 steps (+1.01 s) | ablation | PASS WITH NOTES (docs/qa/QA-EXP009-EXP010-2026-12-04.md) | 2026-12-04 | experiments/EXP-010-g1t-ablation.md |
-| EXP-012 G3 Communication Credit (private variant) | results recorded; DROP by the pre-registered rule | increment gate | PASS WITH NOTES (docs/qa/QA-EXP012-2026-12-06.md) | 2026-12-06 | experiments/EXP-012-g3-comm-credit.md, results/exp012/ |
+| EXP-017 G3 Communication Credit (private variant) | results recorded; DROP by the pre-registered rule | increment gate | PASS WITH NOTES (docs/qa/QA-EXP017-2026-12-06.md) | 2026-12-06 | experiments/EXP-017-g3-comm-credit.md, results/exp017/ |
 | Phase 4 EXP-001 pre-run readiness | PASS | pre-run check | PASS WITH NOTES (docs/qa/QA-phase4-exp001-prerun-2026-11-27-r2.md; earlier FAIL: docs/qa/QA-phase4-exp001-prerun-2026-11-27.md) | 2026-11-27 | experiments/EXP-001-baselines-standard.md, runs/smoke_e2e |
 
 ## Session log

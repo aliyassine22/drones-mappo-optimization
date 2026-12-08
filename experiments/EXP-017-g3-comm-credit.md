@@ -1,8 +1,8 @@
-# EXP-012 G3 Communication Credit (send/silent action + counterfactual message credit)
+# EXP-017 G3 Communication Credit (send/silent action + counterfactual message credit)
 
-- **Status:** **DROP** by the pre-registered rule; QA PASS WITH NOTES (docs/qa/QA-EXP012-2026-12-06.md). The flag stays in the code, off by default; G3 is not stacked.
+- **Status:** **DROP** by the pre-registered rule; QA PASS WITH NOTES (docs/qa/QA-EXP017-2026-12-06.md). The flag stays in the code, off by default; G3 is not stacked.
 - **Date / author:** 2026-12-06, implementation agent. This plan was written **before** any G3 code or run.
-- **User approval:** "proceed with g3 in modal please" (2026-12-06). This answered the request to raise the Modal budget by about $10 for G3 (D-021).
+- **User approval:** "proceed with g3 in modal please" (2026-12-06). This answered the request to raise the Modal budget by about $10 for G3 (D-034).
 - **Increment:** G3 (guide section 8). **Parent:** G1-T Time-Aligned Objective (D-018).
 - **Task:** the private-reports variant (D-019).
 - **Branch:** `feat/g3-comm-credit`.
@@ -106,8 +106,8 @@ The plan was: 1 seed (seed 900), 10 updates on Modal, no evaluation. The pilot c
 - All return codes were 0, and the PPO diagnostics pass Gate 4 for every run (KL 0.0046–0.0058, explained variance about 0.89 at the end, no entropy collapse).
 
 **Outputs:**
-- `results/exp012/analysis.md` and `.json`, from `experiments/exp012_analysis.py`, which applies the pre-registered rule to time and bytes.
-- `results/exp012/compare_sampled/`, from `eval.compare` with baseline `g1t_priv`. It gives the same capped-time intervals.
+- `results/exp017/analysis.md` and `.json`, from `experiments/exp017_analysis.py`, which applies the pre-registered rule to time and bytes.
+- `results/exp017/compare_sampled/`, from `eval.compare` with baseline `g1t_priv`. It gives the same capped-time intervals.
 
 Validation, 1000 missions × 5 radios, sampled actions; per-seed capped time:
 

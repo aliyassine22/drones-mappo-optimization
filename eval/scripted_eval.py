@@ -78,7 +78,7 @@ def evaluate_policy(name: str, split: str, out, limit=None, batch: int = 100,
     out = Path(out)
     ids = np.array(split_ids(split))[:limit]
     key, files = policy_key(name)
-    if comm:   # EXP-013: the same policy with a hand-written send/silent rule
+    if comm:   # EXP-018: the same policy with a hand-written send/silent rule
         if comm not in RULES:
             raise SystemExit(f"unknown --comm {comm}")
         key = hashlib.sha256(f"{key}|comm:{comm}".encode()).hexdigest()
@@ -112,7 +112,7 @@ def main(argv=None) -> None:
     parser.add_argument("--difficulty", default="standard", choices=list(DIFFICULTIES))
     parser.add_argument("--i-know-this-reuses-test", dest="reuse_test", action="store_true")
     parser.add_argument("--comm", default="", choices=["", *RULES],
-                        help="EXP-013: run with the send/silent action and this hand-written rule")
+                        help="EXP-018: run with the send/silent action and this hand-written rule")
     args = parser.parse_args(argv)
     for name in args.policies:
         doc = evaluate_policy(name, args.split, args.out, args.limit, args.batch,

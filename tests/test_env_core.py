@@ -138,7 +138,7 @@ def test_finished_missions_get_no_reward():
 
 
 def test_comm_action_is_off_by_default_and_implemented_by_g3():
-    # G3 (EXP-012) implements comm_action; its behaviour is tested in tests/test_g3.py.
+    # G3 (EXP-017) implements comm_action; its behaviour is tested in tests/test_g3.py.
     assert VecSearch([1], ["reliable"]).comm_action is False
     assert VecSearch([1], ["reliable"], comm_action=True).comm_action is True
 

@@ -272,7 +272,7 @@ def test_resume_continues_the_same_run(tmp_path):
 
 def test_increment_flags_are_off_by_default_and_later_ones_not_yet_implemented():
     assert not any(Config().flags.values())
-    # G3 (credit.communication) is implemented since EXP-012; G4 onward are not.
+    # G3 (credit.communication) is implemented since EXP-017; G4 onward are not.
     with pytest.raises(NotImplementedError):
         Trainer(Config(flags={"critic.multi_head": True}, device="cpu"))
 

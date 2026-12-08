@@ -1,12 +1,12 @@
-"""EXP-012 (G3) analysis: the pre-registered decision rule plus the send-rule controls.
+"""EXP-017 (G3) analysis: the pre-registered decision rule plus the send-rule controls.
 
-Usage: python -m experiments.exp012_analysis ROOT [--out results/exp012/analysis.md]
+Usage: python -m experiments.exp017_analysis ROOT [--out results/exp017/analysis.md]
 ROOT holds the Modal layout <label>_seed<s>/<label>/seed<s>/eval_validation_<stem>.npz.
 
 Metric 1: capped time (s, lower is better). Metric 2: bytes sent per mission (lower is better).
 Statistics: eval.bootstrap.two_level_difference (seeds, then missions as clusters; 10,000
 resamples, seed 0) and seeds_agreeing; a claim needs the interval on the improving side and
-4/4 seeds (claim_supported). Rule (EXP-012, written before the runs):
+4/4 seeds (claim_supported). Rule (EXP-017, written before the runs):
   keep G3 if (a) upper end of g3 - parent capped-time interval <= +0.30 s and (b) a bytes claim
   (g3 - parent < 0); drop if (a) fails; inconclusive if (a) holds and (b) does not.
 """
@@ -58,7 +58,7 @@ def fmt(d: dict, unit: str = "s", nd: int = 2) -> str:
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("root")
-    ap.add_argument("--out", default="results/exp012/analysis.md")
+    ap.add_argument("--out", default="results/exp017/analysis.md")
     args = ap.parse_args(argv)
     root = Path(args.root)
     data, ids0 = {}, None
@@ -75,7 +75,7 @@ def main(argv=None) -> None:
             commits = {(h.get("provenance") or {}).get("git_commit") for h in headers}
             data[(arm, stem)] = {"time": t, "bytes": b, "found": f, "commits": commits}
 
-    lines = ["# EXP-012 analysis (validation, 1000 missions x 5 radios, seeds 0-3)", ""]
+    lines = ["# EXP-017 analysis (validation, 1000 missions x 5 radios, seeds 0-3)", ""]
     lines.append("Evaluation commits: " + ", ".join(sorted({c for v in data.values() for c in v["commits"] if c})))
     lines += ["", "## Per seed (sampled actions)", "",
               "| arm / send rule | capped time (s) per seed | mean | bytes per mission (mean) | detection |",
@@ -129,7 +129,7 @@ def main(argv=None) -> None:
     for k, name in labels.items():
         unit, nd = ("bytes", 0) if k.endswith("bytes") else ("s", 2)
         lines.append(f"- {name}: {fmt(res[k], unit, nd)}")
-    lines += ["", "Controls (always/never) are not part of the decision rule (EXP-012 item 5).",
+    lines += ["", "Controls (always/never) are not part of the decision rule (EXP-017 item 5).",
               "Seeds of different arms are independent; the bootstrap does not pair them.", ""]
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
