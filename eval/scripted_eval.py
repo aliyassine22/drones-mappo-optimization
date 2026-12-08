@@ -22,6 +22,7 @@ from eval import ledger
 from eval.rl_eval import id_header, physics_for, write_results
 from eval.run_matrix import run_crossed
 from eval.splits import SPLITS, split_ids
+from baselines.send_rules import RULES, WithSendRule
 from sim.constants import DRONES
 from sim.arena import check_size
 from sim.team import check as check_drones
@@ -87,10 +88,11 @@ def policy_key(name: str, drones: int = DRONES, size: int = 42) -> tuple:
 
 def evaluate_policy(name: str, split: str, out, limit=None, batch: int = 100,
                     difficulty: str = "standard", reuse_test: bool = False,
-                    drones: int = DRONES, size: int = 42) -> dict:
+                    drones: int = DRONES, size: int = 42, comm: str = "") -> dict:
     """Crossed evaluation of one scripted policy; writes eval_<split>_<name>.json/.npz.
 
     `drones` (scalable teams): team size. CEM-tuned policies (b3_*) exist only for 3 drones.
+    `comm` (EXP-018): run with the send/silent action and this hand-written send rule.
     """
     from eval.provenance import write_manifest
     drones = check_drones(drones)
@@ -104,7 +106,11 @@ def evaluate_policy(name: str, split: str, out, limit=None, batch: int = 100,
     out = Path(out)
     ids = np.array(split_ids(split))[:limit]
     key, files = policy_key(name, drones, size)
-    header = {"kind": "scripted", "policy": name, "method": name, "policy_sha256": key,
+    if comm:   # EXP-018: the same policy with a hand-written send/silent rule
+        if comm not in RULES:
+            raise SystemExit(f"unknown --comm {comm}")
+        key = hashlib.sha256(f"{key}|comm:{comm}".encode()).hexdigest()
+    header = {"kind": "scripted", "policy": name, "method": name, "policy_sha256": key, "comm": comm or None,
               "policy_files": files, **id_header(split, ids, limit),
               "actions": "seeded random" if name == "random" else "deterministic",
               "physics": physics_for(split), "difficulty": difficulty, "drones": drones,
@@ -113,10 +119,12 @@ def evaluate_policy(name: str, split: str, out, limit=None, batch: int = 100,
               "timestamp_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(
                   timespec="seconds")}
     entry = ledger.begin(header, key=ledger.method_key(key, header), reuse_test=reuse_test)
-    results = run_crossed(ids, POLICIES[name][0], physics=header["physics"], batch=batch,
-                          difficulty=difficulty, drones=drones, size=size)
-    stem = f"eval_{split}_{name}"
-    header["provenance"] = write_manifest(out, f"scripted_{split}_{name}", {"device": "cpu"})
+    factory = POLICIES[name][0]
+    make = (lambda n: WithSendRule(factory(n), n, comm)) if comm else factory
+    results = run_crossed(ids, make, physics=header["physics"], batch=batch,
+                          difficulty=difficulty, drones=drones, size=size, comm_action=bool(comm))
+    stem = f"eval_{split}_{name}" + (f"_comm-{comm}" if comm else "")
+    header["provenance"] = write_manifest(out, f"scripted_{stem[5:]}", {"device": "cpu"})
     doc = write_results(out, stem, results, header)
     ledger.finish(entry, {"output": str((out / f"{stem}.npz").resolve()),
                           "summary": doc["summary"]["all"]})
@@ -136,12 +144,14 @@ def main(argv=None) -> None:
     parser.add_argument("--drones", type=int, default=DRONES)
     parser.add_argument("--size", type=int, default=42, help="map side in m (EXP-012)")
     parser.add_argument("--i-know-this-reuses-test", dest="reuse_test", action="store_true")
+    parser.add_argument("--comm", default="", choices=["", *RULES],
+                        help="EXP-018: run with the send/silent action and this hand-written rule")
     args = parser.parse_args(argv)
     policies = args.policies or (DEFAULT if args.drones == DRONES and args.size == 42
                                  else TEAM_DEFAULT)
     for name in policies:
         doc = evaluate_policy(name, args.split, args.out, args.limit, args.batch,
-                              args.difficulty, args.reuse_test, args.drones, args.size)
+                              args.difficulty, args.reuse_test, args.drones, args.size, args.comm)
         row = doc["summary"]["all"]
         print(f"{name:20s} " + "  ".join(f"{k} {v:.3f}" for k, v in row.items()), flush=True)
 

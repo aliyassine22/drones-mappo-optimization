@@ -34,9 +34,13 @@ class Outcome:
 
 
 def run(ids, radios, make_policy, physics: str = "fast", difficulty: str = "standard",
-        drones: int = DRONES, size: int = 42) -> Outcome:
-    """Run one fresh policy instance on one batch of missions until all have ended."""
-    env = VecSearch(ids, radios, physics=physics, difficulty=difficulty, drones=drones, size=size)
+        drones: int = DRONES, size: int = 42, comm_action: bool = False) -> Outcome:
+    """Run one fresh policy instance on one batch of missions until all have ended.
+
+    `comm_action` (G3): the policy returns (N, DRONES, 2) actions with a send bit.
+    """
+    env = VecSearch(ids, radios, physics=physics, difficulty=difficulty, drones=drones, size=size,
+                    comm_action=comm_action)
     scans = [np.empty((0, 5))]  # rows (mission, step, x, y, drone)
     policy = make_policy(len(ids))
     try:
@@ -86,15 +90,18 @@ def run_legacy(ids, make_policy, physics: str = "bullet", batches: int = 10) -> 
 
 
 def run_crossed(ids, make_policy, physics: str = "fast", batch: int = 100,
-                difficulty: str = "standard", drones: int = DRONES, size: int = 42) -> dict:
+                difficulty: str = "standard", drones: int = DRONES, size: int = 42,
+                comm_action: bool = False) -> dict:
     """Every mission under all five radio conditions (guide 9.2). Returns {radio: Outcome}.
 
     `drones` (scalable teams): team size; the default is the original 3-drone task. `size`
-    (EXP-012): map side in m; the default is the original 42 m map.
+    (EXP-012): map side in m; the default is the original 42 m map. `comm_action` (G3,
+    EXP-017): the policy also returns a send bit.
     """
     out = {}
     for radio in RADIOS:
-        parts = [run(group, [radio] * len(group), make_policy, physics, difficulty, drones, size)
+        parts = [run(group, [radio] * len(group), make_policy, physics, difficulty, drones, size,
+                     comm_action)
                  for group in np.array_split(np.asarray(ids), max(1, len(ids) // batch))]
         out[radio] = concat(parts)
     return out

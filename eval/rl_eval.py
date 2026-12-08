@@ -2,7 +2,7 @@
 
 Usage: python -m eval.rl_eval RUN_DIR --split validation --actions sampled|mode
        [--checkpoint PATH] [--device cpu|cuda] [--limit N] [--batch N] [--drones N]
-       [--i-know-this-reuses-test]
+       [--i-know-this-reuses-test] [--comm policy|always|never|on_new]
 Writes RUN_DIR/eval_<split>_<actions>.json (header + summary) and .npz (per-mission, per-radio
 arrays), and appends to the evaluation ledger. Test splits: full split only, once per checkpoint
 and deployment (action rule, task variant, team size, map; ledger.method_key; guide 9.1). Physics follows the split (test_bullet and legacy: PyBullet).
@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from algos.critics import Actor
+from algos.critics import Actor, ActorComm
 from algos.mappo import ActorPolicy
 from algos.scalable import IdFreeActor, SizeFreeActor
 from sim.arena import arena, check_size
@@ -109,7 +109,9 @@ def id_free(state: dict) -> bool:
 
 
 def load_actor(checkpoint, device="cpu", drones: int = DRONES, size: int = 42):
-    """The checkpoint's actor: `Actor`, or `IdFreeActor` for runs with actor.no_drone_id.
+    """The checkpoint's actor: `Actor`, `IdFreeActor` for runs with actor.no_drone_id,
+    `SizeFreeActor` for net.size_free runs, or `ActorComm` for a G3 checkpoint (send head
+    `comm.*`, EXP-017).
 
     An actor with a drone-ID input exists only for the original team and is refused for any
     other `drones`.
@@ -119,7 +121,11 @@ def load_actor(checkpoint, device="cpu", drones: int = DRONES, size: int = 42):
     if check_drones(drones) != DRONES and not free:
         raise SystemExit(f"{checkpoint}: this actor takes a {DRONES}-wide drone ID and cannot act "
                          f"for {drones} drones (only actor.no_drone_id runs can)")
-    if size_free(state):
+    if "comm.weight" in state["actor"]:
+        if size != 42:
+            raise SystemExit(f"{checkpoint}: a G3 actor reads the 42 m grid only")
+        actor = ActorComm().to(device)
+    elif size_free(state):
         actor = SizeFreeActor().to(device)
     else:
         if size != 42:
@@ -132,20 +138,22 @@ def load_actor(checkpoint, device="cpu", drones: int = DRONES, size: int = 42):
 
 def evaluate(checkpoint, ids, greedy: bool = True, device="cpu", physics="fast",
              difficulty="standard", batch: int = 100, particles: int = 2048,
-             drones: int = DRONES, size: int = 42) -> dict:
+             drones: int = DRONES, size: int = 42, comm_action: bool = False,
+             comm: str = "policy") -> dict:
     """Crossed evaluation of a checkpoint. Returns {radio: Outcome}.
 
     `greedy=True` takes the mode action, `False` samples from the policy. `drones` is the team
     size of the evaluation (scalable teams), which may differ from the training team size.
     `size` (EXP-012) is the map side; `particles` is the 42 m count, scaled with the map's area
-    (sim.arena, Gate S2).
+    (sim.arena, Gate S2). G3 runs (`comm_action`, EXP-017): `comm` is the send rule: the
+    learned head, always-send, never-send or the hand-written on_new rule.
     """
     actor = load_actor(checkpoint, device, drones, size)
     n_particles = arena(size).particles(particles)
     return run_crossed(ids, lambda n: ActorPolicy(actor, n, particles=n_particles, device=device,
-                                                  greedy=greedy),
+                                                  greedy=greedy, comm=comm),
                        physics=physics, difficulty=difficulty, batch=batch, drones=drones,
-                       size=size)
+                       size=size, comm_action=comm_action)
 
 
 def resolve_checkpoint(run: Path, checkpoint) -> Path:
@@ -173,8 +181,8 @@ def run_settings(run: Path, checkpoint: Path, device: str) -> dict:
             raise SystemExit(f"checkpoint {key}={saved[key]!r} differs from config.json "
                              f"{key}={cfg[key]!r}")
     return {"method": cfg["method"], "seed": cfg.get("seed"), "difficulty": cfg["difficulty"],
-            "particles": int(cfg["particles"]), "train_drones": int(cfg.get("drones", DRONES)),
-           "train_size": int(cfg.get("size", 42))}
+            "particles": int(cfg["particles"]), "comm_action": bool(cfg.get("comm_action", False)),
+            "train_drones": int(cfg.get("drones", DRONES)), "train_size": int(cfg.get("size", 42))}
 
 
 def main(argv=None) -> None:
@@ -199,6 +207,9 @@ def main(argv=None) -> None:
                         help="map side of the evaluation in m (default: the run's training map); "
                              "other sizes need a net.size_free run (EXP-012)")
     parser.add_argument("--i-know-this-reuses-test", dest="reuse_test", action="store_true")
+    parser.add_argument("--comm", default="policy", choices=["policy", "always", "never", "on_new"],
+                        help="send rule: the learned head (G3 runs), always/never, or the "
+                             "hand-written on_new rule (EXP-018; any private-variant run)")
     args = parser.parse_args(argv)
     from eval.provenance import file_sha256, write_manifest
 
@@ -216,6 +227,10 @@ def main(argv=None) -> None:
                              f"{DIFFICULTIES[args.env_variant].belief!r} model, but the run was "
                              f"trained on {settings['difficulty']!r}")
         settings = {**settings, "difficulty": args.env_variant}
+    if args.comm != "policy" and not settings["comm_action"] and settings["difficulty"] != "private":
+        raise SystemExit("--comm rules on a run without comm_action are for the private variant only")
+    if args.comm != "policy" and args.split in TEST_SPLITS:
+        raise SystemExit("send-rule controls are validation analyses; not run on test splits")
     drones = check_drones(settings["train_drones"] if args.drones is None else args.drones)
     size = check_size(settings["train_size"] if args.size is None else args.size)
     sha = file_sha256(checkpoint)
@@ -223,6 +238,7 @@ def main(argv=None) -> None:
     header = {"kind": "rl", "run_dir": str(run.resolve()), "checkpoint": str(checkpoint.resolve()),
               "checkpoint_sha256": sha, **id_header(args.split, ids, args.limit),
               "actions": args.actions, "physics": physics_for(args.split), **settings,
+              "comm": args.comm,
               "drones": drones, "size": size,
               "particles_used": arena(size).particles(settings["particles"]),
               "batch": args.batch, "device": args.device,
@@ -231,9 +247,10 @@ def main(argv=None) -> None:
     entry = ledger.begin(header, key=ledger.method_key(sha, header), reuse_test=args.reuse_test)
     results = evaluate(checkpoint, ids, greedy=args.actions == "mode", device=args.device,
                        physics=header["physics"], difficulty=settings["difficulty"],
-                       batch=args.batch, particles=settings["particles"], drones=drones, size=size)
-    stem = f"eval_{args.split}_{args.actions}"
-    header["provenance"] = write_manifest(run, f"eval_{args.split}_{args.actions}",
+                       batch=args.batch, particles=settings["particles"], drones=drones, size=size,
+                       comm_action=settings["comm_action"] or args.comm != "policy", comm=args.comm)
+    stem = f"eval_{args.split}_{args.actions}" + ("" if args.comm == "policy" else f"_{args.comm}")
+    header["provenance"] = write_manifest(run, stem,
                                           {"device": args.device, "checkpoint_sha256": sha})
     doc = write_results(run, stem, results, header)
     ledger.finish(entry, {"output": str((run / f"{stem}.npz").resolve()),

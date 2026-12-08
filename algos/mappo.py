@@ -11,7 +11,9 @@ import torch
 from torch import nn
 
 from algos.atomic import atomic_save
-from algos.critics import ACTIONS, Actor, CentralCritic, CentralCriticID, CounterfactualQ, LocalCritic
+from algos.comm_credit import communication_credit
+from algos.critics import (ACTIONS, Actor, ActorComm, CentralCritic, CentralCriticID,
+                           CounterfactualQ, LocalCritic, action_dist)
 from algos.gae import gae
 from algos.rewards import entropy_potential, expected_detection_terms, shaping
 from algos.scalable import IdFreeActor, PooledCritic, SizeFreeActor, SizeFreeCritic
@@ -52,6 +54,9 @@ class Config:
     credit_w_team: float = 1.0         # G2 (guide 8): r_i = w_T r~ + w_I D_i; read only with
     credit_w_individual: float = 1.0   # the flag credit.individual (EXP-003 sweeps w_I)
     time_cost: float = 0.01            # G1-T (reward.time_aligned): cost per running step
+    comm_action: bool = False          # G3 (EXP-017): send/silent action per drone
+    credit_w_communication: float = 0.5  # G3: r_i = w_T r~ + w_C C_i (flag credit.communication)
+    byte_cost: float = 1e-5            # G3: lambda, cost per attempted byte (guide 12)
     drones: int = DRONES               # team size (scalable teams, D-021); 3 = the original task
     size: int = SIZE                   # map side in m (EXP-012, sim.arena); 42 = the original map
     # EXP-012 fine-tuning: start actor, critic and value normaliser from a finished run's
@@ -91,9 +96,21 @@ class Config:
             raise ValueError("G1-T (reward.time_aligned) is built on G1 (reward.expected_detection)")
         if self.flags["credit.individual"] and not self.flags["reward.expected_detection"]:
             raise ValueError("G2 (credit.individual) is built on G1 (reward.expected_detection)")
+        if self.comm_action and self.method != "mappo":
+            raise ValueError("comm_action (G3) is built on method mappo only")
+        if self.flags["credit.communication"]:
+            if not self.comm_action:
+                raise ValueError("G3 (credit.communication) needs comm_action: true")
+            if not self.flags["reward.expected_detection"]:
+                raise ValueError("G3 (credit.communication) is built on G1 (reward.expected_detection)")
+            if self.flags["credit.individual"]:
+                raise ValueError("G3 is not stacked on G2 (D-017: G2 inconclusive, not stacked)")
         self.drones = check_drones(self.drones)
         scalable = [k for k in ("actor.no_drone_id", "critic.pooled", "net.size_free")
                     if self.flags[k]]
+        if self.comm_action and (scalable or self.drones != DRONES):
+            raise ValueError("comm_action (G3, EXP-017) is defined for the original 3-drone task "
+                             f"and networks only, not with {scalable or self.drones} (D-035)")
         if scalable and self.method != "mappo":
             raise ValueError(f"{scalable} are built on the mappo critic path (B4/G1/G1-T) only")
         if self.flags["critic.pooled"] and self.flags["credit.individual"]:
@@ -220,14 +237,16 @@ class Trainer:
     def __init__(self, cfg: Config) -> None:
         later = [k for k, v in cfg.flags.items()
                  if v and k not in ("reward.expected_detection", "credit.individual",
-                                    "reward.time_aligned", "actor.no_drone_id", "critic.pooled",
-                                    "net.size_free")]
+                                    "reward.time_aligned", "credit.communication",
+                                    "actor.no_drone_id", "critic.pooled", "net.size_free")]
         if later:
-            raise NotImplementedError(f"flags {later} belong to increments after G2")
+            raise NotImplementedError(f"flags {later} belong to increments after G3")
         self.cfg = cfg
         self.g1 = bool(cfg.flags["reward.expected_detection"])
         self.g2 = bool(cfg.flags["credit.individual"])
         self.g1t = bool(cfg.flags["reward.time_aligned"])
+        self.g3 = bool(cfg.flags["credit.communication"])
+        self.comm = bool(cfg.comm_action)
         self.drones = cfg.drones
         self.pooled = bool(cfg.flags["critic.pooled"])
         self.size_free = bool(cfg.flags["net.size_free"])
@@ -236,7 +255,9 @@ class Trainer:
         self.device = torch.device(cfg.device)
         torch.manual_seed(cfg.seed)
         self.rng = np.random.default_rng(np.random.SeedSequence([cfg.seed, 31]))
-        if self.size_free:
+        if self.comm:
+            actor = ActorComm                    # G3 (EXP-017): 3-drone actor with a send head
+        elif self.size_free:
             actor = SizeFreeActor
         else:
             actor = IdFreeActor if cfg.flags["actor.no_drone_id"] else Actor
@@ -245,7 +266,7 @@ class Trainer:
             critic = SizeFreeCritic
         elif self.pooled:
             critic = PooledCritic
-        elif self.g2:
+        elif self.g2 or self.g3:
             critic = CentralCriticID
         else:
             critic = {"mappo": CentralCritic, "shaping": CentralCritic, "ippo": LocalCritic,
@@ -281,6 +302,9 @@ class Trainer:
     @torch.no_grad()
     def act(self, obs):
         logits = self._chunked(self.actor, obs)
+        if self.comm:
+            action, logp = action_dist(logits)
+            return action, logp, logits
         dist = torch.distributions.Categorical(logits=logits)
         action = dist.sample()
         return action, dist.log_prob(action), logits
@@ -298,7 +322,8 @@ class Trainer:
         assert_train_ids(ids)
         radios = [cfg.radios[k] for k in self.rng.integers(0, len(cfg.radios), cfg.missions)]
         env = VecSearch(ids, radios, difficulty=cfg.difficulty,
-                        terminate_on_detection=not self.g1, drones=self.drones, size=cfg.size)
+                        terminate_on_detection=not self.g1, drones=self.drones, size=cfg.size,
+                        comm_action=self.comm)
         belief = ParticleBelief.from_env(env, ids, n=self.particles, device=self.device)
         data = {k: [] for k in ("obs", "state", "actions", "logp", "logits", "reward", "done",
                                 "mask", "phi")}
@@ -306,6 +331,9 @@ class Trainer:
             data.update(q=[], crash=[])
         if self.g2:
             data.update(d=[])
+        if self.g3:
+            data.update(c=[], gain=[])
+        sends = drones_running = 0.0
         obs = env.observe()
         info_stats = {"found": 0.0, "crash": 0.0}
         while env.active.any():
@@ -323,7 +351,19 @@ class Trainer:
                 data["crash"].append(crash)
             if self.g2:
                 data["d"].append(g2_step_d(belief, info, env.t, q, crash))
-            belief.update(info, env.t)
+            if self.comm:
+                sends += float(info["send"].sum())
+                drones_running += float(running.sum()) * DRONES
+            if self.g3:
+                belief.update(info, env.t, resample=False)
+                c, gain = communication_credit(self.actor, belief, info, obs, env.t,
+                                               cfg.byte_cost, cfg.chunk)
+                if belief.resample:
+                    belief.resample_if_needed(env.t)
+                data["c"].append(c.to(torch.float32))
+                data["gain"].append(gain.to(torch.float32))
+            else:
+                belief.update(info, env.t)
             data["obs"].append(a_obs)
             data["state"].append(c_obs)
             data["actions"].append(action)
@@ -347,6 +387,16 @@ class Trainer:
         if self.g2:
             d = torch.stack(data["d"])
             info_stats["d_mean"] = float((d * mask[..., None]).sum() / (mask.sum() * self.drones))
+        if self.comm:
+            info_stats["send_rate"] = sends / max(1.0, drones_running)
+            info_stats["bytes_sent"] = float(env.channel.sent.mean())
+        if self.g3:
+            c, gain = torch.stack(data["c"]), torch.stack(data["gain"])
+            mask = torch.stack(data["mask"])
+            denom = float(mask.sum()) * DRONES
+            info_stats["c_mean"] = float((c * mask[..., None]).sum()) / denom
+            info_stats["gain_mean"] = float((gain * mask[..., None]).sum()) / denom
+            info_stats["gain_pos_frac"] = float(((gain > 0).float() * mask[..., None]).sum()) / denom
         info_stats["duplicate_rate"] = float(env.duplicate.sum() / max(1, env.searches.sum()))
         info_stats["resamples"] = len(belief.resample_log)
         phi_end = entropy_potential(grids(belief, env.t)[:, GLOBAL])
@@ -374,9 +424,14 @@ class Trainer:
             phi_next = torch.cat([r.phi[1:], r.phi_end[None]])
             f = shaping(r.phi, phi_next, done_after, cfg.gamma, cfg.shaping_mask_terminal)
             reward = reward + cfg.shaping_coef * f * r.mask
-        if self.g2:
-            # Per-drone reward r_i = w_T r~ + w_I D_i; shared G1 discount; V(s, i) (D-015).
-            rew = g2_rewards(reward, r.d, r.mask, cfg.credit_w_team, cfg.credit_w_individual)
+        if self.g2 or self.g3:
+            # Per-drone reward r_i = w_T r~ + w_I D_i (G2) or w_T r~ + w_C C_i (G3, EXP-017);
+            # shared G1 discount; V(s, i) (D-015).
+            if self.g2:
+                rew = g2_rewards(reward, r.d, r.mask, cfg.credit_w_team, cfg.credit_w_individual)
+            else:
+                rew = g2_rewards(reward, r.c, r.mask, cfg.credit_w_team,
+                                 cfg.credit_w_communication)
             v = self.norm.denorm(self._chunked(self.critic, r.state.flatten(0, 1)).view(T, M, nd))
             adv, ret = gae(rew, torch.cat([v, torch.zeros_like(v[:1])]),
                            discount[..., None].expand(T, M, nd),
@@ -459,13 +514,17 @@ class Trainer:
                 for part in mb.split(cfg.chunk):
                     where = idx_all[part]
                     logits = self.actor(obs[where])
-                    dist = torch.distributions.Categorical(logits=logits)
-                    logp = dist.log_prob(act[part])
+                    if self.comm:
+                        logp, entropy = action_dist(logits, act[part])
+                    else:
+                        dist = torch.distributions.Categorical(logits=logits)
+                        logp = dist.log_prob(act[part])
                     logratio = logp - old_logp[part]
                     ratio = logratio.exp()
                     a = adv[part]
                     surr = torch.min(ratio * a, ratio.clamp(1 - cfg.clip, 1 + cfg.clip) * a)
-                    entropy = dist.entropy()
+                    if not self.comm:
+                        entropy = dist.entropy()
                     # Sums over drones and steps, divided by the size of the whole minibatch.
                     denom = total * nd
                     if w is None:
@@ -592,7 +651,14 @@ class ActorPolicy:
     """
 
     def __init__(self, actor, n: int, particles: int = 2048, device="cpu", greedy: bool = True,
-                 seed: int = 0) -> None:
+                 seed: int = 0, comm: str = "policy") -> None:
+        if comm not in ("policy", "always", "never", "on_new"):
+            raise ValueError(comm)
+        self.comm = comm
+        self.rule = None
+        if comm == "on_new":   # EXP-018 hand-written rule (baselines/send_rules.py)
+            from baselines.send_rules import SendRule
+            self.rule = SendRule(n, "on_new")
         self.actor, self.n, self.particles = actor, n, particles
         self.device, self.greedy = torch.device(device), greedy
         self.gen = torch.Generator(device=self.device).manual_seed(seed)
@@ -604,6 +670,25 @@ class ActorPolicy:
             # from_env uses the ASSUMED model (difficulty.belief), so mismatch variants work.
             self.belief = ParticleBelief.from_env(env, n=self.particles, device=self.device)
         logits = self.actor(actor_obs(env.observe(), self.belief))
+        comm_logits = None
+        if logits.shape[-1] > ACTIONS:   # G3 actor: move/scan head, then silent/send head
+            logits, comm_logits = logits[..., :ACTIONS], logits[..., ACTIONS:]
+        move = self._choose(logits)
+        if not getattr(env, "comm_action", False):
+            return move
+        if self.comm == "always":
+            send = np.ones_like(move)
+        elif self.comm == "never":
+            send = np.zeros_like(move)
+        elif self.rule is not None:
+            send = self.rule.decide(env)
+        elif comm_logits is None:
+            raise ValueError("comm='policy' needs an actor with a send head")
+        else:
+            send = self._choose(comm_logits)
+        return np.stack([move, send], -1)
+
+    def _choose(self, logits):
         if self.greedy:
             return logits.argmax(-1).cpu().numpy()
         probs = torch.softmax(logits, -1)
@@ -612,3 +697,5 @@ class ActorPolicy:
 
     def update(self, env, info) -> None:
         self.belief.update(info, env.t)
+        if self.rule is not None:
+            self.rule.observe(info)

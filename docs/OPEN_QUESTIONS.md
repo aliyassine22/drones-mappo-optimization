@@ -63,3 +63,12 @@ OQ-8 (B6 potential is zero at termination), OQ-10 (per-viewer resampling), OQ-11
 - Still owed overall: G1/G1-T test-split evaluation (once, at the end); gradient-variance proxy (needs B4 final.pt on Modal); ~~G1-T on the hard task~~ done in EXP-009 (inconclusive; longer hard-task training for G1 and G1-T is owed).
 - EXP-009/010 QA notes: arm A (γ = 1 only) and hard-task G1-T were still improving, so a longer budget could change both readings; the comparison manifests record a dirty tree (tables verified byte-identical).
 
+## G3 (EXP-017), provisional choices
+- OQ-G3-1: payload of a sent packet. The guide says "up to 2 newest unsent records"; EXP-017 keeps the parent's packet (whole ring of 8 records plus the private report). Always-send then equals the parent environment exactly, so G3 versus its parent isolates the send decision and the credit. The guide's payload would also make a record sent into a blocked slot lost for good, which is a second change to the channel. Revisit if G3 is kept and a byte-budget study (RQ2) follows.
+- OQ-G3-2: U*(a, j) places drone j at pos_j + 1.7 m · dir(a) (the commanded step; the measured steady step is about 1.6 m). Bytes are charged whenever a drone sends, on both out-links, including blocked links and radio `off`.
+- OQ-G3-3: pre-run measurement (local CPU, untrained actor, 64 private missions): the delivery gain is non-zero in about 4% of drone-steps, with |gain| at or below 1e-5 at the 99th percentile, while one send costs 8e-4 at lambda = 1e-5. Early in training the credit is almost all byte cost. lambda stays at the pre-registered guide default (not tuned).
+
+## Follow-ups from the QA of EXP-017 (2026-12-06, PASS WITH NOTES)
+- Tests to add before any reuse of the G3 code (lambda / w_C tuning, G4 communication head, G6): exactness test with the packet cut at step 1 (report removal); an end-to-end brute-force credit reference (QA's scratch brute.py is the model); silent-drone test also checking channel.sent; trainer wiring tests (r_i = w_T r~ + w_C C_i sign and weight; credit on the post-step observation before resampling). Only 9 of 21 QA mutants were caught.
+- Make the full test suite green before the next paid batch (EXP-017 launched from a commit with two outdated failing tests; results unaffected).
+- G3 vs G3a differ in three ways (message-value term, byte cost, per-drone critic); a cleaner attribution would need an arm with the byte cost only.

@@ -137,9 +137,10 @@ def test_finished_missions_get_no_reward():
     assert e.step(SCAN_ALL)[1][0] == 0
 
 
-def test_comm_action_is_reserved_for_g3():
-    with pytest.raises(NotImplementedError):
-        VecSearch([1], ["reliable"], comm_action=True)
+def test_comm_action_is_off_by_default_and_implemented_by_g3():
+    # G3 (EXP-017) implements comm_action; its behaviour is tested in tests/test_g3.py.
+    assert VecSearch([1], ["reliable"]).comm_action is False
+    assert VecSearch([1], ["reliable"], comm_action=True).comm_action is True
 
 
 def rollout(ids, radios, seed, steps=HORIZON):

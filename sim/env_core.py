@@ -28,8 +28,9 @@ class VecSearch:
                  comm_action: bool = False, difficulty: str = "standard",
                  terminate_on_detection: bool = True, drones: int = DRONES,
                  size: int = SIZE) -> None:
-        if comm_action:
-            raise NotImplementedError("comm_action is added by increment G3")
+        if comm_action and (drones != DRONES or size != SIZE):
+            raise ValueError("comm_action (G3, EXP-017) is defined for the original 3-drone, "
+                             f"{SIZE} m task only")
         if physics not in ("fast", "bullet"):
             raise ValueError(physics)
         if len(ids) != len(radios):
@@ -47,6 +48,9 @@ class VecSearch:
             raise ValueError("other map sizes are defined for the standard task only (Gate S2)")
         self.physics = physics
         self.event_radio = event_radio
+        # G3 (EXP-017): actions are (N, DRONES, 2) = (move/scan 0..8, send 0/1). A silent drone
+        # transmits nothing that step; with every drone sending, behaviour equals comm_action=False.
+        self.comm_action = comm_action
         # G1 training rollouts (guide 8): keep running after a real detection, as if every scan
         # missed. Evaluation always uses the default (real termination).
         self.terminate_on_detection = terminate_on_detection
@@ -186,6 +190,12 @@ class VecSearch:
     def step(self, actions):
         """Advance every mission by one 0.5 s step."""
         actions = np.asarray(actions)
+        send = None
+        if self.comm_action:
+            if actions.shape[-1] != 2 or actions.ndim != 3:
+                raise ValueError("comm_action expects actions of shape (N, DRONES, 2)")
+            send = actions[..., 1].astype(bool)
+            actions = actions[..., 0]
         running = self.active.copy()
         command = DIRECTIONS[actions] * SPEED
         xy = self.flight.pos[..., :2]
@@ -209,7 +219,7 @@ class VecSearch:
             self.team_stamp[rows, chosen] = t
             self.channel.record(rows, drones, chosen, t)
         link_up = self.channel.link_up(t)
-        delivered = self.channel.deliver(running, t)
+        delivered = self.channel.deliver(running, t, send)
         target = self.target()
         distance = np.linalg.norm(xy - target[:, None], axis=-1)
         hit = searching & (distance <= self.difficulty.radius)
@@ -240,4 +250,7 @@ class VecSearch:
         }
         if self.private:
             info["delivered_reports"] = self.channel.delivered_reports
+        if self.comm_action:
+            info["send"] = send & running[:, None]
+            info["bytes_attempted"] = self.channel.attempted.copy()
         return self.observe(), reward.astype(np.float32), ~self.active, info

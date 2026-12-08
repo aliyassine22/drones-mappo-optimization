@@ -66,3 +66,4 @@ The simulator is CPU-bound and the network is small, so a large GPU would sit mo
 | 2026-12-07 | EXP-014 B4 seeds 0-3 at 48/54/60 m with evaluation (Modal T4, 154 min wall) | 9.5 | about 8.47 (runner estimate) | about 3.7 left (EXP-014 total about 8.7) |
 | 2026-12-07 | EXP-015 test_fast evaluations, 84 (local laptop GPU/CPU) | - | 0 | about 3.7 left |
 - Batches between 2026-11-29 and 2026-12-01 (EXP-003 to EXP-008) are costed in their EXP records.
+| 2026-12-06 | EXP-017 G3 on the private variant: 12 runs + scripted (Modal T4, 270 min wall) | 8-10 (revised to 14-17 during the run) | about 13.88 (runner estimate) | about 37.7 of the reported 30 + the 10 approved for G3 |

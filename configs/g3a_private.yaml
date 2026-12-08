@@ -1,0 +1,9 @@
+# EXP-012 ablation arm: G1-T + send/silent action, team reward only (no credit, no byte cost).
+method: mappo
+gamma: 1.0
+time_cost: 0.01
+difficulty: private
+comm_action: true
+flags:
+  reward.expected_detection: true
+  reward.time_aligned: true
