@@ -268,7 +268,9 @@ def test_rl_eval_writes_header_and_per_mission_arrays(tmp_path, ledger_path, mon
         assert doc["summary"][r]["detection"] == pytest.approx(arrays["found"][i].mean())
     rows = ledger.entries(ledger_path)
     assert [r["event"] for r in rows] == ["start", "done"]
-    assert rows[0]["key"] == h["checkpoint_sha256"] and rows[0]["actions"] == actions
+    assert rows[0]["key"] == ledger.method_key(h["checkpoint_sha256"], h)
+    assert rows[0]["key"].startswith(h["checkpoint_sha256"] + f"|{actions}|standard|n3|s42")
+    assert rows[0]["actions"] == actions
 
 
 # ---- scripted references ---------------------------------------------------------------

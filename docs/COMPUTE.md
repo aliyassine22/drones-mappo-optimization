@@ -1,6 +1,6 @@
 # Compute plan
 
-**Agreed budget: $25 on Modal (user, 2026-11-28, D-013; earlier recorded as $7).** Any plan that would exceed it stops for the user (workflow rule). Modal sign-in is done by the user; no token is stored in this repository or handled by the agent.
+**Agreed budget: $30 of new Modal credit for the scalable stages (D-024, 2026-12-05).** Earlier phases: $25 (D-013, 2026-11-28; first recorded as $7). Any plan that would exceed it stops for the user (workflow rule). Modal sign-in is done by the user; no token is stored in this repository or handled by the agent.
 
 ## Prices
 From modal.com/pricing, read by a reading agent on 2026-11-24 (per second; the page showed no separate hourly figures, so the hourly values are computed here). The page lists $30 per month of free credits for the Starter plan; whether they apply to this account, and whether a card is required, was not established. "Non-preemptible" sandboxes cost 3x.
@@ -51,5 +51,19 @@ The simulator is CPU-bound and the network is small, so a large GPU would sit mo
 | 2026-11-28 | G1 pilot (2 attempts) + full G1 seeds 0-3 + u0070 snapshot evals (new account) | 2.2 | about 2.55 | about 22.45 of 25 |
 | 2026-12-04 | EXP-009 G1-T hard, seeds 0-3 (Modal T4, 24 min wall) | 2.5 | about 1.30 (runner estimate) | user reported $30 of credit before these runs |
 | 2026-12-04 | EXP-010 ablation, 8 runs (Modal T4, 45 min wall) | 5.0 | about 4.85 (runner estimate) | about 23.85 of the reported 30 |
+| 2026-12-05 | New credit for the scalable stages (D-024) | - | - | 30.00 |
+| 2026-12-05 | EXP-011 g1t_noid, seeds 0-3 + 3-drone eval (Modal T4, 45 min wall) | 2.9 | about 2.49 (runner estimate) | about 27.5 left |
+| 2026-12-05 | EXP-011 transfer evals 2/4/5/6 drones + scripted at those sizes (T4 + CPU, 14.5 min wall) | under 1 | about 0.6-0.8 (estimate: up to 4 T4 in parallel) | about 26.8 left |
+| 2026-12-06 | EXP-011 re-trained parents g1t, g1, seeds 0-3 (Modal T4, 93 min wall) | 5.9 | about 5.09 (runner estimate) | about 21.7 left |
+| 2026-12-06 | EXP-011 3-drone scripted references (Modal CPU) | - | under 0.3 | about 21.4 left (EXP-011 total about 8.6) |
+| 2026-12-06 | EXP-012 pilots: g1t_sf 42 m + scratch at 48/54/60 m, 10 updates each (Modal T4) | 0.2 | about 0.28 (runner estimate) | about 21.1 left |
+| 2026-12-06 | EXP-012 S: g1t_sf seeds 0-3, 3 drones / 42 m, with evaluation (Modal T4, 51.5 min wall) | 3.2 | about 2.33 (runner estimate) | about 18.8 left |
+| 2026-12-06 | EXP-012 F first batch (48/54 m completed; 60 m interrupted by a lost connection) | 3.6 | about 3.0-3.2 (214 container-minutes, QA estimate) | about 15.7 left |
+| 2026-12-06 | EXP-012 F 60 m relaunch (Modal T4, 49.6 min wall) | 3.1 | about 2.61 (runner estimate) | about 13.1 left |
+| 2026-12-06 | EXP-012 Z evaluations + scripted references at 48/54/60 m (T4 + CPU, 14.8 min wall) | under 1 | about 0.5-0.8 (estimate) | about 12.4 left (EXP-012 total about 9) |
+| 2026-12-06 | EXP-014 B4 pilots: b4_sf at 48/54/60 m, seed 900, 10 updates each (Modal T4) | 0.2 | about 0.19 (runner estimate) | about 12.2 left |
+| 2026-12-06 | EXP-014 CEM tuning + validation evaluation (local CPU) | - | 0 | about 12.2 left |
+| 2026-12-07 | EXP-014 B4 seeds 0-3 at 48/54/60 m with evaluation (Modal T4, 154 min wall) | 9.5 | about 8.47 (runner estimate) | about 3.7 left (EXP-014 total about 8.7) |
+| 2026-12-07 | EXP-015 test_fast evaluations, 84 (local laptop GPU/CPU) | - | 0 | about 3.7 left |
 - Batches between 2026-11-29 and 2026-12-01 (EXP-003 to EXP-008) are costed in their EXP records.
 | 2026-12-06 | EXP-017 G3 on the private variant: 12 runs + scripted (Modal T4, 270 min wall) | 8-10 (revised to 14-17 during the run) | about 13.88 (runner estimate) | about 37.7 of the reported 30 + the 10 approved for G3 |

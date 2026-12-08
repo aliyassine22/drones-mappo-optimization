@@ -32,7 +32,11 @@ CONFIGS = {"b4": "configs/b4_mappo.yaml", "b5": "configs/b5_ippo.yaml",
            "g1t_gamma0995": "configs/g1t_gamma0995.yaml",              # EXP-010 arm B
            "g1t_priv": "configs/g1t_private.yaml",                     # EXP-017 parent arm
            "g3a_priv": "configs/g3a_private.yaml",                     # EXP-017 action only
-           "g3_priv": "configs/g3_private.yaml"}                       # EXP-017 G3
+           "g3_priv": "configs/g3_private.yaml",                       # EXP-017 G3
+           "g1t_noid": "configs/g1t_noid.yaml",                         # EXP-011 (scalable teams)
+           "g1t_sf": "configs/g1t_sf.yaml", "g1t_sf_x": "configs/g1t_sf_x.yaml",   # EXP-012
+           "g1t_sf_ft": "configs/g1t_sf_ft.yaml", "g1t_sf_scratch": "configs/g1t_sf_scratch.yaml",
+           "b4_sf": "configs/b4_sf.yaml"}                               # EXP-014
 # EXP-017: runs with a send head are also evaluated with the always-send and never-send controls.
 COMM_RUNS = ("g3a_priv", "g3_priv")
 ACTIONS = ("sampled", "mode")

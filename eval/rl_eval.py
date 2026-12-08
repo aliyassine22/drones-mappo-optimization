@@ -1,11 +1,11 @@
 """Evaluate a trained actor on a seed split under all five radio conditions.
 
 Usage: python -m eval.rl_eval RUN_DIR --split validation --actions sampled|mode
-       [--checkpoint PATH] [--device cpu|cuda] [--limit N] [--batch N]
-       [--i-know-this-reuses-test] [--comm policy|always|never]
+       [--checkpoint PATH] [--device cpu|cuda] [--limit N] [--batch N] [--drones N]
+       [--i-know-this-reuses-test] [--comm policy|always|never|on_new]
 Writes RUN_DIR/eval_<split>_<actions>.json (header + summary) and .npz (per-mission, per-radio
 arrays), and appends to the evaluation ledger. Test splits: full split only, once per checkpoint
-(guide 9.1). Physics follows the split (test_bullet and legacy: PyBullet).
+and deployment (action rule, task variant, team size, map; ledger.method_key; guide 9.1). Physics follows the split (test_bullet and legacy: PyBullet).
 """
 from __future__ import annotations
 
@@ -19,6 +19,10 @@ import torch
 
 from algos.critics import Actor, ActorComm
 from algos.mappo import ActorPolicy
+from algos.scalable import IdFreeActor, SizeFreeActor
+from sim.arena import arena, check_size
+from sim.constants import DRONES
+from sim.team import check as check_drones
 from eval import ledger
 from eval.run_matrix import Outcome, run_crossed
 from eval.splits import SPLITS, split_ids
@@ -94,27 +98,62 @@ def id_header(split: str, ids, limit) -> dict:
             "full_split": len(ids) == high - low}
 
 
-def load_actor(checkpoint, device="cpu") -> Actor:
-    """The actor of a checkpoint; a G3 checkpoint (send head `comm.*`) gives an ActorComm."""
+def size_free(state: dict) -> bool:
+    """Whether a checkpoint's networks read any map size (flag net.size_free, EXP-012)."""
+    return bool(((state.get("cfg") or {}).get("flags") or {}).get("net.size_free", False))
+
+
+def id_free(state: dict) -> bool:
+    """Whether a checkpoint's actor has no drone-ID input (flag actor.no_drone_id)."""
+    return bool(((state.get("cfg") or {}).get("flags") or {}).get("actor.no_drone_id", False))
+
+
+def load_actor(checkpoint, device="cpu", drones: int = DRONES, size: int = 42):
+    """The checkpoint's actor: `Actor`, `IdFreeActor` for runs with actor.no_drone_id,
+    `SizeFreeActor` for net.size_free runs, or `ActorComm` for a G3 checkpoint (send head
+    `comm.*`, EXP-017).
+
+    An actor with a drone-ID input exists only for the original team and is refused for any
+    other `drones`.
+    """
     state = torch.load(checkpoint, map_location=device, weights_only=False)
-    actor = (ActorComm() if "comm.weight" in state["actor"] else Actor()).to(device)
+    free = id_free(state)
+    if check_drones(drones) != DRONES and not free:
+        raise SystemExit(f"{checkpoint}: this actor takes a {DRONES}-wide drone ID and cannot act "
+                         f"for {drones} drones (only actor.no_drone_id runs can)")
+    if "comm.weight" in state["actor"]:
+        if size != 42:
+            raise SystemExit(f"{checkpoint}: a G3 actor reads the 42 m grid only")
+        actor = ActorComm().to(device)
+    elif size_free(state):
+        actor = SizeFreeActor().to(device)
+    else:
+        if size != 42:
+            raise SystemExit(f"{checkpoint}: this actor reads the 42 m grid only and cannot act "
+                             f"on a {size} m map (only net.size_free runs can)")
+        actor = (IdFreeActor if free else Actor)().to(device)
     actor.load_state_dict(state["actor"])
     return actor.eval()
 
 
 def evaluate(checkpoint, ids, greedy: bool = True, device="cpu", physics="fast",
              difficulty="standard", batch: int = 100, particles: int = 2048,
-             comm_action: bool = False, comm: str = "policy") -> dict:
+             drones: int = DRONES, size: int = 42, comm_action: bool = False,
+             comm: str = "policy") -> dict:
     """Crossed evaluation of a checkpoint. Returns {radio: Outcome}.
 
-    `greedy=True` takes the mode action, `False` samples from the policy. G3 runs
-    (`comm_action`): `comm` is the send rule: the learned head, always-send or never-send.
+    `greedy=True` takes the mode action, `False` samples from the policy. `drones` is the team
+    size of the evaluation (scalable teams), which may differ from the training team size.
+    `size` (EXP-012) is the map side; `particles` is the 42 m count, scaled with the map's area
+    (sim.arena, Gate S2). G3 runs (`comm_action`, EXP-017): `comm` is the send rule: the
+    learned head, always-send, never-send or the hand-written on_new rule.
     """
-    actor = load_actor(checkpoint, device)
-    return run_crossed(ids, lambda n: ActorPolicy(actor, n, particles=particles, device=device,
+    actor = load_actor(checkpoint, device, drones, size)
+    n_particles = arena(size).particles(particles)
+    return run_crossed(ids, lambda n: ActorPolicy(actor, n, particles=n_particles, device=device,
                                                   greedy=greedy, comm=comm),
-                       physics=physics, difficulty=difficulty, batch=batch,
-                       comm_action=comm_action)
+                       physics=physics, difficulty=difficulty, batch=batch, drones=drones,
+                       size=size, comm_action=comm_action)
 
 
 def resolve_checkpoint(run: Path, checkpoint) -> Path:
@@ -142,7 +181,8 @@ def run_settings(run: Path, checkpoint: Path, device: str) -> dict:
             raise SystemExit(f"checkpoint {key}={saved[key]!r} differs from config.json "
                              f"{key}={cfg[key]!r}")
     return {"method": cfg["method"], "seed": cfg.get("seed"), "difficulty": cfg["difficulty"],
-            "particles": int(cfg["particles"]), "comm_action": bool(cfg.get("comm_action", False))}
+            "particles": int(cfg["particles"]), "comm_action": bool(cfg.get("comm_action", False)),
+            "train_drones": int(cfg.get("drones", DRONES)), "train_size": int(cfg.get("size", 42))}
 
 
 def main(argv=None) -> None:
@@ -160,6 +200,12 @@ def main(argv=None) -> None:
                         choices=["cpu", "cuda"])
     parser.add_argument("--limit", type=int)
     parser.add_argument("--batch", type=int, default=100)
+    parser.add_argument("--drones", type=int, default=None,
+                        help="team size of the evaluation (default: the run's training team size); "
+                             "other sizes need an actor.no_drone_id run")
+    parser.add_argument("--size", type=int, default=None,
+                        help="map side of the evaluation in m (default: the run's training map); "
+                             "other sizes need a net.size_free run (EXP-012)")
     parser.add_argument("--i-know-this-reuses-test", dest="reuse_test", action="store_true")
     parser.add_argument("--comm", default="policy", choices=["policy", "always", "never", "on_new"],
                         help="send rule: the learned head (G3 runs), always/never, or the "
@@ -185,19 +231,23 @@ def main(argv=None) -> None:
         raise SystemExit("--comm rules on a run without comm_action are for the private variant only")
     if args.comm != "policy" and args.split in TEST_SPLITS:
         raise SystemExit("send-rule controls are validation analyses; not run on test splits")
+    drones = check_drones(settings["train_drones"] if args.drones is None else args.drones)
+    size = check_size(settings["train_size"] if args.size is None else args.size)
     sha = file_sha256(checkpoint)
     ids = np.array(split_ids(args.split))[:args.limit]
     header = {"kind": "rl", "run_dir": str(run.resolve()), "checkpoint": str(checkpoint.resolve()),
               "checkpoint_sha256": sha, **id_header(args.split, ids, args.limit),
               "actions": args.actions, "physics": physics_for(args.split), **settings,
               "comm": args.comm,
+              "drones": drones, "size": size,
+              "particles_used": arena(size).particles(settings["particles"]),
               "batch": args.batch, "device": args.device,
               "timestamp_utc": datetime.datetime.now(datetime.timezone.utc).isoformat(
                   timespec="seconds")}
-    entry = ledger.begin(header, key=sha, reuse_test=args.reuse_test)
+    entry = ledger.begin(header, key=ledger.method_key(sha, header), reuse_test=args.reuse_test)
     results = evaluate(checkpoint, ids, greedy=args.actions == "mode", device=args.device,
                        physics=header["physics"], difficulty=settings["difficulty"],
-                       batch=args.batch, particles=settings["particles"],
+                       batch=args.batch, particles=settings["particles"], drones=drones, size=size,
                        comm_action=settings["comm_action"] or args.comm != "policy", comm=args.comm)
     stem = f"eval_{args.split}_{args.actions}" + ("" if args.comm == "policy" else f"_{args.comm}")
     header["provenance"] = write_manifest(run, stem,

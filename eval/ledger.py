@@ -3,7 +3,8 @@
 Every evaluation writes a `start` line before it runs and a `done` line after. Test splits
 (test_fast, test_bullet) are refused when the same key (checkpoint sha256, or policy and code
 hash for scripted policies) already has any line for that split, unless the caller passes
-`reuse_test=True`, which is recorded; they also require the full split. Validation and legacy
+`reuse_test=True`, which is recorded; they also require the full split. Keys come from
+`method_key` (checkpoint or policy hash plus actions, task variant, team size and map). Validation and legacy
 evaluations are recorded but never refused. Lines are never rewritten.
 """
 from __future__ import annotations
@@ -20,7 +21,17 @@ TEST_SPLITS = ("test_fast", "test_bullet")
 # Header fields copied into every ledger line.
 KEEP = ("kind", "method", "policy", "seed", "run_dir", "checkpoint", "split", "id_first", "id_last",
         "missions", "limit", "full_split", "actions", "physics", "difficulty", "particles", "batch",
-        "device")
+        "device", "drones", "size")
+
+
+def method_key(base: str, header: dict) -> str:
+    """Ledger key of one frozen method (guide 9.1, EXP-015): the checkpoint sha256 (or scripted
+    policy hash) plus how it is deployed: action rule, task variant, team size and map. A test
+    split is then used once per checkpoint/policy *and* deployment, so the sampled and mode rules
+    of one checkpoint, or one checkpoint transferred to several team sizes and maps, are separate
+    methods, while a repeat of the same one is refused."""
+    return (f"{base}|{header.get('actions')}|{header.get('difficulty')}"
+            f"|n{header.get('drones')}|s{header.get('size')}")
 
 
 class LedgerRefusal(SystemExit):

@@ -16,11 +16,14 @@ from algos.critics import (ACTIONS, Actor, ActorComm, CentralCritic, CentralCrit
                            CounterfactualQ, LocalCritic, action_dist)
 from algos.gae import gae
 from algos.rewards import entropy_potential, expected_detection_terms, shaping
+from algos.scalable import IdFreeActor, PooledCritic, SizeFreeActor, SizeFreeCritic
 from belief.particles import GLOBAL, ParticleBelief
-from belief.render import actor_obs, critic_obs, grids
+from belief.render import actor_obs, critic_obs, critic_obs_pooled, grids
 from eval.splits import assert_train_ids, sample_train_ids
-from sim.constants import COST, DRONES, RADIOS
+from sim.arena import arena, check_size
+from sim.constants import COST, DRONES, RADIOS, SIZE
 from sim.env_core import VecSearch
+from sim.team import check as check_drones
 
 
 METHODS = ("mappo", "ippo", "shaping", "coma")
@@ -54,6 +57,13 @@ class Config:
     comm_action: bool = False          # G3 (EXP-017): send/silent action per drone
     credit_w_communication: float = 0.5  # G3: r_i = w_T r~ + w_C C_i (flag credit.communication)
     byte_cost: float = 1e-5            # G3: lambda, cost per attempted byte (guide 12)
+    drones: int = DRONES               # team size (scalable teams, D-021); 3 = the original task
+    size: int = SIZE                   # map side in m (EXP-012, sim.arena); 42 = the original map
+    # EXP-012 fine-tuning: start actor, critic and value normaliser from a finished run's
+    # final.pt (sha256 checked); keep the actor frozen for the first `actor_freeze_updates`.
+    init_from: str = ""
+    init_sha256: str = ""
+    actor_freeze_updates: int = 0
     radios: tuple = RADIOS
     difficulty: str = "standard"       # standard | hard (guide 7.2) | private (EXP-007)
     device: str = "cuda"
@@ -63,7 +73,11 @@ class Config:
     flags: dict = field(default_factory=lambda: {
         "reward.expected_detection": False, "credit.individual": False,
         "credit.communication": False, "critic.multi_head": False, "critic.graph": False,
-        "credit.anneal": False, "reward.time_aligned": False})
+        "credit.anneal": False, "reward.time_aligned": False,
+        # Scalable teams (D-021): actor without drone ID; critic with pooled, size-free inputs.
+        "actor.no_drone_id": False, "critic.pooled": False,
+        # EXP-012 (D-027): convolution + pooling networks that read any map size.
+        "net.size_free": False})
 
     def __post_init__(self) -> None:
         if self.method not in METHODS:
@@ -91,6 +105,34 @@ class Config:
                 raise ValueError("G3 (credit.communication) is built on G1 (reward.expected_detection)")
             if self.flags["credit.individual"]:
                 raise ValueError("G3 is not stacked on G2 (D-017: G2 inconclusive, not stacked)")
+        self.drones = check_drones(self.drones)
+        scalable = [k for k in ("actor.no_drone_id", "critic.pooled", "net.size_free")
+                    if self.flags[k]]
+        if self.comm_action and (scalable or self.drones != DRONES):
+            raise ValueError("comm_action (G3, EXP-017) is defined for the original 3-drone task "
+                             f"and networks only, not with {scalable or self.drones} (D-035)")
+        if scalable and self.method != "mappo":
+            raise ValueError(f"{scalable} are built on the mappo critic path (B4/G1/G1-T) only")
+        if self.flags["critic.pooled"] and self.flags["credit.individual"]:
+            raise ValueError("critic.pooled replaces V(s); G2's V(s, i) is not supported with it")
+        if self.drones != DRONES:
+            missing = [k for k in ("actor.no_drone_id", "critic.pooled") if not self.flags[k]]
+            if missing:
+                raise ValueError(f"drones={self.drones} needs the size-free networks; turn on "
+                                 f"{missing} (the default networks are built for {DRONES} drones)")
+        self.size = check_size(self.size)
+        if self.flags["net.size_free"] and not (self.flags["actor.no_drone_id"]
+                                                and self.flags["critic.pooled"]):
+            raise ValueError("net.size_free is built on actor.no_drone_id and critic.pooled")
+        if self.size != SIZE and not self.flags["net.size_free"]:
+            raise ValueError(f"size={self.size} needs net.size_free (the other networks are "
+                             f"built for the {SIZE} m map)")
+        if self.size != SIZE and self.difficulty != "standard":
+            raise ValueError("other map sizes are defined for the standard task only")
+        if bool(self.init_from) != bool(self.init_sha256):
+            raise ValueError("init_from and init_sha256 go together")
+        if self.actor_freeze_updates and not self.init_from:
+            raise ValueError("actor_freeze_updates is for fine-tuning (init_from) only")
 
 
 class ValueNorm:
@@ -144,11 +186,11 @@ def g1_step_q(belief, info, t, device):
 
 
 def g2_step_d(belief, info, t, q, crash):
-    """G2 (guide 8): D_i = q_t - q_t^{-i}, (M, DRONES), from the same pre-update global weights as
+    """G2 (guide 8): D_i = q_t - q_t^{-i}, (M, drones), from the same pre-update global weights as
     q (call before `belief.update`). q^{-i} removes drone i's scan; 0 on crash steps (as q)."""
     scans = np.asarray(info["scans"])
     d = []
-    for i in range(DRONES):
+    for i in range(scans.shape[1]):
         without = scans.copy()
         without[:, i] = False
         q_minus = belief.detection_probability(without, info["positions"], t).to(torch.float32)
@@ -157,7 +199,7 @@ def g2_step_d(belief, info, t, q, crash):
 
 
 def g2_rewards(team_reward, d, mask, w_team: float, w_individual: float):
-    """Per-drone reward r_i = w_T r~ + w_I D_i on the steps taken, (T, M, DRONES)."""
+    """Per-drone reward r_i = w_T r~ + w_I D_i on the steps taken, (T, M, drones)."""
     return (w_team * team_reward[..., None] + w_individual * d) * mask[..., None]
 
 
@@ -176,10 +218,10 @@ def weighted_normalise(adv, w):
 def weighted_terms(surr, entropy, v_err2, w, total):
     """D-011: survival-weighted PPO terms for one chunk (mappo critic).
 
-    surr, entropy: (n, DRONES); v_err2: (n,) squared value error; w: (n,) step weights;
+    surr, entropy: (n, drones); v_err2: (n,) squared value error; w: (n,) step weights;
     total: minibatch size. Same normalisers as the unweighted B4 terms.
     """
-    denom = total * DRONES
+    denom = total * surr.shape[1]
     pi_loss = -(w[:, None] * surr).sum() / denom
     ent = (w[:, None] * entropy).sum() / denom
     if v_err2.dim() == 2:      # G2: V(s, i), mean over steps and drones (as for B5's per-drone critic)
@@ -195,7 +237,8 @@ class Trainer:
     def __init__(self, cfg: Config) -> None:
         later = [k for k, v in cfg.flags.items()
                  if v and k not in ("reward.expected_detection", "credit.individual",
-                                    "reward.time_aligned", "credit.communication")]
+                                    "reward.time_aligned", "credit.communication",
+                                    "actor.no_drone_id", "critic.pooled", "net.size_free")]
         if later:
             raise NotImplementedError(f"flags {later} belong to increments after G3")
         self.cfg = cfg
@@ -204,13 +247,31 @@ class Trainer:
         self.g1t = bool(cfg.flags["reward.time_aligned"])
         self.g3 = bool(cfg.flags["credit.communication"])
         self.comm = bool(cfg.comm_action)
+        self.drones = cfg.drones
+        self.pooled = bool(cfg.flags["critic.pooled"])
+        self.size_free = bool(cfg.flags["net.size_free"])
+        self.arena = arena(cfg.size)
+        self.particles = self.arena.particles(cfg.particles)   # scaled with the area (Gate S2)
         self.device = torch.device(cfg.device)
         torch.manual_seed(cfg.seed)
         self.rng = np.random.default_rng(np.random.SeedSequence([cfg.seed, 31]))
-        self.actor = (ActorComm() if self.comm else Actor()).to(self.device)
-        self.critic = ({"mappo": CentralCritic, "shaping": CentralCritic, "ippo": LocalCritic,
-                        "coma": CounterfactualQ}[cfg.method] if not (self.g2 or self.g3)
-                       else CentralCriticID)().to(self.device)
+        if self.comm:
+            actor = ActorComm                    # G3 (EXP-017): 3-drone actor with a send head
+        elif self.size_free:
+            actor = SizeFreeActor
+        else:
+            actor = IdFreeActor if cfg.flags["actor.no_drone_id"] else Actor
+        self.actor = actor().to(self.device)
+        if self.size_free:
+            critic = SizeFreeCritic
+        elif self.pooled:
+            critic = PooledCritic
+        elif self.g2 or self.g3:
+            critic = CentralCriticID
+        else:
+            critic = {"mappo": CentralCritic, "shaping": CentralCritic, "ippo": LocalCritic,
+                      "coma": CounterfactualQ}[cfg.method]
+        self.critic = critic().to(self.device)
         params = list(self.actor.parameters()) + list(self.critic.parameters())
         self.params = params
         self.opt = torch.optim.Adam(params, lr=cfg.lr, eps=1e-5)
@@ -219,7 +280,24 @@ class Trainer:
         self.steps_simulated = 0  # joint steps actually simulated
         self.updates = 0
         self.progress = 0.0   # budget fraction used before the current rollout
+        if cfg.init_from:
+            self._init_from(cfg.init_from, cfg.init_sha256)
 
+    def _init_from(self, path, sha256) -> None:
+        """EXP-012 fine-tuning: actor, critic and value normaliser of a finished run; the
+        optimizer, step count and RNGs start fresh. Refuses another file or other networks."""
+        from eval.provenance import file_sha256
+        if file_sha256(path) != sha256:
+            raise ValueError(f"{path}: sha256 differs from init_sha256 {sha256[:12]}")
+        s = torch.load(path, map_location=self.device, weights_only=False)
+        nets = ("actor.no_drone_id", "critic.pooled", "net.size_free")
+        theirs = {k: bool((s.get("cfg") or {}).get("flags", {}).get(k)) for k in nets}
+        ours = {k: bool(self.cfg.flags[k]) for k in nets}
+        if theirs != ours:
+            raise ValueError(f"{path}: network flags {theirs} differ from this run's {ours}")
+        self.actor.load_state_dict(s["actor"])
+        self.critic.load_state_dict(s["critic"])
+        self.norm.load(s["norm"])
     # ---- acting --------------------------------------------------------------------
     @torch.no_grad()
     def act(self, obs):
@@ -244,8 +322,9 @@ class Trainer:
         assert_train_ids(ids)
         radios = [cfg.radios[k] for k in self.rng.integers(0, len(cfg.radios), cfg.missions)]
         env = VecSearch(ids, radios, difficulty=cfg.difficulty,
-                        terminate_on_detection=not self.g1, comm_action=self.comm)
-        belief = ParticleBelief.from_env(env, ids, n=cfg.particles, device=self.device)
+                        terminate_on_detection=not self.g1, drones=self.drones, size=cfg.size,
+                        comm_action=self.comm)
+        belief = ParticleBelief.from_env(env, ids, n=self.particles, device=self.device)
         data = {k: [] for k in ("obs", "state", "actions", "logp", "logits", "reward", "done",
                                 "mask", "phi")}
         if self.g1:
@@ -260,7 +339,8 @@ class Trainer:
         while env.active.any():
             g = grids(belief, env.t)
             a_obs = actor_obs(obs, belief, g)
-            c_obs = critic_obs(env.flight.pos, env.t, belief, g)
+            c_obs = (critic_obs_pooled if self.pooled else critic_obs)(env.flight.pos, env.t,
+                                                                      belief, g)
             data["phi"].append(entropy_potential(g[:, GLOBAL]))
             action, logp, logits = self.act(a_obs)
             running = env.active.copy()
@@ -306,7 +386,7 @@ class Trainer:
             info_stats["q_mean"] = float((q * mask).sum() / mask.sum())
         if self.g2:
             d = torch.stack(data["d"])
-            info_stats["d_mean"] = float((d * mask[..., None]).sum() / (mask.sum() * DRONES))
+            info_stats["d_mean"] = float((d * mask[..., None]).sum() / (mask.sum() * self.drones))
         if self.comm:
             info_stats["send_rate"] = sends / max(1.0, drones_running)
             info_stats["bytes_sent"] = float(env.channel.sent.mean())
@@ -326,9 +406,10 @@ class Trainer:
     # ---- learning targets ------------------------------------------------------------
     @torch.no_grad()
     def targets(self, r: Rollout) -> None:
-        """Compute advantages (T, M, DRONES) and value targets for the configured method."""
+        """Compute advantages (T, M, drones) and value targets for the configured method."""
         cfg = self.cfg
         T, M = r.mask.shape
+        nd = self.drones                       # team size of this run (3 by default)
         reward = r.reward
         done_after = r.done
         discount = torch.full_like(reward, cfg.gamma)
@@ -351,36 +432,36 @@ class Trainer:
             else:
                 rew = g2_rewards(reward, r.c, r.mask, cfg.credit_w_team,
                                  cfg.credit_w_communication)
-            v = self.norm.denorm(self._chunked(self.critic, r.state.flatten(0, 1)).view(T, M, DRONES))
+            v = self.norm.denorm(self._chunked(self.critic, r.state.flatten(0, 1)).view(T, M, nd))
             adv, ret = gae(rew, torch.cat([v, torch.zeros_like(v[:1])]),
-                           discount[..., None].expand(T, M, DRONES),
-                           done_after[..., None].expand(T, M, DRONES), cfg.lam,
-                           r.mask[..., None].expand(T, M, DRONES))
+                           discount[..., None].expand(T, M, nd),
+                           done_after[..., None].expand(T, M, nd), cfg.lam,
+                           r.mask[..., None].expand(T, M, nd))
             r.adv, r.ret, r.old_value = adv, ret, v
         elif cfg.method in ("mappo", "shaping"):
             v = self.norm.denorm(self._chunked(self.critic, r.state.flatten(0, 1)).view(T, M))
             adv, ret = gae(reward, torch.cat([v, torch.zeros_like(v[:1])]), discount, done_after,
                            cfg.lam, r.mask)
-            r.adv = adv[..., None].expand(T, M, DRONES)
+            r.adv = adv[..., None].expand(T, M, nd)
             r.ret, r.old_value = ret, v
         elif cfg.method == "ippo":
-            v = self.norm.denorm(self._chunked(self.critic, r.obs.flatten(0, 1)).view(T, M, DRONES))
-            rew = reward[..., None].expand(T, M, DRONES)
+            v = self.norm.denorm(self._chunked(self.critic, r.obs.flatten(0, 1)).view(T, M, nd))
+            rew = reward[..., None].expand(T, M, nd)
             adv, ret = gae(rew, torch.cat([v, torch.zeros_like(v[:1])]),
-                           discount[..., None].expand(T, M, DRONES),
-                           done_after[..., None].expand(T, M, DRONES), cfg.lam,
-                           r.mask[..., None].expand(T, M, DRONES))
+                           discount[..., None].expand(T, M, nd),
+                           done_after[..., None].expand(T, M, nd), cfg.lam,
+                           r.mask[..., None].expand(T, M, nd))
             r.adv, r.ret, r.old_value = adv, ret, v
         else:  # coma: counterfactual baseline by marginalizing the own action
             q = self.norm.denorm(self._chunked(self.critic, r.state.flatten(0, 1),
-                                               r.actions.flatten(0, 1)).view(T, M, DRONES, ACTIONS))
+                                               r.actions.flatten(0, 1)).view(T, M, nd, ACTIONS))
             taken = q.gather(-1, r.actions[..., None]).squeeze(-1)
             baseline = (policy_probs(r.logits) * q).sum(-1)
-            rew = reward[..., None].expand(T, M, DRONES)
+            rew = reward[..., None].expand(T, M, nd)
             _, ret = gae(rew, torch.cat([taken, torch.zeros_like(taken[:1])]),
-                         discount[..., None].expand(T, M, DRONES),
-                         done_after[..., None].expand(T, M, DRONES), cfg.lam,
-                         r.mask[..., None].expand(T, M, DRONES))
+                         discount[..., None].expand(T, M, nd),
+                         done_after[..., None].expand(T, M, nd), cfg.lam,
+                         r.mask[..., None].expand(T, M, nd))
             # D-006 (OQ-16 amended): lambda-return minus the per-drone counterfactual baseline,
             # so the advantage carries the observed reward, not only the learned Q.
             r.adv, r.ret, r.old_value = ret - baseline, ret, taken
@@ -396,6 +477,7 @@ class Trainer:
         """PPO epochs on one rollout. Gradients are accumulated over chunks of the batch."""
         cfg = self.cfg
         T, M = r.mask.shape
+        nd = self.drones                       # team size of this run (3 by default)
         frac = min(1.0, self.progress)
         for group in self.opt.param_groups:
             group["lr"] = cfg.lr * (1.0 - frac)
@@ -444,7 +526,7 @@ class Trainer:
                     if not self.comm:
                         entropy = dist.entropy()
                     # Sums over drones and steps, divided by the size of the whole minibatch.
-                    denom = total * DRONES
+                    denom = total * nd
                     if w is None:
                         pi_loss = -surr.sum() / denom
                         ent = entropy.sum() / denom
@@ -470,14 +552,17 @@ class Trainer:
                         ent_sum += float(entropy.sum())
                         pi_sum += float(pi_loss)
                         v_sum += float(v_loss)
+                if self.updates < cfg.actor_freeze_updates:
+                    for p in self.actor.parameters():      # EXP-012 critic-only warm-up
+                        p.grad = None
                 diag["grad_actor"].append(self._grad_norm(self.actor))
                 diag["grad_critic"].append(self._grad_norm(self.critic))
                 grad = nn.utils.clip_grad_norm_(self.params, cfg.max_grad_norm)
                 diag["clipped"].append(float(grad) > cfg.max_grad_norm)
                 self.opt.step()
-                diag["kl"].append(kl_sum / (total * DRONES))
-                diag["clipfrac"].append(clip_sum / (total * DRONES))
-                diag["entropy"].append(ent_sum / (total * DRONES))
+                diag["kl"].append(kl_sum / (total * nd))
+                diag["clipfrac"].append(clip_sum / (total * nd))
+                diag["entropy"].append(ent_sum / (total * nd))
                 diag["pi_loss"].append(pi_sum)
                 diag["v_loss"].append(v_sum)
                 diag["grad"].append(float(grad))
